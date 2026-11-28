@@ -12,6 +12,7 @@ import base64
 import hashlib
 import itertools
 import json
+import re
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlencode, urlparse
@@ -45,6 +46,11 @@ class State:
         self.database = None
         self.lock = threading.Lock()
         self.seen_sql = []
+        self.datasets = {}
+        self.fail_create = False
+        self.fail_dataset_insert = False
+        self.polls_before_complete = 0
+        self.poll_errors = None
 
     def issue(self):
         number = next(self.counter)
@@ -60,7 +66,7 @@ def _handler(state):
             pass
 
         def send(self, status, data):
-            raw = json.dumps(data).encode()
+            raw = b"" if status == 204 else json.dumps(data).encode()
             self.send_response(status)
             self.send_header("Content-Type", "application/json")
             self.send_header("Content-Length", str(len(raw)))
@@ -120,6 +126,49 @@ def _handler(state):
                 return self.send(401, {"error": {"message": "jeton refusé"}})
             if state.status != 200:
                 return self.send(state.status, {"error": {"message": f"erreur {state.token}"}})
+            parts = url.path.split("/")
+            if "datasets" in parts:
+                index = parts.index("datasets")
+                dataset = parts[index + 1] if len(parts) > index + 1 else None
+                if dataset is None and self.command == "POST":
+                    if state.fail_dataset_insert:
+                        return self.send(500, {"error": "insertion interrompue"})
+                    dataset = body["datasetReference"]["datasetId"]
+                    if dataset in state.datasets:
+                        return self.send(409, {"error": "jeu existant"})
+                    state.datasets[dataset] = {"labels": body.get("labels", {}), "tables": {}}
+                    return self.send(200, body)
+                found = state.datasets.get(dataset)
+                if found is None:
+                    return self.send(404, {"error": "jeu absent"})
+                if len(parts) > index + 2 and parts[index + 2] == "tables":
+                    name = parts[index + 3]
+                    table = found["tables"].get(name)
+                    if table is None:
+                        return self.send(404, {"error": "table absente"})
+                    if self.command == "DELETE":
+                        del found["tables"][name]
+                        return self.send(204, None)
+                    return self.send(200, table)
+                if self.command == "DELETE":
+                    if found["tables"]:
+                        return self.send(400, {"error": "jeu non vide"})
+                    del state.datasets[dataset]
+                    return self.send(204, None)
+                return self.send(200, {"labels": found["labels"]})
+            if self.command == "POST" and body.get("query", "").startswith("CREATE TABLE "):
+                if state.fail_create:
+                    return self.send(200, {"errors": [{"message": f"échec {state.token}"}]})
+                match = re.match(r"CREATE TABLE `[^.]+\.([^.]+)\.([^`]+)` OPTIONS\(description='([^']+)'\) AS ", body["query"])
+                if not match:
+                    return self.send(400, {"error": "DDL invalide"})
+                dataset, name, marker = match.groups()
+                found = state.datasets.get(dataset)
+                if found is None:
+                    return self.send(404, {"error": "jeu absent"})
+                if name in found["tables"]:
+                    return self.send(409, {"error": "table existante"})
+                found["tables"][name] = {"description": marker}
             if url.path.endswith("/cancel"):
                 state.canceled.append(url.path.split("/")[-2])
                 return self.send(200, {})
@@ -147,10 +196,16 @@ def _handler(state):
                 job = url.path.split("/")[-1]
                 fields, rows = state.jobs[job]
             ref = {"projectId": "projet-test", "jobId": job, "location": state.location}
-            result = {"jobReference": ref, "jobComplete": not state.hold}
+            pending = state.hold or (self.command == "POST" and state.polls_before_complete > 0)
+            if self.command == "GET" and state.polls_before_complete:
+                state.polls_before_complete -= 1
+                pending = state.polls_before_complete > 0
+            result = {"jobReference": ref, "jobComplete": not pending}
+            if self.command == "GET" and state.poll_errors:
+                result["errors"] = state.poll_errors
             if state.errors:
                 result["errors"] = state.errors
-            if not state.hold:
+            if not pending:
                 offset = int(params.get("pageToken", ["0"])[0])
                 data = rows[offset:offset + state.page_size]
                 result.update(schema={"fields": fields}, totalRows=str(len(rows)),
@@ -161,6 +216,7 @@ def _handler(state):
 
         do_GET = handle_call
         do_POST = handle_call
+        do_DELETE = handle_call
 
     return Handler
 
