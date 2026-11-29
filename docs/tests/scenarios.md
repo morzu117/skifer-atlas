@@ -59,12 +59,13 @@ La CI [tests.yml](../../.github/workflows/tests.yml) lance les trois niveaux (co
 | 0033 | 12 | 9 | 2 | 1 | 0 |
 | 0034 | 10 | 9 | 0 | 1 | 0 |
 | 0035 | 12 | 10 | 0 | 2 | 0 |
+| 0037 | 6 | 0 | 6 | 0 | 0 |
 | ADR 0040 | 2 | 1 | 0 | 1 | 0 |
 | ADR 0049 | 1 | 1 | 0 | 0 | 0 |
 | ADR 0055 | 1 | 1 | 0 | 0 | 0 |
 | ADR 0056 | 6 | 6 | 0 | 0 | 0 |
 | RAF | 11 | 7 | 0 | 4 | 0 |
-| **Total** | **343** | **272** | **6** | **65** | **0** |
+| **Total** | **349** | **272** | **12** | **65** | **0** |
 
 Lecture : « Test front e2e » compte les vérifications citées par un parcours Playwright, « Vitest seulement » celles qui n'ont qu'un test de composant. « Sans test front » regroupe les deux sections finales ; « dont testables » en est la part qui a une surface à l'écran.
 
@@ -1511,6 +1512,50 @@ Plan 0029, critère 2 · Test : `app/e2e/sources-communes.spec.ts` › `[S-0029-
 - **Et** après un rechargement, la ligne est toujours là, relue depuis la base
 
 ## Connexions
+
+**Plan 0037 — écrans**
+
+### S-0037-01 — Secret inconnu : saisie masquée et effacement à l’envoi
+Plan 0037, point 3 · Test : `app/src/screens/Connections.test.tsx` › `[S-0037-01]`
+- **Étant donné** un point BigQuery sans secret connu
+- **Quand** je saisis le secret et lance la connexion
+- **Alors** le secret masqué quitte le DOM dès l’envoi et la requête le contient
+- Limite : parcours Playwright à venir.
+
+### S-0037-02 — Secret connu : lancement sans saisie
+Plan 0037, point 3 · Test : `app/src/screens/Connections.test.tsx` › `[S-0037-02]`
+- **Étant donné** un point BigQuery dont le secret est connu
+- **Quand** je lance la connexion
+- **Alors** aucun champ secret ne paraît et la requête ne contient pas de secret
+- Limite : parcours Playwright à venir.
+
+### S-0037-03 — Client changé : nouvelle saisie
+Plan 0037, point 3 · Test : `app/src/screens/Connections.test.tsx` › `[S-0037-03]`
+- **Étant donné** un point dont le secret est annoncé connu
+- **Quand** le serveur demande un nouveau secret
+- **Alors** le champ revient avec le message du serveur
+- Limite : parcours Playwright à venir.
+
+### S-0037-04 — Déclaration incomplète ou invalide
+Plan 0037, point 3 · Test : `app/src/screens/Connections.test.tsx` › `[S-0037-04]`
+- **Étant donné** un point BigQuery dont la déclaration est refusée
+- **Quand** je lance la connexion
+- **Alors** une proposition de correction est demandée, sans champ secret ni repli par token
+- Limite : parcours Playwright à venir.
+
+### S-0037-05 — Brouillon BigQuery
+Plan 0037, point 3 · Test : `app/src/screens/Connections.test.tsx` › `[S-0037-05]`
+- **Étant donné** un nouveau point BigQuery
+- **Quand** je renseigne projet, emplacement, jeu de données et client puis connecte, teste et propose
+- **Alors** le projet est validé et les requêtes portent exactement les champs attendus
+- Limite : parcours Playwright à venir.
+
+### S-0037-06 — Comparaison : connexion Google
+Plan 0037, point 3 · Test : `app/src/screens/Comparison.test.tsx` › `[S-0037-06]`
+- **Étant donné** une comparaison exigeant un point BigQuery sans secret connu
+- **Quand** je saisis le secret et lance la connexion
+- **Alors** le secret quitte le DOM et part dans la requête OAuth
+- Limite : parcours Playwright à venir.
 
 Les tests de `app/e2e/connexions.spec.ts` se suivent sur Groupe Nordis (anna.k, coffre en mémoire). dbx-fr pointe vers le faux Databricks, dont l'OAuth s'ouvre dans une fenêtre du navigateur et revient sur le serveur local (port 8020) ; snow-de (SSO) et snow-es (paire de clés) vers le faux Snowflake. `app/e2e/github.spec.ts` utilise le serveur 8793 et un faux GitHub (port 8792).
 

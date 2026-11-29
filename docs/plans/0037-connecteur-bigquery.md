@@ -88,3 +88,7 @@ jeton déjà obtenu et n'est pas encore proposé par les écrans.
 
 ### Point 3 — OAuth Google, partie cœur (29 novembre 2026)
 OAuth Google, coffre et connecteur intégrés aux connexions et à la comparaison ; les écrans restent à adapter. Les points fixes, le secret local et les limites de la validation sont décrits dans l’ADR 0079.
+
+
+### Point 3 — écrans (29 novembre 2026)
+BigQuery est proposé dans Connexions et Comparaison : secret Google saisi au besoin et vidé à l'envoi, erreurs de déclaration explicitées et brouillon avec projet, emplacement, jeu de données et client OAuth. Les tests de composants couvrent ces gestes ; le parcours Playwright reste à venir.

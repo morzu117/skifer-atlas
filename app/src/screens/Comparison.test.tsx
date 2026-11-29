@@ -469,6 +469,7 @@ describe("comparaison", () => {
     expect(await launchButton()).toHaveAttribute("aria-disabled", "true");
     await userEvent.click(screen.getByRole("button", { name: "Se connecter à dbx-de" }));
     expect(openExternal).toHaveBeenCalledWith("https://login.example/authorize?state=x");
+    expect(server.calls.filter((c) => c.path.endsWith("/connections/dbx-de/status"))).toHaveLength(0);
     expect(await screen.findByRole("button", { name: "En attente de dbx-de…" })).toBeInTheDocument();
 
     await waitFor(() => expect(starts(server.calls)).toHaveLength(2), { timeout: 4000 });
@@ -783,4 +784,33 @@ describe("comparaison : états et réglages secondaires", () => {
     expect(await screen.findByText("Aucune comparaison ne correspond à ces filtres.")).toBeInTheDocument();
     expect(screen.queryByRole("table")).toBeNull();
   });
+});
+
+it("[S-0037-06] comparaison : secret Google demandé, vidé et envoyé", async () => {
+  const server = comparisonServer(({ method, path }) => {
+    if (path === `${API}/preview` && method === "POST") return { json: { ...PREVIEW, missing_access: [{ access_point: "bq-de", code: "not_connected", message: "Pas d'accès." }] } };
+    if (path.endsWith("/connections/bq-de/authorize")) return (server.calls.filter((c) => c.path.endsWith("/connections/bq-de/authorize")).length === 1) ? { status: 422, json: { detail: { code: "client_secret_required", message: "Secret requis." } } } : { json: { authorize_url: "https://accounts.google.com/autoriser" } };
+    return undefined;
+  });
+  render(<Harness />);
+  await userEvent.click(await screen.findByRole("button", { name: "Se connecter à bq-de" }));
+  const input = await screen.findByLabelText("Secret du client OAuth");
+  await userEvent.type(input, "secret-test");
+  await userEvent.click(screen.getByRole("button", { name: "Se connecter" }));
+  expect(input).not.toBeInTheDocument();
+  await waitFor(() => expect(server.calls.filter((c) => c.path.endsWith("/connections/bq-de/authorize"))[1]?.body).toEqual({ client_secret: "secret-test" }));
+  expect(openExternal).toHaveBeenCalledWith("https://accounts.google.com/autoriser");
+});
+
+it("comparaison : BigQuery avec secret connu ouvre directement l'autorisation", async () => {
+  const server = comparisonServer(({ method, path }) => {
+    if (path === `${API}/preview` && method === "POST") return { json: { ...PREVIEW, missing_access: [{ access_point: "bq-de", code: "not_connected", message: "Pas d'accès." }] } };
+    if (path.endsWith("/connections/bq-de/authorize")) return { json: { authorize_url: "https://accounts.google.com/autoriser" } };
+    return undefined;
+  });
+  render(<Harness />);
+  await userEvent.click(await screen.findByRole("button", { name: "Se connecter à bq-de" }));
+  expect(openExternal).toHaveBeenCalledWith("https://accounts.google.com/autoriser");
+  expect(screen.queryByLabelText("Secret du client OAuth")).not.toBeInTheDocument();
+  expect(server.calls.filter((c) => c.path.endsWith("/connections/bq-de/status"))).toHaveLength(0);
 });

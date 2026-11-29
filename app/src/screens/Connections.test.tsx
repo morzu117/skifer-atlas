@@ -38,7 +38,7 @@ function connection(overrides: Partial<Connection>): Connection {
 const PLATFORMS: Platform[] = [
   { id: "databricks", label: "Databricks", supported: true },
   { id: "snowflake", label: "Snowflake", supported: true },
-  { id: "bigquery", label: "BigQuery", supported: false },
+  { id: "bigquery", label: "BigQuery", supported: true },
 ];
 
 const LIST: Connection[] = [
@@ -62,7 +62,7 @@ const LIST: Connection[] = [
     entity: "nordis-it",
     owner: "luca.b",
     owner_name: "Luca B.",
-    supported: false,
+    client_secret_known: false,
   }),
 ];
 
@@ -296,9 +296,8 @@ describe("mes connexions", () => {
     expect(within(de).getByRole("button", { name: "Se connecter à Snowflake · snow-de" })).toBeInTheDocument();
 
     const it_ = await row(/Luca B\./);
-    expect(it_).toHaveTextContent("nordis-it · bientôt");
-    expect(it_).toHaveTextContent("Bientôt dans Atlas");
-    expect(within(it_).queryByRole("button")).not.toBeInTheDocument();
+    expect(it_).toHaveTextContent("nordis-it · OAuth Google");
+    expect(within(it_).getByRole("button", { name: "Se connecter à BigQuery · bq-it" })).toBeInTheDocument();
     // Aucun champ de token sans échec préalable (guide 10.6).
     expect(screen.queryByLabelText(/token/i)).not.toBeInTheDocument();
   });
@@ -310,7 +309,7 @@ describe("mes connexions", () => {
     await waitFor(() => expect(within(platform).getAllByRole("option")).toHaveLength(3));
     expect(within(platform).getByRole("option", { name: "Databricks" })).toBeEnabled();
     expect(within(platform).getByRole("option", { name: "Snowflake" })).toBeEnabled();
-    expect(within(platform).getByRole("option", { name: "BigQuery (bientôt)" })).toBeDisabled();
+    expect(within(platform).getByRole("option", { name: "BigQuery" })).toBeEnabled();
     // nordis-fr est déjà déclaré en Databricks : le panneau propose l'entité suivante.
     expect(screen.getByRole("combobox", { name: "Entité" })).toHaveValue("nordis-de");
     expect(screen.getByRole("textbox", { name: "Identifiant" })).toHaveValue("dbx-de");
@@ -1020,5 +1019,105 @@ describe("sélecteur de fichier natif (plan 0018)", () => {
     await userEvent.click(await screen.findByRole("button", { name: "Se connecter à Snowflake · snow-es" }));
     await userEvent.click(screen.getByRole("button", { name: "Choisir…" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("dialogue indisponible");
+  });
+});
+
+describe("BigQuery (plan 0037)", () => {
+  const bq = (known = false) => connection({ access_point: "bq-it", platform: "bigquery", client_secret_known: known });
+  it("[S-0037-01] demande le secret masqué puis le vide dès l'envoi", async () => {
+    let release!: (value: { json: unknown }) => void;
+    const pending = new Promise<{ json: unknown }>((resolve) => { release = resolve; });
+    const api = server([bq()], ({ path }) => path.endsWith("/bq-it/authorize") ? pending : undefined);
+    render(screenFor());
+    expect(await screen.findAllByRole("button", { name: "Se connecter à BigQuery · bq-it" })).toHaveLength(1);
+    await userEvent.click(screen.getByRole("button", { name: "Se connecter à BigQuery · bq-it" }));
+    const input = screen.getByLabelText("Secret du client OAuth");
+    expect(input).toHaveAttribute("type", "password");
+    await userEvent.type(input, "secret-test");
+    await userEvent.click(within(input.closest("tr")!).getByRole("button", { name: "Se connecter" }));
+    expect(input).not.toBeInTheDocument();
+    expect(document.body).not.toHaveTextContent("secret-test");
+    expect(api.calls.find((c) => c.path.endsWith("/bq-it/authorize"))?.body).toEqual({ client_secret: "secret-test" });
+    await act(async () => release({ json: { authorize_url: "https://accounts.google.com/autoriser" } }));
+    expect(openExternal).toHaveBeenCalledWith("https://accounts.google.com/autoriser");
+  });
+  it("[S-0037-02] utilise un secret connu sans le demander", async () => {
+    const api = server([bq(true)], ({ path }) => path.endsWith("/bq-it/authorize") ? { json: { authorize_url: "https://accounts.google.com/autoriser" } } : undefined);
+    render(screenFor());
+    await userEvent.click(await screen.findByRole("button", { name: "Se connecter à BigQuery · bq-it" }));
+    expect(screen.queryByLabelText("Secret du client OAuth")).not.toBeInTheDocument();
+    expect(api.calls.find((c) => c.path.endsWith("/bq-it/authorize"))?.body).toEqual({});
+  });
+  it("[S-0037-03] redemande le secret si le client a changé", async () => {
+    server([bq(true)], ({ path }) => path.endsWith("/bq-it/authorize") ? { status: 422, json: { detail: { code: "client_secret_required", message: "Nouveau secret requis." } } } : undefined);
+    render(screenFor());
+    await userEvent.click(await screen.findByRole("button", { name: "Se connecter à BigQuery · bq-it" }));
+    expect(await screen.findByLabelText("Secret du client OAuth")).toHaveAccessibleDescription(/Nouveau secret requis/);
+    expect(screen.queryByText("Utiliser un token personnel")).not.toBeInTheDocument();
+  });
+  it.each(["oauth_client_required", "invalid_access_point"])("[S-0037-04] déclaration à corriger : %s", async (code) => {
+    server([bq(true)], ({ path }) => path.endsWith("/bq-it/authorize") ? { status: 422, json: { detail: { code, message: "Déclaration invalide" } } } : undefined);
+    render(screenFor());
+    await userEvent.click(await screen.findByRole("button", { name: "Se connecter à BigQuery · bq-it" }));
+    expect(await screen.findByText("Ce point d’accès doit être complété par une proposition.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Se connecter à BigQuery · bq-it" })).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Secret du client OAuth")).not.toBeInTheDocument();
+    expect(screen.queryByText("Utiliser un token personnel")).not.toBeInTheDocument();
+  });
+  it("montre la raison du serveur pour un point BigQuery déclaré sans projet", async () => {
+    server([bq(true)], ({ path }) => path.endsWith("/bq-it/authorize") ? { status: 422, json: { detail: { code: "invalid_access_point", message: "« project » est requis pour BigQuery." } } } : undefined);
+    render(screenFor());
+    await userEvent.click(await screen.findByRole("button", { name: "Se connecter à BigQuery · bq-it" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Point d'accès invalide : « project » est requis pour BigQuery.");
+    expect(screen.getByText(/complété par une proposition/)).toBeInTheDocument();
+  });
+  it.each(["databricks", "bigquery"])("brouillon %s invalide : raison du serveur sans consigne de proposition", async (platform) => {
+    const reason = platform === "databricks" ? "« warehouse » est requis." : "« host » BigQuery doit désigner l'API officielle.";
+    server([], ({ path }) => path.endsWith("/access-point-draft/test") ? { status: 422, json: { detail: { code: "invalid_access_point", message: reason } } } : undefined);
+    render(screenFor());
+    if (platform === "bigquery") {
+      await userEvent.selectOptions(await screen.findByLabelText("Plateforme (autorisées par le référent)"), platform);
+      await userEvent.type(screen.getByLabelText(/Projet/), "projet-test");
+      await userEvent.type(screen.getByLabelText(/Client OAuth/), "client-google");
+    }
+    await userEvent.click(await screen.findByRole("button", { name: "Tester la connexion" }));
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent(platform === "databricks" ? "L'opération a échoué" : "Point d'accès invalide");
+    expect(alert).toHaveTextContent(reason);
+    expect(screen.queryByText(/doit être complété par une proposition/)).not.toBeInTheDocument();
+  });
+  it("[S-0037-05] brouillon : champs, validation et corps d'autorisation", async () => {
+    const api = server([], ({ path, method }) => {
+      if (path.endsWith("/access-point-draft/authorize")) return { json: { authorize_url: "https://accounts.google.com/autoriser" } };
+      if (path.endsWith("/access-point-draft/test")) return { json: { ok: true, latency_ms: 12, error: null } };
+      if (path === `${API}/connections` && method === "POST") return { json: { id: 42, title: "BigQuery" } };
+      return undefined;
+    });
+    render(screenFor());
+    await userEvent.selectOptions(await screen.findByLabelText("Plateforme (autorisées par le référent)"), "bigquery");
+    expect(screen.getByLabelText("Identifiant")).toHaveValue("bq-fr");
+    expect(screen.queryByLabelText("Hôte")).not.toBeInTheDocument();
+    await userEvent.type(screen.getByLabelText(/Projet/), "INVALIDE");
+    expect(screen.getByText(/De 6 à 30 caractères/)).toBeInTheDocument();
+    await userEvent.clear(screen.getByLabelText(/Projet/));
+    await userEvent.type(screen.getByLabelText(/Projet/), "projet-test");
+    await userEvent.type(screen.getByLabelText("Emplacement"), "EU");
+    await userEvent.type(screen.getByLabelText("Jeu de données"), "finance");
+    await userEvent.type(screen.getByLabelText(/Client OAuth/), "client-google");
+    const secret = screen.getByLabelText("Secret du client OAuth");
+    await userEvent.type(secret, "secret-test");
+    expect(screen.getAllByRole("button", { name: "Se connecter" })).toHaveLength(1);
+    await userEvent.type(secret, "{Enter}");
+    expect(secret).toHaveValue("");
+    expect(document.body).not.toHaveTextContent("secret-test");
+    const point = { id: "bq-fr", platform: "bigquery", host: "https://bigquery.googleapis.com", owner: "julien.h", project: "projet-test", location: "EU", oauth_client_id: "client-google", schema: "finance", entity: "nordis-fr" };
+    expect(api.calls.find((c) => c.path.endsWith("/access-point-draft/authorize"))?.body).toEqual({ access_point: point, client_secret: "secret-test" });
+    await userEvent.click(screen.getByRole("button", { name: "Tester la connexion" }));
+    expect(await screen.findByText("Connexion OK · 12 ms")).toBeInTheDocument();
+    expect(api.calls.find((c) => c.path.endsWith("/access-point-draft/test"))?.body).toEqual({ access_point: point });
+    await userEvent.type(screen.getByLabelText("Justification"), "Pour les analyses");
+    await userEvent.click(screen.getByRole("button", { name: "Proposer le point d'accès" }));
+    await screen.findByText(/Proposition n° 42 ouverte/);
+    expect(api.calls.find((c) => c.path === `${API}/connections` && c.method === "POST")?.body).toEqual({ access_point: point, justification: "Pour les analyses" });
   });
 });
