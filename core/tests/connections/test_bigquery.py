@@ -199,8 +199,7 @@ def test_unsupported_types_without_socket(monkeypatch, kind):
 
 
 @pytest.mark.parametrize("field,value", [("http_path", "/sql/1.0/warehouses/abc"),
-                                          ("warehouse_id", "abc"), ("oauth_client_id", "abc"),
-                                          ("oauth_redirect_port", 8020), ("warehouse", "WH"),
+                                          ("warehouse_id", "abc"), ("warehouse", "WH"),
                                           ("role", "R"), ("auth", "sso"), ("account", "abc")])
 def test_bigquery_refuses_foreign_fields(field, value):
     with pytest.raises(RepoError, match=field):

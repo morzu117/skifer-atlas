@@ -25,6 +25,7 @@ from .connectors import drafts, logins, oauth
 from .connectors import snowflake as snowflake_connector
 from .connectors.access_points import FILE, AccessPoint, parse_access_points
 from .connectors.base import MAX_ROWS, QUERY_TIMEOUT, AuthRejected, Connector, QueryResult
+from .connectors.bigquery import BigQueryConnector
 from .connectors.databricks import DatabricksConnector
 from .connectors.logins import Login
 from .connectors.rest_access_points import FILE as REST_FILE
@@ -36,7 +37,7 @@ from .repo.layout import read_governance
 from .vault import Credential, Vault
 from .workspaces import repo_dir
 
-SUPPORTED_PLATFORMS = ("databricks", "snowflake", "rest")
+SUPPORTED_PLATFORMS = ("databricks", "snowflake", "bigquery", "rest")
 # Ordre des verrous, toujours : registre des flux (`Flows`/`SsoFlows`), puis verrou du flux, puis
 # `_draft_lock`. On ne prend jamais un verrou de registre en tenant `_draft_lock` : le retour du
 # navigateur tient celui de son flux et attend `_draft_lock` dans `store`.
@@ -144,6 +145,11 @@ def _summary(workspace_id: str, point: AccessPoint, credential: Credential | Non
              "auth_mode": point.auth_mode, "login": login.user if login else None,
              "private_key_file": login.private_key_file if login else None,
              "auth": None, "my_access": "never", "expires_in_days": None}
+    if point.platform == "bigquery":
+        found["client_secret_known"] = bool(credential and _bound_to(point, credential)
+                                            and point.oauth_client_id
+                                            and credential.client_id == oauth.client_for(point)
+                                            and credential.client_secret)
     if credential is not None:
         state = credential.describe()
         found.update(auth=state["kind"], my_access=state["my_access"],
@@ -244,11 +250,12 @@ def _status(workspace_id: str, point: AccessPoint, vault: Vault | None) -> dict:
 
 
 def authorize(workspace_id: str, access_point_id: str, vault: Vault | None = None,
-              listen_seconds: float = oauth.LISTEN_SECONDS, user: str | None = None) -> dict:
+              listen_seconds: float = oauth.LISTEN_SECONDS, user: str | None = None,
+              client_secret: str | None = None) -> dict:
     """Lance le flux OAuth ; l'UI ouvre l'URL rendue dans le navigateur système. Pour un
     SSO Snowflake, le connecteur ouvre lui-même le navigateur : pas d'URL rendue."""
     return _authorize(workspace_id, access_point(workspace_id, access_point_id), vault,
-                      listen_seconds, user)
+                      listen_seconds, user, client_secret=client_secret)
 
 
 def cancel_authorization(workspace_id: str, access_point_id: str) -> dict:
@@ -263,11 +270,11 @@ def cancel_authorization(workspace_id: str, access_point_id: str) -> dict:
 
 def authorize_draft(workspace_id: str, raw: dict, vault: Vault | None = None,
                     listen_seconds: float = oauth.LISTEN_SECONDS,
-                    user: str | None = None) -> dict:
+                    user: str | None = None, client_secret: str | None = None) -> dict:
     """OAuth sur un point d'accès pas encore déclaré : le jeton va au coffre sous son
     identifiant, et sert dès que la proposition est fusionnée."""
     return _authorize(workspace_id, draft_point(workspace_id, raw), vault, listen_seconds,
-                      user, draft=True)
+                      user, draft=True, client_secret=client_secret)
 
 
 def list_draft_credentials(workspace_id: str, vault: Vault | None = None) -> list[dict]:
@@ -364,13 +371,25 @@ def _authorize_sso(workspace_id: str, point: AccessPoint, vault: Vault | None,
 
 
 def _authorize(workspace_id: str, point: AccessPoint, vault: Vault | None,
-               listen_seconds: float, user: str | None = None, draft: bool = False) -> dict:
+               listen_seconds: float, user: str | None = None, draft: bool = False,
+               client_secret: str | None = None) -> dict:
     if point.platform == "snowflake":
         return _authorize_sso(workspace_id, point, vault, user, draft)
-    if point.platform != "databricks":
+    if point.platform not in ("databricks", "bigquery"):
         raise RepoError("platform_not_supported", f"OAuth n'est pas encore pris en charge "
                         f"pour « {point.platform} ».")
     vault = vault or Vault()
+    if point.platform == "bigquery":
+        if issue := point.bigquery_issue():
+            raise RepoError("invalid_access_point", issue)
+        client_id = oauth.client_for(point)
+        existing = vault.get(workspace_id, point.id)
+        if existing and not _bound_to(point, existing):
+            raise _host_mismatch(point)
+        client_secret = client_secret or (existing.client_secret if existing and
+                                           existing.client_id == client_id else None)
+        if not client_secret or not client_secret.strip():
+            raise RepoError("client_secret_required", "Saisir le secret du client OAuth Google.")
     key = (workspace_id, point.id)
     attempt = _new_draft_attempt(key) if draft else None
 
@@ -387,7 +406,8 @@ def _authorize(workspace_id: str, point: AccessPoint, vault: Vault | None,
         else:
             save()
 
-    url = oauth.FLOWS.start((workspace_id, point.id), point, store, listen_seconds)
+    url = oauth.FLOWS.start((workspace_id, point.id), point, store, listen_seconds,
+                            client_secret=client_secret)
     return {"authorize_url": url}
 
 
@@ -395,6 +415,8 @@ def store_personal_token(workspace_id: str, access_point_id: str, token: str,
                          expires_at: float | None = None, vault: Vault | None = None) -> dict:
     """Repli : le token personnel va droit au coffre, et n'en ressort jamais."""
     point = access_point(workspace_id, access_point_id)
+    if point.platform == "bigquery":
+        raise RepoError("wrong_auth_mode", "BigQuery s’authentifie par OAuth.")
     token = token.strip()
     if not token or any(c.isspace() for c in token):
         raise RepoError("invalid_token", "Token personnel vide ou mal formé.")
@@ -455,7 +477,12 @@ def _refresh(workspace_id: str, point: AccessPoint, credential: Credential,
                 (not force and not current.needs_refresh())):
             return current
         try:
-            renewed = oauth.refresh(oauth.discover(point), current)
+            endpoints = oauth.discover(point)
+            if point.platform == "bigquery":
+                oauth.client_for(point)
+                if not current.client_secret:
+                    raise RepoError("client_secret_required", "Saisir le secret du client OAuth Google.")
+            renewed = oauth.refresh(endpoints, current)
         except oauth.RefreshRefused:
             current.rejected = True
             vault.put(workspace_id, point.id, current)
@@ -537,6 +564,8 @@ def store_api_key(workspace_id: str, access_point_id: str, key: str,
 
 
 def _connector(workspace_id: str, point: AccessPoint, credential: Credential) -> Connector:
+    if point.platform == "bigquery":
+        return BigQueryConnector(point, credential.access_token)
     if point.platform == "databricks":
         return DatabricksConnector(point, credential.access_token)
     if point.platform == "snowflake":
@@ -630,7 +659,7 @@ def revoke(workspace_id: str, access_point_id: str, vault: Vault | None = None) 
     remote = False
     if credential is not None and credential.kind == "oauth" and _bound_to(point, credential):
         try:
-            remote = oauth.revoke(oauth.discover(point), credential)
+            remote = oauth.revoke(oauth.discover(point), credential, google=point.platform == "bigquery")
         except RepoError:
             remote = False  # hôte injoignable : la suppression locale suffit
     if point.platform == "snowflake":

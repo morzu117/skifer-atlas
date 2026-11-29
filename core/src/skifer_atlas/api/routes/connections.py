@@ -45,12 +45,14 @@ class DraftRequest(BaseModel):
 
     access_point: DraftPoint
     user: str | None = None  # identifiant Snowflake, pour le SSO
+    client_secret: str | None = Field(default=None, repr=False)
 
 
 class AuthorizeRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     user: str | None = None  # identifiant Snowflake ; sinon celui du registre local
+    client_secret: str | None = Field(default=None, repr=False)
 
 
 class KeyPairRequest(BaseModel):
@@ -98,7 +100,8 @@ def status(ws: str, ap: str) -> dict:
 
 @router.post("/{ap}/authorize")
 def authorize(ws: str, ap: str, body: AuthorizeRequest | None = None) -> dict:
-    return connections.authorize(workspace_or_404(ws).id, ap, user=body.user if body else None)
+    return connections.authorize(workspace_or_404(ws).id, ap, user=body.user if body else None,
+                                 client_secret=body.client_secret if body else None)
 
 
 @router.post("/{ap}/authorize/cancel")
@@ -132,7 +135,7 @@ def revoke(ws: str, ap: str) -> dict:
 @drafts.post("/authorize")
 def authorize_draft(ws: str, body: DraftRequest) -> dict:
     return connections.authorize_draft(workspace_or_404(ws).id, body.access_point,
-                                       user=body.user)
+                                       user=body.user, client_secret=body.client_secret)
 
 
 @drafts.post("/authorize/cancel")

@@ -8,6 +8,9 @@ jeton : ni fichier de cache, ni journal.
 Le client public `databricks-cli` n'accepte que l'adresse de retour
 `http://localhost:8020` ; un client propre au client déclare son port dans le point
 d'accès (`oauth_redirect_port`).
+
+BigQuery utilise les points d'entrée Google fixes et le secret du client déclaré,
+conservé au coffre avec les jetons. La boucle locale sert aux tests.
 """
 
 from __future__ import annotations
@@ -23,6 +26,7 @@ from dataclasses import dataclass, field
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlencode, urlparse
 
+from ..masking import mask_secrets
 from ..repo.git import RepoError
 from ..vault.model import Credential
 from .access_points import AccessPoint
@@ -41,7 +45,16 @@ class Endpoints:
 
 
 def discover(point: AccessPoint) -> Endpoints:
-    """Métadonnées OIDC de l'espace Databricks."""
+    """Points d'entrée Google fixes ou métadonnées OIDC de l'espace Databricks."""
+    if point.platform == "bigquery":
+        if issue := point.bigquery_issue():
+            raise RepoError("invalid_access_point", issue)
+        if urlparse(point.base_url).hostname in ("localhost", "127.0.0.1"):
+            root = point.base_url
+            return Endpoints(root + "/o/oauth2/v2/auth", root + "/token", root + "/revoke")
+        return Endpoints("https://accounts.google.com/o/oauth2/v2/auth",
+                         "https://oauth2.googleapis.com/token",
+                         "https://oauth2.googleapis.com/revoke")
     url = f"{point.base_url}/oidc/.well-known/oauth-authorization-server"
     reply = request("GET", url)
     body = reply.body if isinstance(reply.body, dict) else {}
@@ -69,6 +82,13 @@ def discover(point: AccessPoint) -> Endpoints:
     return Endpoints(*endpoints)
 
 
+def client_for(point: AccessPoint) -> str:
+    """Client déclaré ; futur point de repli pour un client de la build."""
+    if point.platform == "bigquery" and not point.oauth_client_id:
+        raise RepoError("oauth_client_required", "Déclarer oauth_client_id pour ce point BigQuery.")
+    return point.oauth_client_id or DEFAULT_CLIENT_ID
+
+
 def pkce() -> tuple[str, str]:
     """(verifier, challenge S256), RFC 7636."""
     verifier = secrets.token_urlsafe(64)[:96]
@@ -87,19 +107,34 @@ def _credential(body: dict, client_id: str, previous: Credential | None = None) 
         expires_at=time.time() + float(expires_in) if expires_in is not None else None,
         client_id=client_id,
         host=previous.host if previous else None,
+        client_secret=previous.client_secret if previous else None,
     )
 
 
 def exchange(endpoints: Endpoints, client_id: str, code: str, verifier: str,
-             redirect_uri: str) -> Credential:
-    reply = request("POST", endpoints.token, form={
+             redirect_uri: str, client_secret: str | None = None) -> Credential:
+    form = {
         "grant_type": "authorization_code", "client_id": client_id, "code": code,
         "code_verifier": verifier, "redirect_uri": redirect_uri,
-    })
+    }
+    if client_secret is not None:
+        form["client_secret"] = client_secret
+    reply = _secret_request(endpoints.token, form, client_secret)
     if reply.status != 200 or not isinstance(reply.body, dict):
         raise RepoError("oauth_failed", f"Échange du code refusé (HTTP {reply.status}) : "
-                        f"{message_of(reply.body, code, verifier)}")
-    return _credential(reply.body, client_id)
+                        f"{message_of(reply.body, code, verifier, client_secret)}")
+    credential = _credential(reply.body, client_id)
+    credential.client_secret = client_secret
+    return credential
+
+
+def _secret_request(url: str, form: dict, secret: str | None):
+    try:
+        return request("POST", url, form=form)
+    except RepoError as error:
+        raise RepoError(error.code, mask_secrets(error.message, secret, form.get("code"),
+                                                 form.get("code_verifier"),
+                                                 form.get("refresh_token"))) from None
 
 
 class RefreshRefused(Exception):
@@ -110,10 +145,11 @@ def refresh(endpoints: Endpoints, credential: Credential) -> Credential:
     if not credential.refresh_token:
         raise RefreshRefused
     client_id = credential.client_id or DEFAULT_CLIENT_ID
-    reply = request("POST", endpoints.token, form={
-        "grant_type": "refresh_token", "client_id": client_id,
-        "refresh_token": credential.refresh_token,
-    })
+    form = {"grant_type": "refresh_token", "client_id": client_id,
+            "refresh_token": credential.refresh_token}
+    if credential.client_secret is not None:
+        form["client_secret"] = credential.client_secret
+    reply = _secret_request(endpoints.token, form, credential.client_secret)
     if reply.status in (400, 401):
         raise RefreshRefused
     if reply.status != 200 or not isinstance(reply.body, dict):
@@ -121,10 +157,13 @@ def refresh(endpoints: Endpoints, credential: Credential) -> Credential:
     return _credential(reply.body, client_id, credential)
 
 
-def revoke(endpoints: Endpoints, credential: Credential) -> bool:
+def revoke(endpoints: Endpoints, credential: Credential, google: bool = False) -> bool:
     """Révocation côté serveur, si le serveur en publie le point d'entrée."""
     if endpoints.revocation is None:
         return False
+    if google:
+        token = credential.refresh_token or credential.access_token
+        return request("POST", endpoints.revocation, form={"token": token}).status == 200
     done = True
     for token, hint in ((credential.refresh_token, "refresh_token"),
                         (credential.access_token, "access_token")):
@@ -147,6 +186,7 @@ class Flow:
     client_id: str
     endpoints: Endpoints
     on_success: Callable[[Credential], None]
+    client_secret: str | None = field(default=None, repr=False)
     status: str = "pending"  # pending | connected | failed | expired
     error: str | None = None
     server: ThreadingHTTPServer | None = field(default=None, repr=False)
@@ -164,6 +204,7 @@ class Flow:
         """Fixe l'issue du flux et ferme l'écoute ; `wait` attend que le port soit libre."""
         if self.status == "pending":
             self.status, self.error = status, error
+            self.client_secret = None
         server, self.server = self.server, None
         if server is None:
             return
@@ -201,12 +242,13 @@ def _handler(flow: Flow) -> type[BaseHTTPRequestHandler]:
                                 "Atlas et la relancer.")
                     return
                 if "error" in query:
-                    flow.finish("failed", query.get("error_description") or query["error"])
+                    flow.finish("failed", mask_secrets(query.get("error_description") or query["error"],
+                                                       flow.client_secret, query.get("code"), flow.verifier))
                     self._reply(400, "Connexion refusée. Revenir dans Atlas pour réessayer.")
                     return
                 try:
                     credential = exchange(flow.endpoints, flow.client_id, query.get("code", ""),
-                                          flow.verifier, flow.redirect_uri)
+                                          flow.verifier, flow.redirect_uri, flow.client_secret)
                     flow.on_success(credential)
                 except RepoError as error:
                     flow.finish("failed", error.message)
@@ -238,13 +280,14 @@ class Flows:
 
     def start(self, key: tuple[str, str], point: AccessPoint,
               on_success: Callable[[Credential], None],
-              listen_seconds: float = LISTEN_SECONDS) -> str:
+              listen_seconds: float = LISTEN_SECONDS,
+              client_secret: str | None = None) -> str:
         endpoints = discover(point)
         port = point.redirect_port
-        client_id = point.oauth_client_id or DEFAULT_CLIENT_ID
+        client_id = client_for(point)
         verifier, challenge = pkce()
         flow = Flow(key, secrets.token_urlsafe(24), verifier, f"http://localhost:{port}",
-                    client_id, endpoints, on_success)
+                    client_id, endpoints, on_success, client_secret)
         with self._lock:
             previous = self._by_port.pop(port, None)
             if previous is not None:
@@ -265,11 +308,15 @@ class Flows:
                                 "Délai de connexion dépassé (5 minutes).",))
         timer.daemon = True
         timer.start()
-        return endpoints.authorization + "?" + urlencode({
+        params = {
             "client_id": client_id, "response_type": "code", "redirect_uri": flow.redirect_uri,
             "scope": SCOPES, "state": flow.state, "code_challenge": challenge,
             "code_challenge_method": "S256",
-        })
+        }
+        if point.platform == "bigquery":
+            params.update(scope="https://www.googleapis.com/auth/bigquery",
+                          access_type="offline", prompt="consent")
+        return endpoints.authorization + "?" + urlencode(params)
 
     def cancel(self, key: tuple[str, str]) -> Flow | None:
         """Abandonne le flux en cours de ce point d'accès, s'il attend encore : le port est
