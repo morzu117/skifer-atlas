@@ -114,8 +114,8 @@ Brief 7.2, 8.3, 8.4, 10.5 ; guide 3.7, 5 (10.5), 7 (historique complet) ; `scree
     axe-core passe à chaque étape.
 - **Reste à faire** :
   - vérification à la main sous Tauri, notamment l'ouverture du navigateur ;
-  - valider les seuils 99 / 90 ;
   - export et comparaisons planifiées (hors périmètre).
+- **Seuils 99 / 90 validés** par le propriétaire le 29 novembre 2026 : une cellule est « réussie » à partir de 99 % de validation et « à surveiller » à partir de 90 %. Ils restent des constantes nommées (`app/src/thresholds.ts`).
 
 ## Comparaison Databricks réelle (28 novembre 2026, #31, #112)
 

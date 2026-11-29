@@ -79,7 +79,6 @@ Mise à jour le 31 octobre 2026, après les plans 0019 à 0026. Cette liste regr
 **Relectures produit** :
 - Fiche KPI, dont la maquette est à retravailler (0012).
 - Session d'édition avec un utilisateur métier (0013), qui dira aussi si le seuil de 50 nœuds (rendu des seules cartes visibles) gêne (0024).
-- Seuils de comparaison 99 / 90 (0015).
 - Libellés de l'administration, avec un référent (0017, 0023).
 - Attributs ajoutés au concept Commande de la démonstration sans changer sa version, pour la comparaison de Nordis ES (0022).
 
@@ -95,6 +94,7 @@ Mise à jour le 31 octobre 2026, après les plans 0019 à 0026. Cette liste regr
 - Rafraîchissement des jetons GitHub à durée limitée (0025).
 
 **Réglé** depuis la mise à jour précédente :
+- Seuils de comparaison 99 / 90 : validés par le propriétaire le 29 novembre 2026 (0015).
 - Rattachement interrompu (`origin` d'une autre adresse, publication partielle, commit d'identité déjà fusionné) impossible à corriger depuis Atlas : action « Réinitialiser le rattachement », locale, sans toucher au dépôt distant : plan 0034, ADR 0038.
 - Espace neuf sans dépôt distant, bloqué à « Pas encore de dépôt distant » : rattachement à un dépôt vide depuis l'Administration et le panneau de création, connexion GitHub comprise, créateur toujours référent (issue #137) : plan 0033, ADR 0037.
 - Onglets de la fiche sous WebKit macOS : boutons avec tabulation explicite, accessibles avec Tab seul (ADR 0030, complément du 4 novembre 2026).
