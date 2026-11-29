@@ -43,7 +43,7 @@ function state(overrides: Partial<AdminState> = {}): AdminState {
     platforms: [
       { id: "databricks", label: "Databricks", auth: "OAuth · token personnel", supported: true },
       { id: "snowflake", label: "Snowflake", auth: "SSO · paire de clés", supported: false },
-      { id: "bigquery", label: "BigQuery", auth: "OAuth Google", supported: false },
+      { id: "bigquery", label: "BigQuery", auth: "OAuth Google", supported: true },
       { id: "fabric", label: "Microsoft Fabric", auth: "Entra ID", supported: false },
       { id: "redshift", label: "Redshift", auth: "IAM", supported: false },
     ],

@@ -1,3 +1,4 @@
+import { GoogleSecret } from "./Connections";
 import { Fragment, useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import {
   api,
@@ -518,6 +519,8 @@ function Progress({ running, onCancel }: { running: Running; onCancel: () => voi
  * lancement reprend de lui-même. Jamais de champ de token (guide 10.6). */
 function Authenticate({ ws, missing, onReady, resume }: { ws: Workspace; missing: MissingAccess[]; onReady: () => void; resume?: () => void }) {
   const [waiting, setWaiting] = useState<string[]>([]);
+  const [secretPoint, setSecretPoint] = useState<string | null>(null);
+  const [blocked, setBlocked] = useState<string[]>([]);
   const [failure, setFailure] = useState<Explained | null>(null);
   // Un second clic sur le même bouton, avant la réponse du serveur, ne relance pas l'OAuth.
   // La garde ne couvre que le lancement : si la page d'autorisation est fermée, « Recommencer »
@@ -551,18 +554,21 @@ function Authenticate({ ws, missing, onReady, resume }: { ws: Workspace; missing
     return () => clearInterval(timer);
   }, [waiting, ws.id]);
 
-  async function connect(point: string) {
+  async function connect(point: string, secret?: string) {
     if (starting.current.has(point)) return;
     starting.current.add(point);
     setLaunching([...starting.current]);
     setFailure(null);
     try {
       // SSO Snowflake : pas d'URL, Atlas ouvre lui-même le navigateur (plan 0018).
-      const { authorize_url } = await api.authorize(ws.id, point);
+      const { authorize_url } = await api.authorize(ws.id, point, undefined, secret);
+      setSecretPoint(null);
       if (authorize_url) await openExternal(authorize_url);
       setWaiting((w) => [...new Set([...w, point])]);
     } catch (reason) {
       setFailure(explain(reason));
+      if (reason instanceof ApiError && reason.code === "client_secret_required") setSecretPoint(point);
+      if (reason instanceof ApiError && (reason.code === "oauth_client_required" || reason.code === "invalid_access_point")) { setSecretPoint(null); setBlocked((b) => [...b, point]); setFailure({ ...explain(reason), text: `${explain(reason).text} Ce point d’accès doit être corrigé par une proposition.` }); }
     } finally {
       starting.current.delete(point);
       setLaunching([...starting.current]);
@@ -576,9 +582,9 @@ function Authenticate({ ws, missing, onReady, resume }: { ws: Workspace; missing
       <span className="auth-actions">
         {missing.map((m) => (
           <Fragment key={m.access_point}>
-            <button type="button" className="btn btn-secondary" disabled={launching.includes(m.access_point) || waiting.includes(m.access_point)} onClick={() => void connect(m.access_point)}>
+            {secretPoint === m.access_point ? <GoogleSecret id={`compare-secret-${m.access_point}`} disabled={launching.includes(m.access_point)} error={failure?.text} onSubmit={(secret) => void connect(m.access_point, secret)} /> : !blocked.includes(m.access_point) && <button type="button" className="btn btn-secondary" disabled={launching.includes(m.access_point) || waiting.includes(m.access_point)} onClick={() => void connect(m.access_point)}>
               {waiting.includes(m.access_point) ? `En attente de ${m.access_point}…` : `Se connecter à ${m.access_point}`}
-            </button>
+            </button>}
             {waiting.includes(m.access_point) && (
               <button type="button" className="btn btn-neutral" disabled={launching.includes(m.access_point)} onClick={() => void connect(m.access_point)}>
                 {`Recommencer la connexion à ${m.access_point}`}

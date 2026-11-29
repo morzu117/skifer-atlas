@@ -333,6 +333,7 @@ export type Connection = {
   auth: "oauth" | "pat" | "sso" | "keypair" | "apikey" | null;
   /** Source de la clé REST (plan 0036, ADR 0053). */
   key_source?: "vault" | "env" | null;
+  client_secret_known?: boolean;
   /** Mode d'authentification du point d'accès : OAuth (Databricks), SSO ou paire de clés. */
   auth_mode: "oauth" | "sso" | "keypair" | null;
   /** Snowflake : mon identifiant et le chemin de ma clé privée, au registre local. */
@@ -368,6 +369,10 @@ export type AccessPointDraft = {
   id: string;
   platform: string;
   host: string;
+  project?: string;
+  location?: string;
+  oauth_client_id?: string;
+  oauth_redirect_port?: number;
   warehouse_id?: string;
   http_path?: string;
   /** Snowflake (plan 0018) : entrepôt, rôle, mode d'authentification, compte. */
@@ -778,8 +783,8 @@ export const api = {
   connectionStatus: (id: string, accessPoint: string) =>
     request<ConnectionStatus>(`${ws(id)}/connections/${encodeURIComponent(accessPoint)}/status`),
   /** OAuth : l'URL à ouvrir. SSO Snowflake : null, Atlas ouvre lui-même le navigateur. */
-  authorize: (id: string, accessPoint: string, user?: string) =>
-    request<{ authorize_url: string | null }>(`${ws(id)}/connections/${encodeURIComponent(accessPoint)}/authorize`, post(user ? { user } : {})),
+  authorize: (id: string, accessPoint: string, user?: string, clientSecret?: string) =>
+    request<{ authorize_url: string | null }>(`${ws(id)}/connections/${encodeURIComponent(accessPoint)}/authorize`, post({ ...(user ? { user } : {}), ...(clientSecret ? { client_secret: clientSecret } : {}) })),
   connections: (id: string) => request<Connection[]>(`${ws(id)}/connections`),
   platforms: (id: string) => request<Platform[]>(`${ws(id)}/connections/platforms`),
   testConnection: (id: string, accessPoint: string) =>
@@ -797,8 +802,8 @@ export const api = {
     request<{ cancelled: boolean }>(`${ws(id)}/connections/${encodeURIComponent(accessPoint)}/authorize/cancel`, post({})),
   cancelDraftAuthorization: (id: string, accessPoint: AccessPointDraft) =>
     request<{ cancelled: boolean }>(`${ws(id)}/access-point-draft/authorize/cancel`, post({ access_point: accessPoint })),
-  authorizeDraft: (id: string, accessPoint: AccessPointDraft, user?: string) =>
-    request<{ authorize_url: string | null }>(`${ws(id)}/access-point-draft/authorize`, post({ access_point: accessPoint, ...(user ? { user } : {}) })),
+  authorizeDraft: (id: string, accessPoint: AccessPointDraft, user?: string, clientSecret?: string) =>
+    request<{ authorize_url: string | null }>(`${ws(id)}/access-point-draft/authorize`, post({ access_point: accessPoint, ...(user ? { user } : {}), ...(clientSecret ? { client_secret: clientSecret } : {}) })),
   keyPairDraft: (id: string, accessPoint: AccessPointDraft, keyPair: KeyPair) =>
     request<Connection>(`${ws(id)}/access-point-draft/key-pair`, { method: "PUT", body: JSON.stringify({ access_point: accessPoint, ...keyPair }) }),
   draftStatus: (id: string, accessPoint: AccessPointDraft) =>

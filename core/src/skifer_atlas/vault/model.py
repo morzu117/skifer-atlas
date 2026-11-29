@@ -5,7 +5,7 @@ Une `Credential` ne s'affiche jamais : sa représentation masque les secrets, et
 
 | genre     | `access_token`              | `refresh_token` | plateforme            |
 |-----------|-----------------------------|-----------------|-----------------------|
-| `oauth`   | jeton d'accès               | de rafraîchissement | Databricks        |
+| `oauth`   | jeton d'accès               | de rafraîchissement | Databricks et BigQuery (secret client) |
 | `pat`     | token personnel             | —               | Databricks            |
 | `sso`     | jeton de session            | jeton maître    | Snowflake (plan 0018) |
 | `keypair` | passphrase de la clé privée | —               | Snowflake (plan 0018) |
@@ -37,6 +37,7 @@ class Credential:
     host: str | None = None  # origine du point d'accès ; None pour une ancienne entrée
     rejected: bool = False  # la plateforme a refusé ce jeton, ou son rafraîchissement
     account: str | None = None  # compte de la plateforme (login GitHub), à afficher
+    client_secret: str | None = field(default=None, repr=False)
 
     def to_json(self) -> str:
         return json.dumps(asdict(self), sort_keys=True)

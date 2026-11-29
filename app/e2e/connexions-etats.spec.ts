@@ -53,7 +53,7 @@ p.write_text(yaml.safe_dump(d,allow_unicode=True,sort_keys=False))`, ws.work);
 
   const notice = page.getByRole("complementary", { name: "Configurer les plateformes" });
   await expect(notice.getByRole("heading", { name: "Aucune plateforme connectable autorisée" })).toBeVisible();
-  await expect(notice).toContainText("Un référent de l'espace doit autoriser Databricks ou Snowflake dans l'administration avant d'ajouter un point d'accès.");
+  await expect(notice).toContainText("Un référent de l'espace doit autoriser Databricks, Snowflake ou BigQuery dans l'administration avant d'ajouter un point d'accès.");
   await expect(notice.getByRole("link", { name: "Configurer les plateformes" })).toBeVisible(); // julien.h est référent de l'espace
   await expect(page.getByRole("button", { name: "Ajouter un point d'accès" })).toHaveCount(0);
   await expect(panel(page)).toHaveCount(0);

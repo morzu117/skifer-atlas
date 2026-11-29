@@ -6,6 +6,8 @@ export type Explained = { title: string; text: string; action?: "reconnect" };
 
 // Codes d'erreur du serveur traduits pour l'utilisateur : ce qui s'est passé, et quoi faire.
 const KNOWN: Record<string, Explained> = {
+  oauth_client_required: { title: "Client OAuth absent", text: "Le point d'accès doit être complété par une proposition avec un client OAuth Google." },
+  invalid_access_point: { title: "Point d'accès invalide", text: "" },
   git_missing: {
     title: "Git est introuvable sur ce poste",
     text: "Installez Git (git-scm.com), puis relancez Skifer Atlas.",
@@ -223,7 +225,7 @@ export function explain(error: unknown): Explained {
   if (error instanceof ApiError) {
     // Messages du serveur, en français et sans sortie de git : ils disent quel compte,
     // ou quelle adresse origin (identifiant masqué), est en cause.
-    if (error.code === "remote_partial" || error.code === "origin_conflict") {
+    if (error.code === "remote_partial" || error.code === "origin_conflict" || error.code === "invalid_access_point") {
       return { title: KNOWN[error.code].title, text: error.message };
     }
     // La raison du refus (décompte, changements demandés, aucun habilité) précède la consigne.

@@ -90,6 +90,8 @@ ERROR_STATUS = {
     "no_remote": 422,
     "unsupported_host": 422,
     "invalid_access_point": 422,
+    "oauth_client_required": 422,
+    "client_secret_required": 422,
     "access_point_exists": 409,
     "invalid_access_points": 422,
     "platform_not_allowed": 422,

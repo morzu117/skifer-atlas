@@ -32,6 +32,7 @@ access_points:
     host: https://bigquery.googleapis.com
     project: finance-prod
     location: EU
+    oauth_client_id: client-google.apps.googleusercontent.com
     schema: finance
     owner: claire.m
 ```
@@ -122,7 +123,7 @@ class AccessPoint(_Model):
             return "« project » est requis pour un point d'accès BigQuery."
         if urlparse(self.host).hostname not in _LOOPBACK and self.base_url != "https://bigquery.googleapis.com":
             return "« host » BigQuery doit désigner https://bigquery.googleapis.com ou une adresse en boucle locale."
-        for name in _DATABRICKS_ONLY + _SNOWFLAKE_ONLY:
+        for name in ("http_path", "warehouse_id") + _SNOWFLAKE_ONLY:
             if getattr(self, name) is not None:
                 key = "warehouse" if name == "warehouse_name" else name
                 return f"« {key} » ne s'applique pas à un point d'accès bigquery."

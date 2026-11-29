@@ -36,8 +36,9 @@ Un point = une PR, fusionnée sur une CI verte avant d'ouvrir la suivante.
 - `bigquery` n'entre pas encore dans `SUPPORTED_PLATFORMS` : sans authentification (point 3), l'écran ne doit pas le proposer.
 
 ### Point 3 — OAuth Google et écrans
-- Points d'entrée fixes de Google (pas de découverte par hôte), PKCE S256, retour sur `http://127.0.0.1:<port>`, `access_type=offline`, portée limitée à BigQuery en lecture et exécution de requêtes.
+- Points d'entrée fixes de Google (pas de découverte par hôte), PKCE S256, retour sur `http://localhost:<port>` avec écoute sur 127.0.0.1, `access_type=offline`, `prompt=consent` et portée BigQuery. Le client est déclaré par point d'accès et son secret personnel est saisi puis conservé au coffre (ADR 0079).
 - Jetons au coffre local, par espace ; rafraîchissement, révocation et états de l'écran Connexions comme pour Databricks.
+- Le secret rangé ne sert qu'au même hôte et au même client ; un changement de `oauth_client_id` impose une nouvelle saisie et rend `client_secret_known` faux.
 - `bigquery` entre dans `SUPPORTED_PLATFORMS` ; panneau « Nouveau point d'accès » : projet, emplacement, jeu de données.
 
 ### Point 4 — recette réelle
@@ -54,10 +55,7 @@ Un point = une PR, fusionnée sur une CI verte avant d'ouvrir la suivante.
 7. Le binaire figé compile et exécute en BigQuery (`_selftest` charge `sqlglot.dialects.bigquery`).
 
 ## Questions ouvertes (décision humaine avant le point 3)
-1. **Client OAuth Google.** Google n'a pas de client public réutilisable comme `databricks-cli`, et un client « application de bureau » a un `client_secret` que Google ne tient pas pour confidentiel. Options :
-   a. un client « Skifer Atlas » posé dans la build de release, comme `ATLAS_GITHUB_CLIENT_ID` (0025), surchargeable par point d'accès — recommandé ; demande de créer le client et, pour un usage hors comptes de test, la vérification Google de la portée BigQuery ;
-   b. `oauth_client_id` obligatoire par point d'accès, déclaré par le référent de l'espace, le `client_secret` étant saisi une fois par utilisateur et rangé au coffre ;
-   c. réutiliser les identifiants `gcloud` du poste (ADC) : écarté d'avance, les jetons vivraient hors du coffre d'Atlas.
+1. **Client OAuth Google — décision du 29 novembre 2026.** Client déclaré par point d’accès, secret saisi par utilisateur et conservé au coffre ; un client de build pourra servir de repli ultérieurement. ADC écarté (ADR 0079).
 2. **Projet GCP de test** pour le point 4 : à créer par le propriétaire (bac à sable BigQuery, sans carte bancaire).
 
 ## Tests
@@ -87,3 +85,12 @@ Connecteur REST, contrôle des champs à son initialisation, faux serveur et tes
 Les hypothèses d'encodage des cellules et les limites des types sont consignées dans
 l'ADR 0077 ; elles restent à vérifier sur BigQuery au point 4. Le connecteur reçoit un
 jeton déjà obtenu et n'est pas encore proposé par les écrans.
+
+### Point 3 — OAuth Google, partie cœur (29 novembre 2026)
+OAuth Google, coffre et connecteur intégrés aux connexions et à la comparaison ; les écrans restent à adapter. Les points fixes, le secret local et les limites de la validation sont décrits dans l’ADR 0079.
+
+
+### Point 3 — écrans (29 novembre 2026)
+BigQuery est proposé dans Connexions et Comparaison : secret Google saisi au besoin et vidé à l'envoi, erreurs de déclaration explicitées et brouillon avec projet, emplacement, jeu de données et client OAuth. Les tests de composants couvrent ces gestes.
+
+Parcours Playwright (`app/e2e/connexions-bigquery.spec.ts`, variante WebKit, gestes partagés dans `connexions-bigquery.gestes.ts`) contre le faux BigQuery lancé sur le port 8789, retour OAuth sur 8020 : S-0037-01 à 07. Le parcours S-0037-04 a révélé qu'une déclaration incomplète n'était signalée qu'après la saisie d'un secret : la ligne interroge désormais le serveur avant de demander le secret. Le brouillon vise toujours l'API officielle : sa connexion et son test ne sont pas rejoués de bout en bout.

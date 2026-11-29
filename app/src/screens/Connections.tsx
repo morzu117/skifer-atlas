@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent, type RefObject } from "react";
 import {
   api,
+  ApiError,
   UnreachableError,
   type AccessPointDraft,
   type Connection,
@@ -23,7 +24,7 @@ import { href } from "../router";
 // Mes connexions (guide 10.6, plan 0016) : les points d'accès de l'espace courant et mon
 // accès à chacun ; à droite, un nouveau point d'accès, connecté et testé avant d'être
 // proposé. Aucun jeton n'arrive jamais ici : le serveur ne rend que des états. Seuls le
-// repli Databricks par token personnel et la passphrase d'une clé Snowflake (plan 0018)
+// repli Databricks par token personnel, la passphrase Snowflake et le secret OAuth Google
 // passent par un champ masqué, vidé après l'envoi. En tête, le dépôt GitHub de l'espace :
 // le jeton s'obtient par le device flow, sans aucun champ (plan 0025).
 
@@ -93,16 +94,17 @@ type Flow =
   | { kind: "idle" }
   | { kind: "waiting" }
   | { kind: "connected" }
-  | { kind: "failed"; error: Explained };
+  | { kind: "failed"; error: Explained; code?: string };
 
 /** Lance le flux natif (l'URL s'ouvre dans le navigateur du système ; pour le SSO
  * Snowflake, c'est Atlas qui l'ouvre et il n'y a pas d'URL), puis relit l'état jusqu'à la
  * connexion, un refus ou le délai de 5 minutes. */
 function useOAuth(
-  start: (user?: string) => Promise<{ authorize_url: string | null }>,
+  start: (user?: string, secret?: string) => Promise<{ authorize_url: string | null }>,
   read: () => Promise<ConnectionStatus>,
   onConnected: () => void,
   cancel: () => Promise<unknown>,
+  explainError: (error: unknown) => Explained = explain,
 ) {
   const [flow, setFlow] = useState<Flow>({ kind: "idle" });
   // Garde synchrone, posée avant tout rendu, et limitée à la requête qui lance le flux : un
@@ -144,16 +146,16 @@ function useOAuth(
     };
   }, [flow.kind]);
 
-  async function connect(user?: string) {
+  async function connect(user?: string, secret?: string) {
     if (starting.current) return;
     starting.current = true;
     setIsStarting(true);
     try {
-      const { authorize_url } = await start(user);
+      const { authorize_url } = await start(user, secret);
       if (authorize_url) await openExternal(authorize_url);
       setFlow({ kind: "waiting" });
     } catch (reason) {
-      setFlow({ kind: "failed", error: explain(reason) });
+      setFlow({ kind: "failed", error: explainError(reason), code: reason instanceof ApiError ? reason.code : undefined });
     } finally {
       starting.current = false;
       setIsStarting(false);
@@ -238,6 +240,19 @@ function PersonalToken({ ws, point, onSaved }: { ws: Workspace; point: string; o
       {failure && <span className="field-error">{failure.text}</span>}
     </form>
   );
+}
+
+/** Secret Google à usage unique, vidé dès le lancement. */
+export function GoogleSecret({ id, onSubmit, disabled, error }: { id: string; onSubmit: (secret: string) => void; disabled?: boolean; error?: string }) {
+  const [secret, setSecret] = useState("");
+  const submit = () => { if (disabled || !secret.trim()) return; const value = secret; setSecret(""); onSubmit(value); };
+  return <div className="pat-form">
+    <label htmlFor={id}>Secret du client OAuth</label>
+    <input id={id} type="password" autoComplete="off" value={secret} onChange={(event) => setSecret(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); submit(); } }} aria-describedby={`${id}-hint${error ? ` ${id}-error` : ""}`} />
+    <span id={`${id}-hint`} className="field-hint">Identifiants du client « application de bureau » dans la console Google Cloud ; le secret reste dans le coffre de ce poste.</span>
+    {error && <span id={`${id}-error`} className="field-error" role="alert">{error}</span>}
+    <button type="button" className="btn btn-secondary btn-sm" disabled={disabled || !secret.trim()} onClick={submit}>Se connecter</button>
+  </div>;
 }
 
 /** Connexion Snowflake (plan 0018) : l'identifiant, puis le SSO (le navigateur s'ouvre)
@@ -467,7 +482,7 @@ export function Connections({ ws, heading }: { ws: Workspace; heading: RefObject
         {canDeclare && platforms.kind === "ready" && !canChoosePlatform && (
           <aside className="card connections-panel" aria-label="Configurer les plateformes">
             <h2 className="section-label">Aucune plateforme connectable autorisée</h2>
-            <p>Un référent de l'espace doit autoriser Databricks ou Snowflake dans l'administration avant d'ajouter un point d'accès.</p>
+            <p>Un référent de l'espace doit autoriser Databricks, Snowflake ou BigQuery dans l'administration avant d'ajouter un point d'accès.</p>
             {!ws.git_remote && <p>Cet espace n'a pas encore de dépôt distant : rattachez-en un dans l'administration avant d'autoriser une plateforme.</p>}
             {ws.space_referent && <a className="btn btn-primary" href={href.view(ws.id, "administration")}>Configurer les plateformes</a>}
           </aside>
@@ -577,16 +592,23 @@ function Row({ ws, connection: c, onChanged }: { ws: Workspace; connection: Conn
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ text: string; tone: "ok" | "bad" } | null>(null);
   const [loginOpen, setLoginOpen] = useState(false);
+  const [secretSubmitted, setSecretSubmitted] = useState(false);
   const oauth = useOAuth(
-    (user) => api.authorize(ws.id, c.access_point, user),
+    (user, secret) => api.authorize(ws.id, c.access_point, user, secret),
     () => api.connectionStatus(ws.id, c.access_point),
     () => {
       setMessage(null);
       onChanged();
     },
     () => api.cancelAuthorization(ws.id, c.access_point),
+    (reason) => reason instanceof ApiError && reason.code === "oauth_client_required"
+      ? { ...explain(reason), text: reason.message }
+      : explain(reason),
   );
   const snowflake = c.platform === "snowflake";
+  const google = c.platform === "bigquery";
+  const declarationError = oauth.flow.kind === "failed" && (oauth.flow.code === "oauth_client_required" || oauth.flow.code === "invalid_access_point");
+  const secretRequired = oauth.flow.kind === "failed" && oauth.flow.code === "client_secret_required";
   const mode = c.auth_mode === "keypair" ? "keypair" : "sso";
   const access = accessLabel(c);
   const name = platformLabel(c.platform);
@@ -647,6 +669,10 @@ function Row({ ws, connection: c, onChanged }: { ws: Workspace; connection: Conn
         </button>
       </>
     );
+  } else if (declarationError) {
+    actions = <span className="muted">Ce point d’accès doit être complété par une proposition.</span>;
+  } else if (google && secretRequired && !oauth.starting) {
+    actions = <GoogleSecret id={`google-${c.access_point}`} disabled={oauth.starting} error={secretRequired && oauth.flow.kind === "failed" && (c.client_secret_known || secretSubmitted) ? oauth.flow.error.text : undefined} onSubmit={(secret) => { setSecretSubmitted(true); setLoginOpen(false); void oauth.connect(undefined, secret); }} />;
   } else if (loginOpen) {
     actions = (
       <SnowflakeLogin
@@ -704,7 +730,7 @@ function Row({ ws, connection: c, onChanged }: { ws: Workspace; connection: Conn
       <td>
         <strong>{name}</strong>
         <span className="connections-sub">
-          {c.entity ?? "Groupe"} · {c.platform === "rest" ? AUTHS.apikey : c.auth ? AUTHS[c.auth] : c.supported ? AUTHS[c.auth_mode ?? "oauth"] : "bientôt"}
+          {c.entity ?? "Groupe"} · {c.platform === "rest" ? AUTHS.apikey : google ? "OAuth Google" : c.auth ? AUTHS[c.auth] : c.supported ? AUTHS[c.auth_mode ?? "oauth"] : "bientôt"}
         </span>
       </td>
       <td className="mono">{c.schema ?? "—"}</td>
@@ -729,7 +755,7 @@ function Row({ ws, connection: c, onChanged }: { ws: Workspace; connection: Conn
             {message.text}
           </span>
         )}
-        {oauth.flow.kind === "failed" && (
+        {oauth.flow.kind === "failed" && !secretRequired && (
           <div className="connections-failure">
             <span className="field-error" role="alert">
               {oauth.flow.error.title} : {oauth.flow.error.text}
@@ -756,6 +782,9 @@ type Draft = {
   role: string;
   auth: "sso" | "keypair";
   account: string;
+  project?: string;
+  location?: string;
+  oauth_client_id?: string;
 };
 
 const EMPTY_DRAFT: Draft = { platform: "", id: "", host: "", warehouse: "", schema: "", entity: "", freshness: "", role: "", auth: "sso", account: "" };
@@ -769,7 +798,7 @@ export function suggestedId(platform: string, entity: string): string {
 
 /** Le brouillon tel que le serveur l'attend : https par défaut, champs vides omis. */
 export function toAccessPoint(draft: Draft, owner: string): AccessPointDraft {
-  const host = draft.host.trim();
+  const host = draft.platform === "bigquery" ? "https://bigquery.googleapis.com" : draft.host.trim();
   const point: AccessPointDraft = {
     id: draft.id.trim(),
     platform: draft.platform,
@@ -786,6 +815,11 @@ export function toAccessPoint(draft: Draft, owner: string): AccessPointDraft {
     if (draft.role.trim()) point.role = draft.role.trim();
     point.auth = draft.auth;
     if (draft.account.trim()) point.account = draft.account.trim();
+  }
+  if (draft.platform === "bigquery") {
+    if (draft.project?.trim()) point.project = draft.project.trim();
+    if (draft.location?.trim()) point.location = draft.location.trim();
+    if (draft.oauth_client_id?.trim()) point.oauth_client_id = draft.oauth_client_id.trim();
   }
   if (draft.schema.trim()) point.schema = draft.schema.trim();
   if (draft.entity) point.entity = draft.entity;
@@ -824,20 +858,26 @@ function NewAccessPoint({
   const id = idTouched ? draft.id : suggestedId(platform, entity);
   const point = toAccessPoint({ ...draft, platform, entity, id }, ws.account);
   const supported = platforms.find((p) => p.id === platform)?.supported ?? false;
+  const explainDraft = (reason: unknown): Explained => platform !== "bigquery" && reason instanceof ApiError && reason.code === "invalid_access_point"
+    ? { title: "L'opération a échoué", text: reason.message } : explain(reason);
   // Le point tel qu'il était au lancement : l'identifiant a pu être modifié depuis.
   const launched = useRef(point);
   const oauth = useOAuth(
-    (user) => {
+    (user, secret) => {
       launched.current = point;
-      return api.authorizeDraft(ws.id, point, user);
+      return api.authorizeDraft(ws.id, point, user, secret);
     },
     () => api.draftStatus(ws.id, point),
     () => setTest(null),
     () => api.cancelDraftAuthorization(ws.id, launched.current),
+    explainDraft,
   );
   const storedDrafts = useLoad(() => api.draftCredentials(ws.id),
     [ws.id, draftRevision, keyStored, declared?.id, oauth.flow.kind]);
   const snowflake = platform === "snowflake";
+  const google = platform === "bigquery";
+  const projectValid = /^[a-z][a-z0-9-]{4,28}[a-z0-9]$/.test(draft.project?.trim() ?? "");
+  const googleReady = projectValid && !!draft.oauth_client_id?.trim();
 
   const set = (key: keyof Draft) => (event: { target: { value: string } }) => {
     if (key === "entity") setEntityTouched(true);
@@ -856,7 +896,7 @@ function NewAccessPoint({
     try {
       setTest(testMessage(await api.testDraft(ws.id, point)));
     } catch (reason) {
-      setFailure(explain(reason));
+      setFailure(explainDraft(reason));
     } finally {
       setBusy(false);
     }
@@ -871,7 +911,7 @@ function NewAccessPoint({
       setJustification("");
       onDeclared();
     } catch (reason) {
-      setFailure(explain(reason));
+      setFailure(explainDraft(reason));
     } finally {
       setBusy(false);
     }
@@ -934,13 +974,18 @@ function NewAccessPoint({
               }}
             />
           </Field>
-          <Field label="Hôte" id="ap-host">
+          {!google && <Field label="Hôte" id="ap-host">
             <input
               placeholder={snowflake ? "xy12345.eu-west-1.snowflakecomputing.com" : "adb-xxxx.azuredatabricks.net"}
               value={draft.host}
               onChange={set("host")}
             />
-          </Field>
+          </Field>}
+          {google && <>
+            <Field label="Projet" id="ap-project" required error={draft.project && !projectValid ? "De 6 à 30 caractères : minuscules, chiffres et tirets ; commence par une lettre et finit par une lettre ou un chiffre." : undefined}><input aria-required="true" className="mono" value={draft.project ?? ""} onChange={set("project")} /></Field>
+            <Field label="Emplacement" id="ap-location"><input className="mono" value={draft.location ?? ""} onChange={set("location")} /></Field>
+            <Field label="Client OAuth" id="ap-oauth-client" required><input aria-required="true" className="mono" value={draft.oauth_client_id ?? ""} onChange={set("oauth_client_id")} /></Field>
+          </>}
           {platform === "databricks" && (
             <Field label="SQL warehouse" id="ap-warehouse" hint="Identifiant, ou chemin HTTP /sql/1.0/warehouses/…">
               <input className="mono" value={draft.warehouse} onChange={set("warehouse")} />
@@ -965,7 +1010,7 @@ function NewAccessPoint({
               </Field>
             </>
           )}
-          <Field label="Schéma" id="ap-schema">
+          <Field label={google ? "Jeu de données" : "Schéma"} id="ap-schema">
             <input className="mono" placeholder={snowflake ? "BASE.SCHEMA" : "catalogue.schema"} value={draft.schema} onChange={set("schema")} />
           </Field>
           <Field label="Fraîcheur" id="ap-freshness">
@@ -973,7 +1018,9 @@ function NewAccessPoint({
           </Field>
         </fieldset>
 
-        {snowflake ? (
+        {google ? (
+          <GoogleSecret id="ap-google-secret" disabled={!supported || !googleReady || oauth.flow.kind === "waiting" || oauth.starting} onSubmit={(secret) => void oauth.connect(undefined, secret)} />
+        ) : snowflake ? (
           <SnowflakeLogin
             key={`${id}/${draft.auth}`}
             id="ap-snowflake"
@@ -994,7 +1041,7 @@ function NewAccessPoint({
             {connected ? "Reconnecter avec OAuth" : "S'authentifier avec OAuth"}
           </button>
         )}
-        <button type="button" className="btn btn-secondary" disabled={!supported || busy} onClick={() => void runTest()}>
+        <button type="button" className="btn btn-secondary" disabled={!supported || busy || (google && !googleReady)} onClick={() => void runTest()}>
           Tester la connexion
         </button>
         {oauth.flow.kind === "waiting" && (
@@ -1044,7 +1091,7 @@ function NewAccessPoint({
           <label htmlFor="ap-justification">Justification</label>
           <textarea id="ap-justification" rows={2} value={justification} onChange={(event) => setJustification(event.target.value)} />
         </div>
-        <button type="submit" className="btn btn-neutral" disabled={busy || !justification.trim()}>
+        <button type="submit" className="btn btn-neutral" disabled={busy || !justification.trim() || (google && !googleReady)}>
           Proposer le point d'accès
         </button>
         <p className="field-hint">La déclaration passe par une proposition sur access_points.yaml, validée par un référent d'espace.</p>
