@@ -592,6 +592,7 @@ function Row({ ws, connection: c, onChanged }: { ws: Workspace; connection: Conn
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ text: string; tone: "ok" | "bad" } | null>(null);
   const [loginOpen, setLoginOpen] = useState(false);
+  const [secretSubmitted, setSecretSubmitted] = useState(false);
   const oauth = useOAuth(
     (user, secret) => api.authorize(ws.id, c.access_point, user, secret),
     () => api.connectionStatus(ws.id, c.access_point),
@@ -600,6 +601,9 @@ function Row({ ws, connection: c, onChanged }: { ws: Workspace; connection: Conn
       onChanged();
     },
     () => api.cancelAuthorization(ws.id, c.access_point),
+    (reason) => reason instanceof ApiError && reason.code === "oauth_client_required"
+      ? { ...explain(reason), text: reason.message }
+      : explain(reason),
   );
   const snowflake = c.platform === "snowflake";
   const google = c.platform === "bigquery";
@@ -667,8 +671,8 @@ function Row({ ws, connection: c, onChanged }: { ws: Workspace; connection: Conn
     );
   } else if (declarationError) {
     actions = <span className="muted">Ce point d’accès doit être complété par une proposition.</span>;
-  } else if (google && (loginOpen || secretRequired)) {
-    actions = <GoogleSecret id={`google-${c.access_point}`} disabled={oauth.starting} error={secretRequired && oauth.flow.kind === "failed" ? oauth.flow.error.text : undefined} onSubmit={(secret) => { setLoginOpen(false); void oauth.connect(undefined, secret); }} />;
+  } else if (google && secretRequired && !oauth.starting) {
+    actions = <GoogleSecret id={`google-${c.access_point}`} disabled={oauth.starting} error={secretRequired && oauth.flow.kind === "failed" && (c.client_secret_known || secretSubmitted) ? oauth.flow.error.text : undefined} onSubmit={(secret) => { setSecretSubmitted(true); setLoginOpen(false); void oauth.connect(undefined, secret); }} />;
   } else if (loginOpen) {
     actions = (
       <SnowflakeLogin
@@ -712,7 +716,7 @@ function Row({ ws, connection: c, onChanged }: { ws: Workspace; connection: Conn
         disabled={oauth.starting}
         onClick={() => {
           setMessage(null);
-          if (snowflake || (google && !c.client_secret_known)) setLoginOpen(true);
+          if (snowflake) setLoginOpen(true);
           else void oauth.connect();
         }}
       >

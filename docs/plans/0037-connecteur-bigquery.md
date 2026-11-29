@@ -91,4 +91,6 @@ OAuth Google, coffre et connecteur intégrés aux connexions et à la comparaiso
 
 
 ### Point 3 — écrans (29 novembre 2026)
-BigQuery est proposé dans Connexions et Comparaison : secret Google saisi au besoin et vidé à l'envoi, erreurs de déclaration explicitées et brouillon avec projet, emplacement, jeu de données et client OAuth. Les tests de composants couvrent ces gestes ; le parcours Playwright reste à venir.
+BigQuery est proposé dans Connexions et Comparaison : secret Google saisi au besoin et vidé à l'envoi, erreurs de déclaration explicitées et brouillon avec projet, emplacement, jeu de données et client OAuth. Les tests de composants couvrent ces gestes.
+
+Parcours Playwright (`app/e2e/connexions-bigquery.spec.ts`, variante WebKit, gestes partagés dans `connexions-bigquery.gestes.ts`) contre le faux BigQuery lancé sur le port 8789, retour OAuth sur 8020 : S-0037-01 à 07. Le parcours S-0037-04 a révélé qu'une déclaration incomplète n'était signalée qu'après la saisie d'un secret : la ligne interroge désormais le serveur avant de demander le secret. Le brouillon vise toujours l'API officielle : sa connexion et son test ne sont pas rejoués de bout en bout.

@@ -172,7 +172,7 @@ Inventaire initial : 213 actions. S-UI-100-10 et S-UI-107-11 sous WebKit sont re
 | S-UI-106-08 | 106 | Liste en erreur serveur (coffre indisponible) | Bandeau traduit, sans texte brut (ADR 0044) | ui-connexions.spec.ts | vert | |
 | S-UI-106-09 | 106 | Liste en erreur d'API, puis « Réessayer » | Bandeau avec le message **et l'action** (plan 0010, États ; ADR 0013) | ui-connexions.spec.ts | vert | |
 | S-UI-106-10 | 106 | Serveur local injoignable, puis « Réessayer » | Bandeau critique, puis la liste se recharge (ADR 0013) | ui-connexions.spec.ts | vert | |
-| S-UI-106-11 | 106 | Plateforme autorisée mais pas prise en charge (BigQuery) | Option « BigQuery (bientôt) » grisée ; « Bientôt dans Atlas » sur la ligne (ADR 0020) | ui-connexions.spec.ts | vert | |
+| S-UI-106-11 | 106 | Plateforme autorisée mais pas prise en charge (Microsoft Fabric depuis le plan 0037) | Option « Microsoft Fabric (bientôt) » grisée ; « Bientôt dans Atlas » sur la ligne (ADR 0020) | ui-connexions.spec.ts | vert | |
 | S-UI-106-12 | 106 | WebKit : « Ajouter un point d'accès » au clavier, entité, plateforme, identifiant | Le focus va au panneau ; identifiant déduit puis figé (ADR 0020) | ui-connexions.webkit.spec.ts | vert | |
 | S-UI-106-13 | 106 | WebKit : se connecter, révoquer à Entrée | Comme 106-01 | ui-connexions.webkit.spec.ts | vert | |
 | S-UI-106-14 | 106 | WebKit : formulaire Snowflake d'une ligne, envoi par Entrée | Entrée ouvre le SSO (guide 6) | ui-connexions.webkit.spec.ts | vert | |
@@ -198,7 +198,7 @@ Inventaire initial : 213 actions. S-UI-100-10 et S-UI-107-11 sous WebKit sont re
 | — | 106 | « Choisir… » le fichier de clé (dialogue Tauri) | Sélecteur de fichier natif (plan 0016 ; ADR 0022) | — | non testé | Le bouton n'existe que sous Tauri (`canPickFile`) |
 | — | 106 | État « Chargement des points d'accès… » | Plan 0010, États | — | non testé | Transitoire ; Vitest conseillé |
 | — | 106 | « Connecté · expire dans n j » | Maquette 10.6 | — | non testé | L'échéance n'est connue que pour un token personnel daté ; le faux Databricks n'en fournit pas |
-| — | 106 | BigQuery « Se connecter » de la maquette | ADR 0020 : « Bientôt dans Atlas » tant que la plateforme n'est pas prise en charge | S-UI-106-11 | note | Testé selon l'ADR |
+| — | 106 | BigQuery « Se connecter » de la maquette | Pris en charge depuis le plan 0037 (ADR 0079) : connexion OAuth Google avec secret du client ; « Bientôt dans Atlas » (ADR 0020) reste testé sur une plateforme sans connecteur | S-0037-01, S-UI-106-11 | note | Testé selon les ADR |
 
 ## 107 — Administration
 

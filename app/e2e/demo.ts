@@ -19,6 +19,10 @@ export const FAKE_DATABRICKS = "http://127.0.0.1:8796";
 /** Faux compte Snowflake lancé par playwright.config.ts (core/tests/connections/fake_snowflake.py) :
  * SSO automatique pour tout identifiant, clé de démonstration de `svc_es` au chemin ci-dessous. */
 export const FAKE_SNOWFLAKE = "http://127.0.0.1:8794";
+/** Faux BigQuery lancé par playwright.config.ts (core/tests/connections/fake_bigquery.py) :
+ * pages OAuth de Google sur le même hôte, secret du client attendu ci-dessous. */
+export const FAKE_BIGQUERY = "http://127.0.0.1:8789";
+export const BIGQUERY_CLIENT_SECRET = "secret-client";
 export const SNOWFLAKE_KEY = join(process.env.ATLAS_E2E_DATA ?? "", "cles-snowflake", "svc_es.p8");
 export const SNOWFLAKE_PASSPHRASE = "demo-snowflake";
 

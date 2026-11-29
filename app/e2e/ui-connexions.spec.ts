@@ -274,21 +274,22 @@ test("[S-UI-106-11] une plateforme autorisée mais pas encore prise en charge : 
   python(`import sys,yaml
 from pathlib import Path
 root=Path(sys.argv[1])
-g=root/'governance.yaml'; d=yaml.safe_load(g.read_text()); d['allowed_platforms'].append('bigquery')
+g=root/'governance.yaml'; d=yaml.safe_load(g.read_text()); d['allowed_platforms'].append('fabric')
 g.write_text(yaml.safe_dump(d,allow_unicode=True,sort_keys=False))
 a=root/'access_points.yaml'; p=yaml.safe_load(a.read_text())
-p['access_points'].append({'id':'bq-groupe','platform':'bigquery','host':'https://bigquery.googleapis.com','schema':'mkt_gold','owner':'julien.h','freshness':'Quotidienne · 07:00'})
+p['access_points'].append({'id':'fab-groupe','platform':'fabric','host':'https://api.fabric.microsoft.com','schema':'mkt_gold','owner':'julien.h','freshness':'Quotidienne · 07:00'})
 a.write_text(yaml.safe_dump(p,allow_unicode=True,sort_keys=False))`, ws.work);
-  git(ws.work, "add", "."); git(ws.work, "commit", "-qm", "BigQuery autorisé et déclaré"); git(ws.work, "push", "origin", "main");
+  git(ws.work, "add", "."); git(ws.work, "commit", "-qm", "Fabric autorisé et déclaré"); git(ws.work, "push", "origin", "main");
   expect((await request.post(`${ws.api}/sync`)).ok()).toBe(true);
   await relay(page, AUTH_API);
   await page.goto(`${ws.root}/connexions`);
 
-  const bq = row(page, "mkt_gold");
-  await expect(bq).toContainText("BigQuery");
-  await expect(bq).toContainText("Bientôt dans Atlas");
-  await expect(bq.getByRole("button")).toHaveCount(0);
-  const option = panel(page).getByRole("combobox", { name: /^Plateforme/ }).getByRole("option", { name: "BigQuery (bientôt)" });
+  // BigQuery est pris en charge depuis le plan 0037 : Microsoft Fabric tient ce rôle (brief 7.1).
+  const fabric = row(page, "mkt_gold");
+  await expect(fabric).toContainText("Microsoft Fabric");
+  await expect(fabric).toContainText("Bientôt dans Atlas");
+  await expect(fabric.getByRole("button")).toHaveCount(0);
+  const option = panel(page).getByRole("combobox", { name: /^Plateforme/ }).getByRole("option", { name: "Microsoft Fabric (bientôt)" });
   await expect(option).toHaveCount(1);
   await expect(option).toBeDisabled();
 });

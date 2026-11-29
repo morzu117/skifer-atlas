@@ -1,4 +1,12 @@
-"""Faux service BigQuery local, avec jobs et pagination en mémoire."""
+"""Faux service BigQuery local, avec jobs et pagination en mémoire, et les pages OAuth de
+Google (`/o/oauth2/v2/auth`, `/token`, `/revoke`) sur le même hôte. Il n'écoute que sur
+127.0.0.1, sur un port libre.
+
+    uv run --project core python core/tests/connections/fake_bigquery.py 8789
+
+le lance seul sur un port donné, pour les tests de bout en bout de l'écran Mes connexions
+(plan 0037). Le secret du client attendu y est `secret-client` ; les jetons délivrés sont
+`access-<n>` et `refresh-<n>`."""
 
 import base64
 import hashlib
@@ -64,6 +72,15 @@ def _handler(state):
             params = parse_qs(url.query)
             length = int(self.headers.get("Content-Length", "0"))
             raw = self.rfile.read(length)
+            if url.path == "/health":
+                return self.send(200, {"status": "ok"})
+            if url.path == "/__test__/configure":
+                # Pilotage du faux uniquement, jamais monté dans le serveur Atlas.
+                form = json.loads(raw or b"{}")
+                state.refuse_authorize = bool(form.get("refuse_authorize", False))
+                state.refuse_refresh = bool(form.get("refuse_refresh", False))
+                state.expires_in = int(form.get("expires_in", 3600))
+                return self.send(200, {"configured": True})
             if url.path == "/o/oauth2/v2/auth":
                 query = {k: v[0] for k, v in params.items()}
                 assert query["code_challenge_method"] == "S256"
@@ -149,9 +166,9 @@ def _handler(state):
 
 
 class FakeBigQuery:
-    def __init__(self):
+    def __init__(self, port=0):
         self.state = State()
-        self.server = ThreadingHTTPServer(("127.0.0.1", 0), _handler(self.state))
+        self.server = ThreadingHTTPServer(("127.0.0.1", port), _handler(self.state))
         self.url = f"http://127.0.0.1:{self.server.server_port}"
         self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
         self.thread.start()
@@ -160,3 +177,11 @@ class FakeBigQuery:
         self.server.shutdown()
         self.server.server_close()
         self.thread.join()
+
+
+if __name__ == "__main__":
+    import sys
+
+    fake = FakeBigQuery(int(sys.argv[1]) if len(sys.argv) > 1 else 0)
+    print(fake.url, flush=True)
+    fake.thread.join()

@@ -142,6 +142,14 @@ export default defineConfig({
       reuseExistingServer: false,
       timeout: 120_000,
     },
+    // Faux BigQuery (OAuth Google, requêtes) pour Mes connexions (plan 0037, ADR 0079). Le
+    // retour OAuth arrive lui aussi sur 127.0.0.1:8020 : un seul worker, jamais deux flux à la fois.
+    {
+      command: "uv run --project ../core python ../core/tests/connections/fake_bigquery.py 8789",
+      url: "http://127.0.0.1:8789/health",
+      reuseExistingServer: false,
+      timeout: 120_000,
+    },
     {
       command: "npx vite --port 1420 --strictPort",
       url: "http://localhost:1420",

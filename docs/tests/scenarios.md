@@ -9,7 +9,7 @@
 
 La CI [tests.yml](../../.github/workflows/tests.yml) lance les trois niveaux (core, front et e2e) sur chaque PR vers `main`.
 
-- Parcours : `cd app && npm run e2e`. Playwright démarre lui-même les serveurs Python, les faux Databricks, Snowflake et GitHub, et Vite, sur des ports fixes (1420, 8790 à 8799, 8020 pour le retour OAuth). Chromium passe tous les scénarios, puis WebKit les `*.webkit.spec.ts`. Un seul worker, et une seule exécution à la fois sur le poste : deux exécutions se disputeraient les ports. Si un port est pris, la configuration s'arrête avant tout lancement et nomme le port et son processus (`app/e2e/ports.ts`).
+- Parcours : `cd app && npm run e2e`. Playwright démarre lui-même les serveurs Python, les faux Databricks, Snowflake, BigQuery et GitHub, et Vite, sur des ports fixes (1420, 8789 à 8799, 8020 pour le retour OAuth). Chromium passe tous les scénarios, puis WebKit les `*.webkit.spec.ts`. Un seul worker, et une seule exécution à la fois sur le poste : deux exécutions se disputeraient les ports. Si un port est pris, la configuration s'arrête avant tout lancement et nomme le port et son processus (`app/e2e/ports.ts`).
 - Tests de composants et unitaires : `cd app && npm test` (Vitest, jsdom). Ils rendent l'écran contre un faux serveur ; ils n'exercent pas de navigateur.
 - Hors CI : `app/e2e/comparaison-databricks-reelle.spec.ts` est sauté sans `ATLAS_DATABRICKS_HOST`, `ATLAS_DATABRICKS_WAREHOUSE` et `ATLAS_DATABRICKS_TOKEN`. Avec elles, il compare nordis-fr sur un vrai SQL warehouse depuis l'écran (plan 0015, ADR 0075).
 
@@ -59,13 +59,13 @@ La CI [tests.yml](../../.github/workflows/tests.yml) lance les trois niveaux (co
 | 0033 | 12 | 9 | 2 | 1 | 0 |
 | 0034 | 10 | 9 | 0 | 1 | 0 |
 | 0035 | 12 | 10 | 0 | 2 | 0 |
-| 0037 | 6 | 0 | 6 | 0 | 0 |
+| 0037 | 7 | 7 | 0 | 0 | 0 |
 | ADR 0040 | 2 | 1 | 0 | 1 | 0 |
 | ADR 0049 | 1 | 1 | 0 | 0 | 0 |
 | ADR 0055 | 1 | 1 | 0 | 0 | 0 |
 | ADR 0056 | 6 | 6 | 0 | 0 | 0 |
 | RAF | 11 | 7 | 0 | 4 | 0 |
-| **Total** | **349** | **272** | **12** | **65** | **0** |
+| **Total** | **350** | **279** | **6** | **65** | **0** |
 
 Lecture : « Test front e2e » compte les vérifications citées par un parcours Playwright, « Vitest seulement » celles qui n'ont qu'un test de composant. « Sans test front » regroupe les deux sections finales ; « dont testables » en est la part qui a une surface à l'écran.
 
@@ -1516,46 +1516,60 @@ Plan 0029, critère 2 · Test : `app/e2e/sources-communes.spec.ts` › `[S-0029-
 **Plan 0037 — écrans**
 
 ### S-0037-01 — Secret inconnu : saisie masquée et effacement à l’envoi
-Plan 0037, point 3 · Test : `app/src/screens/Connections.test.tsx` › `[S-0037-01]`
-- **Étant donné** un point BigQuery sans secret connu
-- **Quand** je saisis le secret et lance la connexion
-- **Alors** le secret masqué quitte le DOM dès l’envoi et la requête le contient
-- Limite : parcours Playwright à venir.
+Plan 0037, point 3 · Tests : `app/e2e/connexions-bigquery.spec.ts` › `[S-0037-01]`, `app/e2e/connexions-bigquery.webkit.spec.ts` › `[S-0037-01]` ; Vitest : `app/src/screens/Connections.test.tsx` › `[S-0037-01]`
+- **Étant donné** un espace isolé où BigQuery est autorisé et où `bq-groupe` pointe vers le faux BigQuery, sans secret au coffre
+- **Quand** je clique « Se connecter à BigQuery · bq-groupe », le serveur demande le secret après une première autorisation sans secret ; je saisis alors le secret dans le champ masqué « Secret du client OAuth », l'envoie, laisse la page d'autorisation du faux Google revenir, puis clique « Tester »
+- **Alors** la ligne affiche « Connecté · session OAuth » puis « Connexion OK · n ms », et le champ a disparu
+- **Et** le secret n'est parti qu'une fois, dans le corps de la demande d'autorisation ; ni lui ni un jeton ne figurent dans la page, son stockage, une adresse ou le retour OAuth, y compris après rechargement
+- **Et** aucune violation axe sérieuse avant, pendant et après la saisie
+- Limite : Vitest établit en plus que le champ quitte le DOM avant la réponse du serveur.
 
 ### S-0037-02 — Secret connu : lancement sans saisie
-Plan 0037, point 3 · Test : `app/src/screens/Connections.test.tsx` › `[S-0037-02]`
-- **Étant donné** un point BigQuery dont le secret est connu
-- **Quand** je lance la connexion
-- **Alors** aucun champ secret ne paraît et la requête ne contient pas de secret
-- Limite : parcours Playwright à venir.
+Plan 0037, point 3 · Tests : `app/e2e/connexions-bigquery.spec.ts` › `[S-0037-02]`, `app/e2e/connexions-bigquery.webkit.spec.ts` › `[S-0037-02]` ; Vitest : `app/src/screens/Connections.test.tsx` › `[S-0037-02]`
+- **Étant donné** un point BigQuery connecté dont la session est tombée (jeton expiré, rafraîchissement refusé par le faux), le secret restant au coffre
+- **Quand** je clique « Reconnecter »
+- **Alors** la page d'autorisation s'ouvre sans champ secret, la demande d'autorisation ne porte aucun secret, la ligne revient à « Connecté » et « Tester » réussit
+- **Et** après « Révoquer » (« Accès révoqué, ici et chez BigQuery. »), y compris après rechargement, « Se connecter » redemande le secret : il est supprimé à la révocation (ADR 0079)
 
 ### S-0037-03 — Client changé : nouvelle saisie
-Plan 0037, point 3 · Test : `app/src/screens/Connections.test.tsx` › `[S-0037-03]`
-- **Étant donné** un point dont le secret est annoncé connu
-- **Quand** le serveur demande un nouveau secret
-- **Alors** le champ revient avec le message du serveur
-- Limite : parcours Playwright à venir.
+Plan 0037, point 3 · Test : `app/e2e/connexions-bigquery.spec.ts` › `[S-0037-03]` ; Vitest : `app/src/screens/Connections.test.tsx` › `[S-0037-03]`
+- **Étant donné** un point dont le secret est annoncé connu par la liste affichée, puis un commit du référent qui change `oauth_client_id`, synchronisé sans recharger l'écran
+- **Quand** je clique « Reconnecter »
+- **Alors** aucune fenêtre ne s'ouvre et le champ revient, décrit par « Saisir le secret du client OAuth Google. », sans repli par token personnel
+- **Et** une nouvelle saisie aboutit à « Connecté »
 
 ### S-0037-04 — Déclaration incomplète ou invalide
-Plan 0037, point 3 · Test : `app/src/screens/Connections.test.tsx` › `[S-0037-04]`
+Plan 0037, point 3 · Test : `app/e2e/connexions-bigquery.spec.ts` › `[S-0037-04]` (sans `oauth_client_id`, sans `project`) ; Vitest : `app/src/screens/Connections.test.tsx` › `[S-0037-04]`
 - **Étant donné** un point BigQuery dont la déclaration est refusée
 - **Quand** je lance la connexion
 - **Alors** une proposition de correction est demandée, sans champ secret ni repli par token
-- Limite : parcours Playwright à venir.
+- **Et** la ligne donne la raison du serveur, n'ouvre aucune fenêtre et ne propose plus de bouton de connexion ; la déclaration est vérifiée avant toute demande de secret
 
 ### S-0037-05 — Brouillon BigQuery
-Plan 0037, point 3 · Test : `app/src/screens/Connections.test.tsx` › `[S-0037-05]`
-- **Étant donné** un nouveau point BigQuery
-- **Quand** je renseigne projet, emplacement, jeu de données et client puis connecte, teste et propose
-- **Alors** le projet est validé et les requêtes portent exactement les champs attendus
-- Limite : parcours Playwright à venir.
+Plan 0037, point 3 · Test : `app/e2e/connexions-bigquery.spec.ts` › `[S-0037-05]` ; Vitest : `app/src/screens/Connections.test.tsx` › `[S-0037-05]`
+- **Étant donné** le panneau « Nouveau point d'accès » d'un espace où BigQuery est autorisé
+- **Quand** je choisis BigQuery, saisis un projet invalide, puis un projet, un emplacement, un jeu de données et un client valides, envoie le secret, annule la connexion, teste et propose
+- **Alors** le panneau n'a pas de champ « Hôte » ; le projet invalide est refusé à l'écran et désactive « Se connecter », « Tester la connexion » et « Proposer le point d'accès »
+- **Et** la demande d'autorisation porte exactement les champs du brouillon et le secret, le champ se vide, et la page ouverte est celle de Google avec le client déclaré, la portée BigQuery, `access_type=offline`, `prompt=consent`, PKCE S256 et le retour `http://localhost:8020`, sans le secret
+- **Et** « Tester la connexion » sans accès répond « Pas encore connecté », et la proposition `bq-fr` s'ouvre
+- Limite : le brouillon vise toujours `https://bigquery.googleapis.com` (points d'entrée fixes, ADR 0079) ; le parcours interrompt la page de Google et ne peut donc ni terminer la connexion du brouillon ni réussir son test. Ces deux étapes restent à Vitest (faux serveur) ; rien n'a tourné contre Google.
 
 ### S-0037-06 — Comparaison : connexion Google
-Plan 0037, point 3 · Test : `app/src/screens/Comparison.test.tsx` › `[S-0037-06]`
-- **Étant donné** une comparaison exigeant un point BigQuery sans secret connu
-- **Quand** je saisis le secret et lance la connexion
-- **Alors** le secret quitte le DOM et part dans la requête OAuth
-- Limite : parcours Playwright à venir.
+Plan 0037, point 3 · Test : `app/e2e/connexions-bigquery.spec.ts` › `[S-0037-06]` ; Vitest : `app/src/screens/Comparison.test.tsx` › `[S-0037-06]`
+- **Étant donné** un espace isolé où les sources de nordis-fr sont déclarées sur BigQuery et où `bq-fr` pointe vers le faux BigQuery, sans secret au coffre ; seule nordis-fr est cochée
+- **Quand** je clique « Se connecter à bq-fr » sous « Connexion requise », saisis le secret et l'envoie
+- **Alors** le champ masqué paraît avec « Saisir le secret du client OAuth Google. », la page d'autorisation revient, « Connexion requise » et le champ disparaissent
+- **Et** le secret n'est parti que dans la seconde demande d'autorisation et ne figure pas dans la page
+- Limite : la comparaison n'est pas lancée ; le faux BigQuery de la suite ne calcule pas le SQL. Le résultat chiffré sur BigQuery relève de `core/tests/compare/test_bigquery_compare.py`.
+
+### S-0037-07 — Secret refusé par Google
+Plan 0037, point 3 (ADR 0079) · Test : `app/e2e/connexions-bigquery.spec.ts` › `[S-0037-07]`
+- **Étant donné** un point BigQuery sans secret au coffre
+- **Quand** je saisis un secret faux et l'envoie
+- **Alors** le faux Google refuse l'échange, la fenêtre dit « La connexion a échoué », la ligne affiche « Connexion échouée » sans le secret ni repli par token personnel, et reste « Jamais connecté »
+- **Et** « Se connecter » redemande le secret (le secret refusé n'est pas allé au coffre) ; le bon secret aboutit à « Connecté » et « Tester » réussit
+
+Les tests de `app/e2e/connexions-bigquery.spec.ts` et de sa variante WebKit travaillent chacun sur un espace isolé du serveur 8793 (julien.h, coffre en mémoire), où BigQuery est autorisé et un point déclaré vers le faux BigQuery (port 8789, `core/tests/connections/fake_bigquery.py`), qui sert aussi les pages OAuth de Google ; le retour OAuth arrive sur le port 8020, comme pour Databricks. Ils pilotent le faux par `/__test__/configure` (jeton expiré, rafraîchissement refusé), remis à zéro après chaque test. Le secret attendu est celui du faux (`secret-client`) ; aucune trace Playwright n'est à activer sur ces parcours, elle enregistrerait le secret saisi.
 
 Les tests de `app/e2e/connexions.spec.ts` se suivent sur Groupe Nordis (anna.k, coffre en mémoire). dbx-fr pointe vers le faux Databricks, dont l'OAuth s'ouvre dans une fenêtre du navigateur et revient sur le serveur local (port 8020) ; snow-de (SSO) et snow-es (paire de clés) vers le faux Snowflake. `app/e2e/github.spec.ts` utilise le serveur 8793 et un faux GitHub (port 8792).
 
@@ -1697,7 +1711,7 @@ Plan 0016, critère 2 (délai de l'OAuth) · Test : `app/e2e/connexions-etats.sp
 Plan 0016, critère 6 (cas limite) · Tests : `app/e2e/connexions-etats.spec.ts` › `[S-0016-11]` (deux tests : les états, l'accessibilité)
 - **Étant donné** un espace isolé dont `allowed_platforms` est vide (commit poussé, sync fait), julien.h référent de l'espace
 - **Quand** j'ouvre « Mes connexions »
-- **Alors** l'aside « Aucune plateforme connectable autorisée » dit qu'un référent de l'espace doit autoriser Databricks ou Snowflake dans l'administration, avec le lien « Configurer les plateformes » ; ni bouton « Ajouter un point d'accès », ni panneau « Nouveau point d'accès » ; le point existant reste listé avec « Plateforme retirée par le référent »
+- **Alors** l'aside « Aucune plateforme connectable autorisée » dit qu'un référent de l'espace doit autoriser Databricks, Snowflake ou BigQuery dans l'administration, avec le lien « Configurer les plateformes » ; ni bouton « Ajouter un point d'accès », ni panneau « Nouveau point d'accès » ; le point existant reste listé avec « Plateforme retirée par le référent »
 - **Et** si l'espace est lu en rôle `lecteur` (réponse de `GET /api/workspaces/{id}` réécrite), ni l'avis, ni le bouton, ni le panneau ne sont affichés, et le tableau reste lisible
 - **Et** l'écran sans plateforme autorisée n'a aucune violation d'accessibilité sérieuse
 - Limite : le second test est rouge tant que le conteneur de défilement `.table-wrap` (scroll horizontal dès que l'aside tient à côté du tableau) n'est pas focalisable au clavier, règle axe `scrollable-region-focusable`.

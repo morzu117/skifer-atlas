@@ -1027,19 +1027,32 @@ describe("BigQuery (plan 0037)", () => {
   it("[S-0037-01] demande le secret masqué puis le vide dès l'envoi", async () => {
     let release!: (value: { json: unknown }) => void;
     const pending = new Promise<{ json: unknown }>((resolve) => { release = resolve; });
-    const api = server([bq()], ({ path }) => path.endsWith("/bq-it/authorize") ? pending : undefined);
+    const api = server([bq()], ({ path, body }) => path.endsWith("/bq-it/authorize") ? (Object.keys(body as object).length === 0 ? { status: 422, json: { detail: { code: "client_secret_required", message: "Secret requis." } } } : pending) : undefined);
     render(screenFor());
     expect(await screen.findAllByRole("button", { name: "Se connecter à BigQuery · bq-it" })).toHaveLength(1);
     await userEvent.click(screen.getByRole("button", { name: "Se connecter à BigQuery · bq-it" }));
-    const input = screen.getByLabelText("Secret du client OAuth");
+    const input = await screen.findByLabelText("Secret du client OAuth");
+    expect(api.calls.filter((c) => c.path.endsWith("/bq-it/authorize")).map((c) => c.body)).toEqual([{}]);
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(input).not.toHaveAccessibleDescription(/Secret requis/);
     expect(input).toHaveAttribute("type", "password");
     await userEvent.type(input, "secret-test");
     await userEvent.click(within(input.closest("tr")!).getByRole("button", { name: "Se connecter" }));
     expect(input).not.toBeInTheDocument();
     expect(document.body).not.toHaveTextContent("secret-test");
-    expect(api.calls.find((c) => c.path.endsWith("/bq-it/authorize"))?.body).toEqual({ client_secret: "secret-test" });
+    expect(api.calls.filter((c) => c.path.endsWith("/bq-it/authorize")).map((c) => c.body)).toEqual([{}, { client_secret: "secret-test" }]);
     await act(async () => release({ json: { authorize_url: "https://accounts.google.com/autoriser" } }));
     expect(openExternal).toHaveBeenCalledWith("https://accounts.google.com/autoriser");
+  });
+  it("[S-0037-01] affiche le refus après l'envoi d'un secret", async () => {
+    server([bq()], ({ path, body }) => path.endsWith("/bq-it/authorize") ? { status: 422, json: { detail: { code: "client_secret_required", message: Object.keys(body as object).length ? "Secret refusé." : "Secret requis." } } } : undefined);
+    render(screenFor());
+    await userEvent.click(await screen.findByRole("button", { name: "Se connecter à BigQuery · bq-it" }));
+    const input = await screen.findByLabelText("Secret du client OAuth");
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    await userEvent.type(input, "secret-test");
+    await userEvent.click(within(input.closest("tr")!).getByRole("button", { name: "Se connecter" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Secret refusé.");
   });
   it("[S-0037-02] utilise un secret connu sans le demander", async () => {
     const api = server([bq(true)], ({ path }) => path.endsWith("/bq-it/authorize") ? { json: { authorize_url: "https://accounts.google.com/autoriser" } } : undefined);
@@ -1055,11 +1068,14 @@ describe("BigQuery (plan 0037)", () => {
     expect(await screen.findByLabelText("Secret du client OAuth")).toHaveAccessibleDescription(/Nouveau secret requis/);
     expect(screen.queryByText("Utiliser un token personnel")).not.toBeInTheDocument();
   });
-  it.each(["oauth_client_required", "invalid_access_point"])("[S-0037-04] déclaration à corriger : %s", async (code) => {
-    server([bq(true)], ({ path }) => path.endsWith("/bq-it/authorize") ? { status: 422, json: { detail: { code, message: "Déclaration invalide" } } } : undefined);
+  it.each([["oauth_client_required", "« oauth_client_id » est requis."], ["invalid_access_point", "« project » est requis."]])("[S-0037-04] déclaration à corriger : %s", async (code, reason) => {
+    const api = server([bq()], ({ path }) => path.endsWith("/bq-it/authorize") ? { status: 422, json: { detail: { code, message: reason } } } : undefined);
     render(screenFor());
     await userEvent.click(await screen.findByRole("button", { name: "Se connecter à BigQuery · bq-it" }));
+    expect(screen.queryByLabelText("Secret du client OAuth")).not.toBeInTheDocument();
     expect(await screen.findByText("Ce point d’accès doit être complété par une proposition.")).toBeInTheDocument();
+    expect(screen.getByRole("alert")).toHaveTextContent(reason);
+    expect(api.calls.filter((c) => c.path.endsWith("/bq-it/authorize")).map((c) => c.body)).toEqual([{}]);
     expect(screen.queryByRole("button", { name: "Se connecter à BigQuery · bq-it" })).not.toBeInTheDocument();
     expect(screen.queryByLabelText("Secret du client OAuth")).not.toBeInTheDocument();
     expect(screen.queryByText("Utiliser un token personnel")).not.toBeInTheDocument();
