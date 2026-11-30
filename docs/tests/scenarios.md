@@ -17,7 +17,7 @@ La CI [tests.yml](../../.github/workflows/tests.yml) lance les trois niveaux (co
 
 - `S-<plan sur quatre chiffres>-<critère sur deux chiffres>` : `S-0013-02` est le deuxième critère d'acceptation du plan 0013.
 - `S-RAF-<nn>` : les vérifications à la main du « Reste à faire » de `docs/plans/README.md`, numérotées dans l'ordre de leurs lignes terminales ; l'intitulé « Sous Tauri » n'est qu'un regroupement (S-RAF-02 à S-RAF-08).
-- `S-CTA-<nn>` : les boutons, liens, cases et boutons radio affichés mais jamais actionnés par un parcours, relevés par l'audit du 30 novembre 2026 (section « CTA jamais actionnés »).
+- `S-CTA-<nn>` : les boutons, liens, cases et boutons radio qu'aucun parcours n'actionnait (affichés mais jamais actionnés, ou jamais affichés), relevés par l'audit du 30 novembre 2026 (section « CTA jamais actionnés »).
 - Le titre d'un test commence par tous les identifiants qu'il couvre, entre crochets : `[S-0013-02] …`. Un test se cite par son fichier et son identifiant (`app/e2e/editor.spec.ts` › `[S-0013-02]`), jamais par la suite du titre, qui peut changer.
 - Quelques titres sont produits par une boucle (`diff.spec.ts`, `validation.spec.ts`, le test éditeur de `parcours.webkit.spec.ts`) : l'identifiant figure alors dans la table des cas, au-dessus du `test(…)`.
 - D'autres boucles écrivent l'identifiant dans le gabarit du titre et produisent un test par cas : `validation-testables.spec.ts` (S-0001-02, S-0001-14, S-0002-01) et `connexions-testables.spec.ts` (S-0008-04). Le scénario le signale.
@@ -66,8 +66,8 @@ La CI [tests.yml](../../.github/workflows/tests.yml) lance les trois niveaux (co
 | ADR 0055 | 1 | 1 | 0 | 0 | 0 |
 | ADR 0056 | 6 | 6 | 0 | 0 | 0 |
 | RAF | 11 | 7 | 0 | 4 | 0 |
-| CTA | 14 | 14 | 0 | 0 | 0 |
-| **Total** | **364** | **293** | **6** | **65** | **0** |
+| CTA | 16 | 16 | 0 | 0 | 0 |
+| **Total** | **366** | **295** | **6** | **65** | **0** |
 
 Lecture : « Test front e2e » compte les vérifications citées par un parcours Playwright, « Vitest seulement » celles qui n'ont qu'un test de composant. « Sans test front » regroupe les deux sections finales ; « dont testables » en est la part qui a une surface à l'écran.
 
@@ -2185,7 +2185,7 @@ Plan 0034, critère 10 · Test : `app/e2e/reinitialisation.spec.ts` › `[S-0034
 - **Quand** je rouvre la confirmation et clique « Confirmer la réinitialisation »
 - **Alors** « Rattachement réinitialisé. Seule la copie locale a changé : le dépôt distant n'a pas été modifié. » s'affiche, la bannière disparaît, la barre latérale dit « Référent d'annuaire » et le lien « Administration » est de retour
 - **Et** l'API rend `attachment: null`, `space_referent: true`, l'Administration répond 200, le clone n'a plus de remote, son arbre est celui d'avant l'identité et le dépôt distant est intact ; après rechargement, la bannière ne revient pas
-- Limite : la bannière pour un lecteur, le lien « Reprendre le rattachement » réservé au référent et l'absence de bannière sans reste sont rendus en Vitest (`app/src/screens/Reinitialisation.test.tsx` › `[S-0034-10]`). L'indicateur dans chacun de ses états (origin résiduel, identité fusionnée, espace rattaché, gouvernance inexpliquée, clone tenu par une opération) et la route de réinitialisation sans rôle de référent sont des tests core (`core/tests/repo/test_reset_remote.py`).
+- Limite : la bannière pour un lecteur et l'absence de bannière sans reste sont rendus en Vitest (`app/src/screens/Reinitialisation.test.tsx` › `[S-0034-10]`) ; le lien « Reprendre le rattachement » réservé au référent l'est aussi, et son geste réel est le parcours `[S-CTA-15]`. L'indicateur dans chacun de ses états (origin résiduel, identité fusionnée, espace rattaché, gouvernance inexpliquée, clone tenu par une opération) et la route de réinitialisation sans rôle de référent sont des tests core (`core/tests/repo/test_reset_remote.py`).
 
 ## Hors ligne
 
@@ -2531,7 +2531,7 @@ Reste à faire, vérification 8 · Test : `app/e2e/parcours.webkit.spec.ts` › 
 
 ## CTA jamais actionnés (audit du 30 novembre 2026)
 
-`app/e2e/cta-non-couverts.spec.ts` : les boutons, liens, cases et boutons radio qu'une mesure instrumentée de la suite Chromium (éléments actionnables affichés contre éléments cliqués ou actionnés au clavier) montrait affichés mais jamais actionnés. Chaque test fait le vrai geste sur une copie isolée de Groupe Nordis et vérifie le résultat visible prévu par le document cité ; quand aucun document ne décrit l'élément, le scénario le dit et vérifie le comportement évident du libellé. Ce ne sont pas des critères d'acceptation d'un plan : la ligne `CTA` de la synthèse les compte à part.
+`app/e2e/cta-non-couverts.spec.ts` : les boutons, liens, cases et boutons radio qu'une mesure instrumentée de la suite Chromium (éléments actionnables affichés contre éléments cliqués ou actionnés au clavier) montrait affichés mais jamais actionnés. Chaque test fait le vrai geste sur une copie isolée de Groupe Nordis et vérifie le résultat visible prévu par le document cité ; quand aucun document ne décrit l'élément, le scénario le dit et vérifie le comportement évident du libellé. S-CTA-15 et S-CTA-16 couvrent deux éléments que la suite n'affichait jamais (comparaison des éléments actionnables du code à ceux affichés, `docs/tests/audit-cta.md`). Ce ne sont pas des critères d'acceptation d'un plan : la ligne `CTA` de la synthèse les compte à part.
 
 ### S-CTA-01 — « Aperçu SQL (plateforme) » ouvre le SQL compilé
 Guide de style 10.3 (barre d'outils, panneau bas) ; maquette 10.3 · Test : `app/e2e/cta-non-couverts.spec.ts` › `[S-CTA-01]`
@@ -2627,6 +2627,30 @@ Plan 0013 (« Mode surcharge ») ; brief 10.2 (déclinaisons : surcharge ou from
 - **Étant donné** le formulaire « Nouvelle déclinaison de marge-brute », « Surcharge du canonique » choisi par défaut, puis « Graphe indépendant » cliqué (« Vous construirez un graphe à partir d'un canevas vide. »)
 - **Quand** je clique « Surcharge du canonique » et crée la déclinaison nordis-fr
 - **Alors** le texte redevient « Vous remplacerez les nœuds nécessaires du canonique. », puis l'éditeur montre le graphe du canonique et la palette est désactivée
+
+### S-CTA-15 — « Reprendre le rattachement » de la bannière « Rattachement interrompu »
+Plan 0034 (« Coque » : lien réservé au référent d'espace, hors de l'Administration) ; ADR 0038 ; plan 0033 (Administration d'un espace sans dépôt) ; ADR 0037, complément du 5 novembre 2026 (reprise vers la même adresse) · Test : `app/e2e/cta-non-couverts.spec.ts` › `[S-CTA-15]`
+- **Étant donné** un espace neuf créé à l'écran par anna.k, dont le clone garde un `origin` vers un dépôt nu vide (rattachement interrompu sans commit d'identité) : l'API rend `attachment: "interrupted"`, `space_referent: true`, `git_remote` vide
+- **Quand** je rouvre l'espace sur le catalogue
+- **Alors** la bannière « Le rattachement de cet espace à un dépôt a été interrompu. » offre « Réinitialiser le rattachement » et le lien « Reprendre le rattachement » ; axe-core ne relève aucune violation sérieuse ou critique
+- **Quand** je clique « Reprendre le rattachement »
+- **Alors** l'adresse est celle de l'Administration et son titre s'affiche ; la bannière reste avec « Réinitialiser le rattachement », sans le lien ; « Cet espace n'a pas encore de dépôt distant » et le groupe « Rattacher un dépôt distant » sont affichés
+- **Quand** je saisis l'adresse de l'`origin` resté et clique « Rattacher le dépôt »
+- **Alors** « Dépôt rattaché : l'espace est publié sur <adresse>, sous le compte anna.k. » s'affiche et la bannière disparaît ; le dépôt a reçu le commit de création, l'API rend `attachment: null`, `space_referent: true` et l'adresse
+- Élément jamais affiché par la suite avant ce parcours ; `reinitialisation.spec.ts` › `[S-0034-10]` n'en vérifie que l'absence pour un créateur qui n'est plus référent.
+
+### S-CTA-16 — « Retour à l'accueil » et « Réessayer » du bandeau d'erreur de l'éditeur
+ADR 0013 (« États du serveur » : erreur d'API dans un bandeau, message traduit, une action) ; plan 0010 (États). Le lien « Retour à l'accueil » lui-même n'est décrit nulle part : comportement évident de son libellé · Test : `app/e2e/cta-non-couverts.spec.ts` › `[S-CTA-16]`
+- **Étant donné** une copie isolée de Groupe Nordis dont la lecture (`GET /api/workspaces/<id>`, elle seule) répond 503 `index_busy` (réponse fabriquée par `page.route`)
+- **Quand** j'ouvre directement l'adresse de l'éditeur de Revenu net
+- **Alors** le bandeau « Base de l'espace occupée » affiche le texte traduit (pas le message brut du serveur), le bouton « Réessayer » et le lien « Retour à l'accueil » ; aucun titre d'éditeur ; axe-core ne relève aucune violation sérieuse ou critique
+- **Quand** je clique « Réessayer », la lecture étant toujours refusée
+- **Alors** l'espace est relu une fois et le bandeau reste
+- **Quand** la lecture est rétablie et que je clique « Réessayer »
+- **Alors** l'éditeur « Revenu net : v5 · brouillon » s'ouvre, le bandeau et le lien disparaissent
+- **Quand** la lecture est de nouveau refusée, que je recharge la page et clique « Retour à l'accueil »
+- **Alors** l'adresse est celle de l'accueil, « Vos espaces de travail » s'affiche, sans le bandeau
+- Élément jamais affiché par la suite avant ce parcours.
 
 ## Sans test front, et pourquoi
 
