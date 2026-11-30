@@ -37,6 +37,7 @@ export function GitHubConnect({
 }) {
   const [state, setState] = useState<State>({ kind: "idle" });
   const [copied, setCopied] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
   const latest = useRef(onConnected);
   latest.current = onConnected;
 
@@ -80,6 +81,7 @@ export function GitHubConnect({
   async function start() {
     setState({ kind: "starting" });
     setCopied(false);
+    setActionError(null);
     try {
       const device = await api.startGitHub(workspace);
       setState({ kind: "waiting", device, interval: device.interval, polls: 0, failures: 0, startedAt: Date.now() });
@@ -89,11 +91,22 @@ export function GitHubConnect({
   }
 
   async function copy(code: string) {
+    setActionError(null);
     try {
       await navigator.clipboard.writeText(code);
       setCopied(true);
     } catch {
       setCopied(false);
+      setActionError("Impossible de copier le code. Sélectionnez-le et copiez-le manuellement.");
+    }
+  }
+
+  async function openGitHub(url: string) {
+    setActionError(null);
+    try {
+      await openExternal(url);
+    } catch {
+      setActionError("Impossible d'ouvrir GitHub. Ouvrez l'adresse indiquée dans votre navigateur.");
     }
   }
 
@@ -106,7 +119,7 @@ export function GitHubConnect({
           {device.user_code}
         </p>
         <div className="github-device-actions">
-          <button type="button" className="btn btn-primary btn-sm" onClick={() => void openExternal(device.verification_uri)}>
+          <button type="button" className="btn btn-primary btn-sm" onClick={() => void openGitHub(device.verification_uri)}>
             Ouvrir GitHub
           </button>
           <button type="button" className="btn btn-neutral btn-sm" onClick={() => void copy(device.user_code)}>
@@ -116,6 +129,7 @@ export function GitHubConnect({
             Annuler
           </button>
         </div>
+        {actionError && <span className="field-error" role="alert">{actionError}</span>}
         <span className="muted" role="status">
           En attente de l'autorisation sur {device.verification_uri.replace(/^https:\/\//, "")}…
         </span>

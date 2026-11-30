@@ -2,6 +2,7 @@ import { act, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fakeServer, type Call } from "../test/fakeServer";
 import { GitHubConnect } from "./GitHubConnect";
+import { openExternal } from "../external";
 
 // Device flow GitHub (plan 0025) : le composant seul, avec un faux serveur et des minuteries
 // simulées pour suivre le rythme de sondage imposé par GitHub.
@@ -80,6 +81,18 @@ describe("GitHubConnect", () => {
     await act(async () => screen.getByRole("button", { name: "Copier le code" }).click());
     expect(screen.getByRole("button", { name: "Copier le code" })).toBeInTheDocument();
     expect(screen.queryByText("Code copié")).toBeNull();
+    expect(screen.getByRole("alert")).toHaveTextContent("copiez-le manuellement");
+  });
+
+  it("indique comment poursuivre si l'ouverture de GitHub échoue", async () => {
+    vi.mocked(openExternal).mockRejectedValueOnce(new Error("refusé"));
+    server([]);
+    render(<GitHubConnect onConnected={vi.fn()} />);
+    await startFlow();
+    await act(async () => screen.getByRole("button", { name: "Ouvrir GitHub" }).click());
+    expect(openExternal).toHaveBeenCalledWith(DEVICE.verification_uri);
+    expect(screen.getByRole("alert")).toHaveTextContent("Ouvrez l'adresse indiquée");
+    expect(screen.getByText(DEVICE.user_code)).toBeInTheDocument();
   });
 
   it("Annuler abandonne le code et arrête les sondages", async () => {
