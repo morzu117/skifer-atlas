@@ -17,6 +17,7 @@ La CI [tests.yml](../../.github/workflows/tests.yml) lance les trois niveaux (co
 
 - `S-<plan sur quatre chiffres>-<critère sur deux chiffres>` : `S-0013-02` est le deuxième critère d'acceptation du plan 0013.
 - `S-RAF-<nn>` : les vérifications à la main du « Reste à faire » de `docs/plans/README.md`, numérotées dans l'ordre de leurs lignes terminales ; l'intitulé « Sous Tauri » n'est qu'un regroupement (S-RAF-02 à S-RAF-08).
+- `S-CTA-<nn>` : les boutons, liens, cases et boutons radio affichés mais jamais actionnés par un parcours, relevés par l'audit du 30 novembre 2026 (section « CTA jamais actionnés »).
 - Le titre d'un test commence par tous les identifiants qu'il couvre, entre crochets : `[S-0013-02] …`. Un test se cite par son fichier et son identifiant (`app/e2e/editor.spec.ts` › `[S-0013-02]`), jamais par la suite du titre, qui peut changer.
 - Quelques titres sont produits par une boucle (`diff.spec.ts`, `validation.spec.ts`, le test éditeur de `parcours.webkit.spec.ts`) : l'identifiant figure alors dans la table des cas, au-dessus du `test(…)`.
 - D'autres boucles écrivent l'identifiant dans le gabarit du titre et produisent un test par cas : `validation-testables.spec.ts` (S-0001-02, S-0001-14, S-0002-01) et `connexions-testables.spec.ts` (S-0008-04). Le scénario le signale.
@@ -65,7 +66,8 @@ La CI [tests.yml](../../.github/workflows/tests.yml) lance les trois niveaux (co
 | ADR 0055 | 1 | 1 | 0 | 0 | 0 |
 | ADR 0056 | 6 | 6 | 0 | 0 | 0 |
 | RAF | 11 | 7 | 0 | 4 | 0 |
-| **Total** | **350** | **279** | **6** | **65** | **0** |
+| CTA | 14 | 14 | 0 | 0 | 0 |
+| **Total** | **364** | **293** | **6** | **65** | **0** |
 
 Lecture : « Test front e2e » compte les vérifications citées par un parcours Playwright, « Vitest seulement » celles qui n'ont qu'un test de composant. « Sans test front » regroupe les deux sections finales ; « dont testables » en est la part qui a une surface à l'écran.
 
@@ -2526,6 +2528,105 @@ Reste à faire, vérification 8 · Test : `app/e2e/parcours.webkit.spec.ts` › 
 - **Quand** je m'authentifie par OAuth auprès du faux Databricks
 - **Alors** la fenêtre revient sur `localhost:8020` et le panneau affiche « Connecté » (détail en S-0026-08)
 - Limite : popup du navigateur, pas le navigateur système ouvert depuis Tauri.
+
+## CTA jamais actionnés (audit du 30 novembre 2026)
+
+`app/e2e/cta-non-couverts.spec.ts` : les boutons, liens, cases et boutons radio qu'une mesure instrumentée de la suite Chromium (éléments actionnables affichés contre éléments cliqués ou actionnés au clavier) montrait affichés mais jamais actionnés. Chaque test fait le vrai geste sur une copie isolée de Groupe Nordis et vérifie le résultat visible prévu par le document cité ; quand aucun document ne décrit l'élément, le scénario le dit et vérifie le comportement évident du libellé. Ce ne sont pas des critères d'acceptation d'un plan : la ligne `CTA` de la synthèse les compte à part.
+
+### S-CTA-01 — « Aperçu SQL (plateforme) » ouvre le SQL compilé
+Guide de style 10.3 (barre d'outils, panneau bas) ; maquette 10.3 · Test : `app/e2e/cta-non-couverts.spec.ts` › `[S-CTA-01]`
+- **Étant donné** l'éditeur de Revenu net, onglet « Problèmes » du panneau bas ouvert, plateforme Databricks
+- **Quand** je clique « Aperçu SQL (Databricks) »
+- **Alors** l'onglet « SQL compilé » est sélectionné et le SQL Databricks s'affiche
+- **Quand** je choisis Snowflake, reviens à « Problèmes », puis clique le bouton, devenu « Aperçu SQL (Snowflake) »
+- **Alors** l'onglet « SQL compilé » est de nouveau sélectionné et montre le SQL Snowflake
+
+### S-CTA-02 — « Monter l'entrée » réordonne les entrées d'une union
+Guide de style 10.3 (champs de l'Union : ordre des entrées) · Test : `app/e2e/cta-non-couverts.spec.ts` › `[S-CTA-02]`
+- **Étant donné** une union ajoutée après n01, avec n06 en deuxième entrée ; « Monter l'entrée n01 » est désactivé
+- **Quand** je clique « Monter l'entrée n06 »
+- **Alors** « Entrée 1 » vaut n06, « Entrée 2 » vaut n01, « Monter l'entrée n06 » est désactivé
+- **Et** le YAML du nœud porte `inputs: [n06, n01]`
+
+### S-CTA-03 — « Fermer le message » retire l'avis de l'éditeur
+Aucun document ne décrit ce bouton : comportement évident de son libellé · Test : `app/e2e/cta-non-couverts.spec.ts` › `[S-CTA-03]`
+- **Étant donné** l'éditeur de Revenu net, le filtre n02 privé de son entrée, et l'avis « Soumission bloquée : … » affiché après un clic sur « Soumettre la proposition »
+- **Quand** je clique « Fermer le message »
+- **Alors** l'avis et son bouton disparaissent ; le problème reste listé et l'éditeur reste ouvert
+
+### S-CTA-04 — « Retour à la fiche » après la soumission d'une modification
+Guide de style 10.3 (retour vers la fiche) ; plan 0013, critère 23 · Test : `app/e2e/cta-non-couverts.spec.ts` › `[S-CTA-04]`
+- **Étant donné** une modification de Revenu net soumise, et la carte « Proposition n° … créée »
+- **Quand** je clique « Retour à la fiche »
+- **Alors** l'adresse devient `#/w/<espace>/fiche/revenu-net` et le titre « Revenu net » s'affiche
+
+### S-CTA-05 — « Retour au catalogue » après la soumission d'un nouveau document
+Plan 0013, critère 23, transposé à un document sans fiche ; guide de style 10.3 · Test : `app/e2e/cta-non-couverts.spec.ts` › `[S-CTA-05]`
+- **Étant donné** un concept créé depuis le catalogue (entité et clé déclarées), soumis
+- **Quand** je clique « Retour au catalogue » (« Retour à la fiche » n'est pas proposé)
+- **Alors** l'adresse devient `#/w/<espace>/catalogue` et le titre « Catalogue » s'affiche
+
+### S-CTA-06 — Le lien « Proposition » de l'éditeur en révision
+ADR 0056 ; guide de style 10.3 (retour depuis l'éditeur) · Test : `app/e2e/cta-non-couverts.spec.ts` › `[S-CTA-06]`
+- **Étant donné** la proposition n° 5 d'anna.k, ouverte par « Modifier ma proposition » dans l'éditeur de révision
+- **Quand** je clique le lien « Proposition » de l'en-tête
+- **Alors** l'écran Propositions s'ouvre sur `n=5`, la même proposition sélectionnée, « Modifier ma proposition » de nouveau offert
+
+### S-CTA-07 — « Comparer au canonique » sur la fiche d'une déclinaison
+ADR 0019 (« Diff au canonique sur la fiche ») · Test : `app/e2e/cta-non-couverts.spec.ts` › `[S-CTA-07]`
+- **Étant donné** la fiche de la déclinaison `revenu-net--nordis-de`, section « Écarts au canonique » fermée
+- **Quand** je clique « Comparer au canonique »
+- **Alors** l'adresse porte `?diff=canonique`, le lien disparaît et la section montre les graphes du canonique et de la déclinaison
+- **Quand** je reviens en arrière
+- **Alors** la section est refermée et offre de nouveau le lien
+
+### S-CTA-08 — Le sélecteur « Déclinaison » du détail d'une comparaison
+Plan 0015 (Détail) ; ADR 0019 (cellule ouverte, `?id=…&variant=…`, `aria-current`). Le sélecteur lui-même n'est décrit nulle part : comportement évident · Test : `app/e2e/cta-non-couverts.spec.ts` › `[S-CTA-08]`
+- **Étant donné** une comparaison de Revenu net terminée, le détail ouvert sur nordis-de
+- **Quand** je choisis nordis-fr dans le sélecteur « Déclinaison » du détail
+- **Alors** l'adresse porte `variant=nordis-fr`, le détail se nomme « Détail · Revenu net · nordis-fr · … » et sa colonne « Déclinaison nordis-fr »
+- **Et** la cellule nordis-fr de la matrice porte `aria-current`, plus celle de nordis-de
+
+### S-CTA-09 — « Reconnecter avec OAuth » d'un brouillon de point d'accès
+Plan 0016 (panneau « Nouveau point d'accès », reconnecter) ; ADR 0020 (token du brouillon au coffre) · Test : `app/e2e/cta-non-couverts.spec.ts` › `[S-CTA-09]`
+- **Étant donné** le panneau « Nouveau point d'accès » rempli vers le faux Databricks, déjà authentifié : « Connecté : le token est rangé dans votre coffre, sous … »
+- **Quand** je clique « Reconnecter avec OAuth » et termine l'autorisation dans la fenêtre ouverte
+- **Alors** une nouvelle demande d'autorisation est partie, le panneau reste « Connecté », sans attente ni alerte
+- **Et** « Tester la connexion » répond « Connexion OK »
+
+### S-CTA-10 — « Copier le code » de la connexion GitHub
+Plan 0025 (`GitHubConnect.tsx`) ; ADR 0029 (device flow) · Test : `app/e2e/cta-non-couverts.spec.ts` › `[S-CTA-10]`
+- **Étant donné** un espace dont le dépôt est déclaré sur GitHub, « Se connecter à GitHub » cliqué, le code affiché ; le navigateur autorise le presse-papiers
+- **Quand** je clique « Copier le code »
+- **Alors** le bouton devient « Code copié », le presse-papiers contient exactement le code affiché, aucune alerte
+- Limite : presse-papiers de Chromium, pas celui de la vue Tauri.
+
+### S-CTA-11 — Cases « Microsoft Fabric » et « Redshift » des plateformes autorisées
+ADR 0021 (cinq plateformes proposées) ; plan 0017 · Test : `app/e2e/cta-non-couverts.spec.ts` › `[S-CTA-11]`
+- **Étant donné** l'Administration en julien.h, Fabric et Redshift non cochées
+- **Quand** je clique les deux cases puis enregistre
+- **Alors** après rechargement elles sont cochées, Databricks aussi
+- **Quand** je les décoche et enregistre
+- **Alors** après rechargement elles ne sont plus cochées
+
+### S-CTA-12 — Filtre : retour à « Colonne et opérateur »
+Guide de style 10.3 (champs du Filtre). Le choix entre les deux formes n'est pas décrit : comportement évident · Test : `app/e2e/cta-non-couverts.spec.ts` › `[S-CTA-12]`
+- **Étant donné** le filtre n02, « Colonne et opérateur » choisi par défaut, passé en « Expression SQL » avec une expression saisie
+- **Quand** je clique « Colonne et opérateur »
+- **Alors** le champ « Expression » disparaît, « Colonne » et « Opérateur » reviennent
+- **Et** une condition saisie (`entite:equals:nordis-fr`) figure au YAML du nœud, sans l'expression SQL
+
+### S-CTA-13 — Nouveau document : retour au type « KPI »
+Plan 0013 (objectif : construire un concept ou un KPI) · Test : `app/e2e/cta-non-couverts.spec.ts` › `[S-CTA-13]`
+- **Étant donné** le formulaire « Nouveau concept ou KPI », « KPI » choisi par défaut, puis « Concept » cliqué
+- **Quand** je clique « KPI » et crée le document
+- **Alors** l'éditeur s'ouvre sur un brouillon qui propose le calendrier (sémantique d'un KPI) ; le brouillon enregistré est de type `kpi`
+
+### S-CTA-14 — Nouvelle déclinaison : retour au mode « Surcharge du canonique »
+Plan 0013 (« Mode surcharge ») ; brief 10.2 (déclinaisons : surcharge ou from scratch) · Test : `app/e2e/cta-non-couverts.spec.ts` › `[S-CTA-14]`
+- **Étant donné** le formulaire « Nouvelle déclinaison de marge-brute », « Surcharge du canonique » choisi par défaut, puis « Graphe indépendant » cliqué (« Vous construirez un graphe à partir d'un canevas vide. »)
+- **Quand** je clique « Surcharge du canonique » et crée la déclinaison nordis-fr
+- **Alors** le texte redevient « Vous remplacerez les nœuds nécessaires du canonique. », puis l'éditeur montre le graphe du canonique et la palette est désactivée
 
 ## Sans test front, et pourquoi
 

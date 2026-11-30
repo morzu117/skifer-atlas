@@ -31,7 +31,11 @@ test("[S-0016-10] une autorisation laissée sans réponse échoue au bout de 5 m
 
   // Le bouton relance un flux complet, qui aboutit.
   blocked = false;
+  // Les cinq minutes écoulées d'un coup ont lancé d'un coup toutes les relectures d'état de
+  // l'attente : le serveur les sert avant la nouvelle demande. On attend sa réponse, pas un délai.
+  const answered = page.waitForResponse((r) => r.request().method() === "POST" && r.url().endsWith("/connections/dbx-fr/authorize"), { timeout: 60_000 });
   await row(page).getByRole("button", { name: "Se connecter à Databricks · dbx-fr" }).click();
+  expect((await answered).status()).toBe(200);
   await expect.poll(() => popups.length).toBe(2);
   await expect(popups[1]!.getByText(/Connexion réussie/)).toBeVisible();
   await expect(row(page).getByRole("cell", { name: /^Connecté ?· ?session OAuth$/ })).toBeVisible();
