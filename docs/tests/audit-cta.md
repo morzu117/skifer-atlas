@@ -1,6 +1,6 @@
-# Audit des CTA — travail partiel
+# Audit des CTA — 30 novembre 2026
 
-État : **repérage statique non terminé**. Ce document ne permet pas de conclure que les CTA de l'application sont tous branchés. Aucun geste réel n'a été exécuté dans cet audit. Les inventaires de gestes existants sont dans `docs/tests/inventaire-ui-ecrans.md` et `docs/tests/inventaire-ui-editeur.md` ; leurs statuts ne sont pas réévalués ici.
+État : le **repérage statique** ci-dessous (périmètre Codex) est resté partiel et ne permet pas, seul, de conclure. Les **mesures** de la dernière section (périmètre Claude : contrat écran → serveur, gestes réels dans l'application lancée) le complètent ; c'est par elles qu'il faut commencer la lecture.
 
 ## Repérage des contrôles
 
