@@ -273,6 +273,10 @@ Chacun a maintenant son parcours, `app/e2e/cta-non-couverts.spec.ts`, scénarios
 
 Hors mesure, par construction : les éléments qui n'apparaissent que dans un état que la suite n'atteint jamais ; les boutons transitoires désactivés (« Envoi… », « Fusion… », « Synchronisation… ») ; la barre de recherche de l'éditeur de texte (composant tiers) ; la fenêtre native Tauri et le trousseau du système.
 
+### Éléments du code jamais affichés par la suite
+
+Une analyse des fichiers `.tsx` relève 173 éléments actionnables dans le code ; comparés à ceux que la suite Chromium affiche, 3 n'étaient jamais affichés. Deux sont désormais couverts : « Reprendre le rattachement » de la bannière « Rattachement interrompu » (`components/InterruptedAttachment.tsx`, scénario `S-CTA-15`) et « Retour à l'accueil » du bandeau d'erreur de l'éditeur (`screens/WorkspaceShell.tsx`, scénario `S-CTA-16`), tous deux conformes. Le troisième, « Choisir… » de `screens/Connections.tsx`, n'existe que sous Tauri et reste à vérifier à la main.
+
 ### Échecs de lecture sans message
 
 Les `catch` muets relevés plus haut ne sont pas des gestionnaires de bouton. Coque de l'espace (`WorkspaceShell.tsx`) : relectures d'arrière-plan, l'écran garde ce qu'il affichait. Catalogue : l'état de l'index et les filtres se replient sur « Tous », la liste affiche son erreur. Éditeur (`Editor.tsx`, lecture du catalogue des KPI) : en cas d'échec, la liste des KPI référençables reste vide sans explication — seul cas où l'utilisateur voit un manque sans message ; non corrigé ici.
@@ -280,3 +284,14 @@ Les `catch` muets relevés plus haut ne sont pas des gestionnaires de bouton. Co
 ### Parcours fragile corrigé
 
 `[S-0016-10]` (autorisation sans réponse pendant cinq minutes) échouait une fois sur deux sur un poste lent. Cause : les cinq minutes avancées d'un coup par l'horloge du test lancent d'un coup environ 300 relectures d'état, que le serveur sert avant la nouvelle demande d'autorisation ; celle-ci répondait en 4,7 s pour une attente de 5 s. Le serveur remplace un flux en attente en 0,5 s (mesuré). Le parcours attend désormais la réponse du serveur. Ce n'est pas un défaut de l'application.
+
+### Fenêtre native sous Windows (30 novembre 2026)
+
+Ce que les parcours Playwright ne voient pas a été éprouvé à part, sur un poste Windows 11, depuis une copie de `main` construite en debug (`tauri build --debug --no-bundle`) et pilotée par le port de débogage de WebView2.
+
+- **Démarrage** : le serveur local démarre, prouve son identité, refuse une requête sans jeton ; la fenêtre tient trois minutes sans s'arrêter et se ferme sans laisser de serveur.
+- **Écrans**, en référent de la démonstration Groupe Nordis : catalogue, fiche, propositions (boutons de revue présents), comparaison lancée jusqu'au résultat, connexions, administration. Aucune erreur de console, aucune violation de la politique de sécurité, presse-papiers accepté.
+- **Trousseau réel** : défaut bloquant trouvé et corrigé (ADR 0080) — une entrée de plus de 1 280 caractères était refusée, donc tout accès OAuth Databricks réel.
+- **Connexion OAuth complète**, avec la correction, contre un faux Databricks local émettant des jetons de taille réelle (962 et 400 caractères) : « Se connecter » ouvre le navigateur du système, le retour local aboutit, l'accès est rangé au trousseau en morceaux, « Tester » répond, l'accès survit au rechargement, « Révoquer » ne laisse rien au trousseau.
+
+Reste hors de portée de ces essais : le sélecteur de fichier natif (« Choisir… » d'une clé Snowflake), la fermeture de l'éditeur avec des modifications en cours, un fournisseur d'identité réel, et l'application empaquetée (sidecar figé) plutôt que la construction debug.

@@ -1,7 +1,10 @@
+import { execFileSync } from "node:child_process";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, type APIRequestContext, type Page } from "@playwright/test";
-import { API, FAKE_DATABRICKS } from "./demo";
-import { AUTH_API, isolatedDemo, python, relay, test } from "./isolation";
+import { API, FAKE_DATABRICKS, seriousViolations } from "./demo";
+import { AUTH_API, git, isolatedDemo, python, relay, test, trackWorkspace } from "./isolation";
 import { openAdmin, platforms, saveMerged } from "./ui-administration.gestes";
 
 // Audit du 30 novembre 2026 : les boutons, liens, cases et boutons radio qu'une mesure
@@ -367,4 +370,115 @@ test("[S-CTA-14] nouvelle déclinaison : revenir à « Surcharge du canonique »
   // Surcharge : le canonique est affiché, la palette n'ajoute rien.
   await expect(page.getByRole("group", { name: /Graphe de/ })).toBeVisible();
   await expect(palette(page).getByRole("button", { name: "Source", exact: true })).toBeDisabled();
+});
+
+// Oracle : plan 0034, « Coque (WorkspaceShell) » (bannière « Rattachement interrompu » de tout
+// écran ; « pour un référent d'espace hors de l'Administration, le lien "Reprendre le
+// rattachement" ») et ADR 0038 (« pour un référent d'espace, un lien vers l'Administration ») ;
+// plan 0033 (Administration d'un espace sans dépôt : « Dépôt Git de l'espace », groupe
+// « Rattacher un dépôt distant ») ; ADR 0037, complément du 5 novembre 2026 (un `origin` de la
+// même adresse est réutilisé : le rattachement se reprend).
+test("[S-CTA-15] rattachement interrompu, référent de l'espace : « Reprendre le rattachement » ouvre l'Administration, où le rattachement se termine", async ({ page, request }) => {
+  test.setTimeout(120_000);
+  const id = `reprise-${crypto.randomUUID().slice(0, 8)}`;
+  const root = mkdtempSync(join(tmpdir(), "atlas-reprise-"));
+  trackWorkspace(id, root);
+  const remote = join(root, "depot.git");
+  execFileSync("git", ["init", "--bare", "--quiet", "--initial-branch=main", remote]);
+  const api = `${API}/api/workspaces/${id}`;
+
+  // Un espace neuf créé à l'écran (comme reinitialisation.spec.ts) : anna.k en est le référent.
+  await page.goto("/#/");
+  await page.getByRole("button", { name: "Créer un espace" }).click();
+  const creation = page.getByRole("dialog", { name: "Créer un espace" });
+  await creation.getByLabel(/^Nom/).fill(`Reprise ${id}`);
+  await creation.getByLabel(/^Identifiant/).fill(id);
+  await creation.getByLabel("Entités").fill("perrault-fr");
+  await creation.getByRole("button", { name: "Créer l'espace" }).click();
+  await expect(page).toHaveURL(new RegExp(`#/w/${id}/catalogue$`));
+  // Un rattachement interrompu a laissé `origin` dans le clone, sans toucher à la gouvernance :
+  // l'espace reste local et son créateur reste référent.
+  git(join(process.env.ATLAS_E2E_DATA!, "workspaces", id, "repo"), "remote", "add", "origin", remote);
+  // L'indicateur ne s'établit qu'une fois le clone libre (plan 0034 : pendant qu'une opération le
+  // tient, ici la synchronisation du catalogue juste ouvert, l'état n'est pas « interrompu »).
+  await expect.poll(async () => (await (await request.get(api)).json()).attachment).toBe("interrupted");
+  expect(await (await request.get(api)).json()).toMatchObject({ space_referent: true, git_remote: "" });
+
+  // L'espace rouvert, hors de l'Administration : la bannière offre les deux actions.
+  await page.goto("/#/");
+  await page.goto(`/#/w/${id}/catalogue`);
+  const banner = page.getByRole("alert").filter({ hasText: "Le rattachement de cet espace à un dépôt a été interrompu." });
+  await expect(banner).toBeVisible();
+  await expect(banner.getByRole("button", { name: "Réinitialiser le rattachement" })).toBeVisible();
+  const resume = banner.getByRole("link", { name: "Reprendre le rattachement" });
+  await expect(resume).toBeVisible();
+  expect(await seriousViolations(page)).toEqual([]);
+
+  await resume.click();
+  await expect(page).toHaveURL(new RegExp(`#/w/${id}/administration$`));
+  await expect(page.getByRole("heading", { level: 1, name: `Administration — Reprise ${id}` })).toBeVisible();
+  // Sur l'Administration, la bannière reste (tout écran) mais le lien n'a plus lieu d'être.
+  await expect(banner).toBeVisible();
+  await expect(banner.getByRole("button", { name: "Réinitialiser le rattachement" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Reprendre le rattachement" })).toHaveCount(0);
+  const repository = page.getByRole("region", { name: "Dépôt Git de l'espace" });
+  await expect(page.getByRole("status").filter({ hasText: "Cet espace n'a pas encore de dépôt distant" })).toBeVisible();
+  await expect(repository.getByText("Pas encore de dépôt distant")).toBeVisible();
+  const form = repository.getByRole("group", { name: "Rattacher un dépôt distant" });
+  await expect(form.getByLabel(/^Adresse du dépôt vide/)).toBeVisible();
+
+  // La reprise aboutit : même adresse que l'`origin` resté, l'espace est publié, la bannière part.
+  await form.getByLabel(/^Adresse du dépôt vide/).fill(remote);
+  await form.getByRole("button", { name: "Rattacher le dépôt" }).click();
+  await expect(repository.getByText(`Dépôt rattaché : l'espace est publié sur ${remote}, sous le compte anna.k.`)).toBeVisible();
+  await expect(banner).toHaveCount(0);
+  expect(git(remote, "log", "--format=%s", "main")).toBe(`Création de l'espace Reprise ${id}`);
+  expect(await (await request.get(api)).json()).toMatchObject({ attachment: null, space_referent: true, git_remote: remote });
+});
+
+// Oracle : ADR 0013, « États du serveur » (« une erreur d'API s'affiche dans un bandeau, avec le
+// message traduit et une action ») et plan 0010 (« erreur d'API (bandeau avec le message et
+// l'action) »). Sans barre latérale, l'éditeur offre en plus le retour à l'accueil.
+test("[S-CTA-16] éditeur, espace illisible : le bandeau d'erreur offre « Réessayer », qui recharge l'éditeur, et « Retour à l'accueil », qui ouvre l'accueil", async ({ page, request }) => {
+  const ws = await isolatedDemo(request, API);
+  // La lecture de l'espace (elle seule) est refusée, avec un code que l'écran sait traduire.
+  let reads = 0;
+  const reading = (url: URL) => url.pathname === `/api/workspaces/${ws.id}`;
+  const refuse = () => page.route(reading, async (route) => {
+    if (route.request().method() !== "GET") return route.fallback();
+    reads += 1;
+    await route.fulfill({ status: 503, json: { detail: { code: "index_busy", message: "index occupé" } } });
+  });
+  await refuse();
+  await page.goto(`${ws.root}/editeur?from=revenu-net`);
+  const banner = page.getByRole("alert").filter({ hasText: "Base de l'espace occupée" });
+  await expect(banner).toBeVisible();
+  await expect(banner).toContainText("Un autre processus Atlas (la ligne de commande, par exemple) utilise la base de cet espace. Réessayez quand il aura fini.");
+  await expect(banner).not.toContainText("index occupé");
+  const retry = banner.getByRole("button", { name: "Réessayer" });
+  const home = banner.getByRole("link", { name: "Retour à l'accueil" });
+  await expect(retry).toBeVisible();
+  await expect(home).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveCount(0);
+  expect(await seriousViolations(page)).toEqual([]);
+
+  // « Réessayer » relit l'espace : encore refusé, le bandeau revient ; rétabli, l'éditeur s'ouvre.
+  const before = reads;
+  await retry.click();
+  await expect.poll(() => reads).toBe(before + 1);
+  await expect(banner).toBeVisible();
+  await page.unroute(reading);
+  await retry.click();
+  await expect(page.getByRole("heading", { level: 1, name: "Revenu net : v5 · brouillon" })).toBeVisible();
+  await expect(banner).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Retour à l'accueil" })).toHaveCount(0);
+
+  // De nouveau illisible à l'ouverture directe : « Retour à l'accueil » sort de l'éditeur.
+  await refuse();
+  await page.reload();
+  await expect(banner).toBeVisible();
+  await home.click();
+  await expect(page).toHaveURL(/#\/$/);
+  await expect(page.getByRole("heading", { name: "Vos espaces de travail" })).toBeVisible();
+  await expect(page.getByRole("alert").filter({ hasText: "Base de l'espace occupée" })).toHaveCount(0);
 });
