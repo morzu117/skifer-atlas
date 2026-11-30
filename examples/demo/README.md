@@ -10,6 +10,15 @@ Depuis la racine du dépôt, sur un Mac de développement (uv, Node, Rust, comme
 examples/demo/lancer-demo.sh            # dossier ~/atlas-demo, compte julien.h
 ```
 
+Sous Windows, sans Bash, le même déroulé en PowerShell (uv, Node, Rust et Git dans le `PATH`) :
+
+```powershell
+powershell -ExecutionPolicy Bypass -File examples\demo\lancer-demo.ps1            # dossier %USERPROFILE%\atlas-demo, compte julien.h
+powershell -ExecutionPolicy Bypass -File examples\demo\lancer-demo.ps1 -Compte claire.m -SansApp
+```
+
+`-SansApp` équivaut à `DEMO_SANS_APP=1`, `-Compte` à `DEMO_COMPTE`, `-Dossier` au dossier passé à `lancer-demo.sh`. Vérifié le 30 novembre 2026 sous Windows 11 : préparation, adhésion à l'espace, puis parcours de chaque écran dans la fenêtre native.
+
 Le script crée l'espace Groupe Nordis dans `~/atlas-demo`, avec l'historique de Revenu net, cinq propositions et trois points d'accès, puis ouvre l'app (Tauri, mode dev). Le premier lancement compile la partie Rust et prend plusieurs minutes : il faut le faire la veille. Chaque lancement recrée le dossier, si bien que la démo repart toujours du même état. Pour arrêter, il suffit de fermer la fenêtre. Avec `DEMO_SANS_APP=1`, le script s'arrête après la préparation (c'est ce que vérifie `core/tests/test_demo.py`, hors du pytest par défaut : `cd core && uv run pytest -m slow`).
 
 Rien ne touche aux vraies données :

@@ -5,6 +5,8 @@ jeton GitHub de l'espace (plan 0025) : `@` n'entre dans aucun identifiant de poi
 d'accès, les deux ne peuvent pas se confondre. Le backend est choisi
 explicitement selon le système, jamais par la découverte de `keyring` : pas de repli
 silencieux sur un fichier en clair. Sans trousseau utilisable, `vault_unavailable`.
+Les grandes valeurs JSON sont découpées sous `<compte>:<indice>` sur tous les systèmes ;
+l’en-tête principal et son empreinte garantissent une lecture complète (ADR 0080).
 
 `ATLAS_VAULT=memory` remplace le trousseau par un coffre en mémoire du processus, pour
 les tests et les démonstrations : rien n'est écrit sur disque.
@@ -12,12 +14,14 @@ les tests et les démonstrations : rien n'est écrit sur disque.
 
 from __future__ import annotations
 
+import hashlib
+import json
 import os
 import sys
 import threading
 
 from keyring.backend import KeyringBackend
-from keyring.errors import KeyringError, PasswordDeleteError
+from keyring.errors import PasswordDeleteError
 
 from ..paths import is_workspace_id
 from ..repo.git import RepoError
@@ -25,6 +29,10 @@ from .model import Credential
 
 SERVICE = "skifer-atlas"
 GITHUB_ENTRY = "@github"
+# Windows : 2 560 octets en UTF-16 ; 1 000 caractères ASCII gardent une marge.
+CHUNK_SIZE = 1000
+_HEADER = "skifer-atlas:chunks:1:"
+_lock = threading.RLock()
 
 
 class MemoryKeyring(KeyringBackend):
@@ -52,7 +60,7 @@ class MemoryKeyring(KeyringBackend):
 
     def usernames(self, service: str) -> list[str]:
         with self._lock:
-            return sorted(u for s, u in self._items if s == service)
+            return sorted(u for s, u in self._items if s == service and ":" not in u)
 
 
 _memory = MemoryKeyring()
@@ -97,33 +105,98 @@ class Vault:
     def __init__(self, backend: KeyringBackend | None = None):
         self.backend = backend or system_keyring()
 
-    def get(self, workspace_id: str, access_point_id: str) -> Credential | None:
+    def _read(self, account: str) -> str | None:
         try:
-            text = self.backend.get_password(SERVICE, _account(workspace_id, access_point_id))
-        except KeyringError as error:
-            raise _unavailable(type(error).__name__) from None
-        if text is None:
+            return self.backend.get_password(SERVICE, account)
+        except Exception:  # noqa: BLE001 — les exceptions dépendent du backend
+            raise _unavailable("lecture impossible") from None
+
+    def _write(self, account: str, value: str) -> None:
+        try:
+            self.backend.set_password(SERVICE, account, value)
+        except Exception:  # noqa: BLE001
+            raise _unavailable("écriture impossible, éventuellement à cause de la taille") from None
+
+    def _delete(self, account: str) -> bool:
+        if self._read(account) is None:
+            return False
+        try:
+            self.backend.delete_password(SERVICE, account)
+        except Exception:  # noqa: BLE001
+            raise _unavailable("suppression impossible") from None
+        return True
+
+    @staticmethod
+    def _header(text: str | None) -> dict | None:
+        if text is None or not text.startswith(_HEADER):
             return None
         try:
-            return Credential.from_json(text)
-        except (ValueError, TypeError):
-            return None  # entrée illisible : traitée comme absente, réécrite au prochain accès
+            header = json.loads(text[len(_HEADER):])
+            if (not isinstance(header, dict) or type(header.get("count")) is not int
+                    or not 0 <= header["count"] <= 100000):
+                return None
+            return header
+        except ValueError:
+            return None
+
+    @staticmethod
+    def _chunk(account: str, index: int) -> str:
+        return f"{account}:{index}"
+
+    def get(self, workspace_id: str, access_point_id: str) -> Credential | None:
+        account = _account(workspace_id, access_point_id)
+        with _lock:
+            text = self._read(account)
+            if text is None:
+                return None
+            if text.startswith(_HEADER):
+                header = self._header(text)
+                if not header or header.get("state") != "ready" or not header["count"]:
+                    return None
+                parts = [self._read(self._chunk(account, i)) for i in range(header["count"])]
+                if any(part is None for part in parts):
+                    return None
+                text = "".join(parts)
+                if hashlib.sha256(text.encode()).hexdigest() != header.get("sha256"):
+                    return None
+            try:
+                return Credential.from_json(text)
+            except (ValueError, TypeError):
+                return None  # entrée illisible : traitée comme absente
 
     def put(self, workspace_id: str, access_point_id: str, credential: Credential) -> None:
-        try:
-            self.backend.set_password(SERVICE, _account(workspace_id, access_point_id),
-                                      credential.to_json())
-        except KeyringError as error:
-            raise _unavailable(type(error).__name__) from None
+        account = _account(workspace_id, access_point_id)
+        text = credential.to_json()  # JSON ASCII : un caractère vaut une unité UTF-16
+        parts = ([text[i:i + CHUNK_SIZE] for i in range(0, len(text), CHUNK_SIZE)]
+                 if len(text) > CHUNK_SIZE else [])
+        with _lock:
+            old = self._header(self._read(account))
+            count = max(old["count"] if old else 0, len(parts))
+            if count:
+                # L'en-tête provisoire invalide l'ancienne valeur et conserve l'index à nettoyer.
+                self._write(account, _HEADER + json.dumps({"state": "pending", "count": count}))
+                for i, part in enumerate(parts):
+                    self._write(self._chunk(account, i), part)
+                for i in range(len(parts), count):
+                    self._delete(self._chunk(account, i))
+            if parts:
+                text = _HEADER + json.dumps({"state": "ready", "count": len(parts),
+                                             "sha256": hashlib.sha256(text.encode()).hexdigest()})
+            self._write(account, text)
 
     def delete(self, workspace_id: str, access_point_id: str) -> bool:
-        try:
-            self.backend.delete_password(SERVICE, _account(workspace_id, access_point_id))
-        except PasswordDeleteError:
-            return False
-        except KeyringError as error:
-            raise _unavailable(type(error).__name__) from None
-        return True
+        account = _account(workspace_id, access_point_id)
+        with _lock:
+            text = self._read(account)
+            if text is None:
+                return False
+            header = self._header(text)
+            if header:
+                self._write(account, _HEADER + json.dumps({"state": "pending",
+                                                          "count": header["count"]}))
+                for i in range(header["count"]):
+                    self._delete(self._chunk(account, i))
+            return self._delete(account)
 
     def list_my_connections(self, workspace_id: str,
                             access_point_ids: list[str]) -> dict[str, Credential]:
