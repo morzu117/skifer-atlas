@@ -52,7 +52,7 @@ Mise à jour le 31 octobre 2026, après les plans 0019 à 0026. Cette liste regr
 
 **Comptes et certificats** (bloquent une vérification réelle) :
 - Certificats Apple Developer ID et Windows à obtenir, puis à poser en secrets du dépôt. Vérifier ensuite la signature, la notarisation, Gatekeeper et SmartScreen au premier tag (0019, critère 1).
-- Client OAuth « Skifer Atlas » à créer sur GitHub, avec le device flow activé, puis `ATLAS_GITHUB_CLIENT_ID` à poser dans la build de release. C'est un identifiant public, pas un secret (0025).
+- Client OAuth « Skifer Atlas » à créer sur GitHub, avec le device flow activé, puis `ATLAS_GITHUB_CLIENT_ID` à poser en variable du dépôt GitHub : le workflow `release` le fixe à la compilation de l'app. C'est un identifiant public, pas un secret (0025). Les installateurs de la 0.2.0 n'en ont pas.
 - Espace Databricks de test, pour :
   - l'OAuth réel et la requête agrégée (0008) ;
   - une comparaison réelle, depuis l'API puis depuis l'écran (0009, 0015, 0016) ;
