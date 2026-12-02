@@ -66,6 +66,7 @@ Points à trancher :
   - macOS : la CI n'exporte que les variables Tauri non vides (`APPLE_CERTIFICATE`, `APPLE_SIGNING_IDENTITY`, `APPLE_ID`, `APPLE_PASSWORD`, `APPLE_TEAM_ID`…). Tauri signe alors le sidecar et l'app, puis fait notariser l'installateur.
   - Windows : le pfx est importé dans le magasin de l'utilisateur, et son empreinte est passée par `--config` (`certificateThumbprint`).
   - Sans secret (PR, fork), l'installateur est construit non signé avec un avertissement. Sur un tag, l'absence de signature fait échouer le job.
+    - Complément du 2 décembre 2026 : sur un tag sans certificat, le job n'échoue plus ; les installateurs sont publiés sous un nom qui dit qu'ils ne sont pas signés (ADR 0081).
   - Quand la signature est présente, elle est vérifiée : `codesign --verify --deep --strict`, `spctl`, `stapler validate` ; `Get-AuthenticodeSignature`.
 - **CI GitHub Actions, `.github/workflows/release.yml`.**
   - Matrice :

@@ -75,7 +75,9 @@ CI (`.github/workflows/release.yml`) : macOS arm64, macOS x64 et Windows x64, su
 - macOS : `APPLE_CERTIFICATE`, `APPLE_CERTIFICATE_PASSWORD`, `APPLE_SIGNING_IDENTITY`, et pour la notarisation `APPLE_ID`, `APPLE_PASSWORD`, `APPLE_TEAM_ID` ;
 - Windows : `WINDOWS_CERTIFICATE` et `WINDOWS_CERTIFICATE_PASSWORD`.
 
-Sans ces secrets, l'installateur sort non signé, avec un avertissement. Sur un tag, il est refusé, et le tag doit correspondre à la version.
+Sans ces secrets, l'installateur sort non signé, avec un avertissement (signature ad hoc sous macOS). Sur un tag, qui doit correspondre à la version, les installateurs sont joints à la release GitHub avec leurs empreintes ; non signés, ils portent `_non-signe` dans leur nom (ADR 0081).
+
+Sous Windows, la CI produit un installateur NSIS (`-setup.exe`) et un paquet MSI. Le client OAuth GitHub d'Atlas se pose en variable du dépôt, `ATLAS_GITHUB_CLIENT_ID` (identifiant public, plan 0025) : il est fixé à la compilation de l'app. Sans cette variable, l'installateur sort avec un avertissement et « Connecter GitHub » répond qu'aucun client n'est configuré.
 
 ## Licence
 
