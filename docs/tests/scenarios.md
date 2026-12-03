@@ -61,13 +61,14 @@ La CI [tests.yml](../../.github/workflows/tests.yml) lance les trois niveaux (co
 | 0034 | 10 | 9 | 0 | 1 | 0 |
 | 0035 | 12 | 10 | 0 | 2 | 0 |
 | 0037 | 7 | 7 | 0 | 0 | 0 |
+| 0038 | 7 | 3 | 0 | 4 | 0 |
 | ADR 0040 | 2 | 1 | 0 | 1 | 0 |
 | ADR 0049 | 1 | 1 | 0 | 0 | 0 |
 | ADR 0055 | 1 | 1 | 0 | 0 | 0 |
 | ADR 0056 | 6 | 6 | 0 | 0 | 0 |
 | RAF | 11 | 7 | 0 | 4 | 0 |
 | CTA | 16 | 16 | 0 | 0 | 0 |
-| **Total** | **366** | **295** | **6** | **65** | **0** |
+| **Total** | **373** | **298** | **6** | **69** | **0** |
 
 Lecture : « Test front e2e » compte les vérifications citées par un parcours Playwright, « Vitest seulement » celles qui n'ont qu'un test de composant. « Sans test front » regroupe les deux sections finales ; « dont testables » en est la part qui a une surface à l'écran.
 
@@ -2652,12 +2653,57 @@ ADR 0013 (« États du serveur » : erreur d'API dans un bandeau, message tradui
 - **Alors** l'adresse est celle de l'accueil, « Vos espaces de travail » s'affiche, sans le bandeau
 - Élément jamais affiché par la suite avant ce parcours.
 
+## Plan 0038 — Initialisation depuis Rejoindre
+
+### S-0038-05 — Initialiser un dépôt sans atlas.yaml par une proposition, puis le rejoindre
+Plan 0038, critère 5 ; ADR 0083 · Test : `app/e2e/initialisation.spec.ts` › `[S-0038-05]` (dépôt local), `[S-0038-07] [S-0038-05]` (faux GitHub)
+- **Étant donné** un dépôt nu local qui a déjà un commit (README, un pipeline) mais pas d'`atlas.yaml`, sur le serveur principal (anna.k)
+- **Quand** je clique « Rejoindre un espace », saisis son adresse et clique « Cloner et ouvrir »
+- **Alors** « Ce dépôt n'est pas un espace Atlas » s'affiche, avec « Initialiser ce dépôt comme espace »
+- **Quand** je clique cette action puis « Proposer l'initialisation », nom vide, puis avec l'identifiant « Entrepôt! »
+- **Alors** « Le nom est requis. » et la règle de l'identifiant s'affichent sous leur champ ; l'identifiant se dérive du nom ; seule l'adhésion est partie vers le serveur, le dépôt n'a que `main` ; axe-core ne relève aucune violation sérieuse ou critique
+- **Quand** je remplis « Nom », « Identifiant », « Secteur », « Entités » et clique « Proposer l'initialisation »
+- **Alors** « Pull request créée » rend le lien « Ouvrir la pull request » (l'adresse de la proposition n° 1) et la consigne « Fusionnez-la sur GitHub, puis cliquez « Cloner et ouvrir ». » ; dans le dépôt, `atlas/init` ajoute à `main` les seuls `atlas.yaml` (identifiant, nom, secteur, entités saisis) et `governance.yaml` (compte anna.k), `main` est au même commit qu'avant, et l'espace n'est pas au registre
+- **Quand** je ferme le panneau, le rouvre et propose de nouveau l'initialisation du même dépôt, avec d'autres valeurs
+- **Alors** « Pull request existante » rend le même lien ; il n'y a toujours qu'une proposition, `atlas/init` et `main` n'ont pas bougé
+- **Quand** la proposition est fusionnée hors de l'application (par l'hébergeur local, `LocalHost.merge`) et que je clique « Cloner et ouvrir »
+- **Alors** le catalogue de l'espace s'ouvre ; l'API rend le compte anna.k, rôle référent
+- Limite : le lien n'est pas cliqué (son adresse est vérifiée) ; l'ouverture dans le navigateur est rendue en Vitest : `app/src/screens/InitializeWorkspace.test.tsx` › `[S-0038-05]`. Le même parcours sur une adresse GitHub, avec la pull request du faux GitHub, est dans `[S-0038-07] [S-0038-05]`. Le vrai GitHub exige un compte.
+
+### S-0038-06 — Refus de l'initialisation, sans branche créée
+Plan 0038, critère 6 et « Refus clairs » ; ADR 0083 · Test : `app/e2e/initialisation.spec.ts` › `[S-0038-06]`
+- **Étant donné** sur le serveur 8790 : trois dépôts nus locaux (un `atlas.yaml` invalide ; un `governance.yaml` sans `atlas.yaml` ; un dépôt vide) et le dépôt `https://github.com/e2e-atlas/lecture-<n>.git`, sur lequel le faux GitHub ne donne que la lecture
+- **Quand** je tente de rejoindre le dépôt à l'`atlas.yaml` invalide
+- **Alors** « Ce dépôt n'est pas un espace Atlas » s'affiche sans l'action « Initialiser ce dépôt comme espace »
+- **Quand** je propose l'initialisation du dépôt qui a déjà `governance.yaml`, puis du dépôt vide
+- **Alors** « Espace déjà initialisé » (« Un fichier Atlas existe déjà sur la branche principale. »), puis « Dépôt vide » (« Créez un espace dans Atlas, puis rattachez-le à ce dépôt depuis l'Administration. ») ; aucun des deux dépôts n'a reçu de branche
+- **Quand** je propose l'initialisation du dépôt GitHub sans être connecté, puis me connecte par « Se connecter à GitHub », « Ouvrir GitHub » et « Autoriser »
+- **Alors** « GitHub demande une connexion » s'affiche d'abord ; après la connexion l'initialisation reprend d'elle-même et « Pas de droit d'écriture sur ce dépôt » s'affiche, sans jeton ni lien de pull request ; le dépôt n'a que `main` ; axe-core ne relève aucune violation sérieuse ou critique
+- Limite : la branche `atlas/init` déjà présente sans pull request et l'hébergeur non pris en charge (une adresse hors GitHub demanderait le réseau) sont rendus en Vitest : `app/src/screens/InitializeWorkspace.test.tsx` › `[S-0038-06]`, et vérifiés par `core/tests/repo/test_initialize_remote.py`.
+
+### S-0038-07 — Le jeton reste dans le flux GitHub, de l'adhésion à l'initialisation
+Plan 0038, critère 7 ; plan 0025 · Test : `app/e2e/initialisation.spec.ts` › `[S-0038-07] [S-0038-05]`
+- **Étant donné** le serveur 8790 et l'adresse `https://github.com/e2e-atlas/prive-<n>.git`, que git redirige vers un dépôt nu qui n'existe pas encore : comme un dépôt privé sans connexion, il ne se clone pas
+- **Quand** je clique « Cloner et ouvrir »
+- **Alors** l'échec du clonage propose « Si le dépôt est privé, connectez-vous à GitHub »
+- **Quand** le dépôt nu est créé avec un commit sans `atlas.yaml`, puis que je me connecte par « Se connecter à GitHub », « Ouvrir GitHub » et « Autoriser »
+- **Alors** l'adhésion reprend et « Ce dépôt n'est pas un espace Atlas » s'affiche
+- **Quand** je clique « Initialiser ce dépôt comme espace », remplis les champs et clique « Proposer l'initialisation »
+- **Alors** « Pull request créée » rend le lien `https://github.com/e2e-atlas/prive-<n>/pull/1` sans proposer de nouvelle connexion ; `atlas/init` porte les deux fichiers, `governance.yaml` nomme julien.h (le compte du faux GitHub), `main` n'a pas bougé, et le faux GitHub a une pull request ouverte sur `atlas/init`
+- **Quand** `atlas/init` est fusionnée dans `main` par git hors de l'application, et que je clique « Cloner et ouvrir »
+- **Alors** le catalogue s'ouvre ; l'API rend le compte julien.h, rôle référent ; un seul code GitHub a été demandé pour tout le parcours ; le jeton n'apparaît ni dans les réponses d'API reçues par la page ni dans la page
+- Limite : le dépôt privé est joué par un dépôt absent puis créé, sans authentification réelle du clonage ; le faux GitHub ne fusionne rien dans le dépôt. L'absence du jeton des journaux du serveur et de la configuration git est vérifiée par `core/tests/repo/test_initialize_fake_github.py`. Rendu en Vitest : `app/src/screens/InitializeWorkspace.test.tsx` › `[S-0038-07]`.
+
 ## Sans test front, et pourquoi
 
 Rien, à l'écran, ne montre ces vérifications : elles portent sur un compte réel, la fenêtre native Tauri, la CI de release, une revue produit, ou une logique serveur que l'interface n'expose pas. Le test cité les couvre côté core ou CI ; il ne prouve pas un fonctionnement sur compte réel ni dans la fenêtre native.
 
 | Identifiant | Vérification | Pourquoi sans test front | Couverture |
 |---|---|---|---|
+| S-0038-01 | Initialisation d’un dossier et adhésion | CLI, absente de l’application | `core/tests/repo/test_init.py` |
+| S-0038-02 | Fichiers identiques à la création | CLI, absente de l’application | `core/tests/repo/test_init.py` |
+| S-0038-03 | Refus des fichiers existants | CLI, absente de l’application | `core/tests/repo/test_init.py` |
+| S-0038-04 | Aucun Git modificateur ou réseau | CLI, absente de l’application | `core/tests/repo/test_init.py` |
 | S-0040-02 | Sous macOS, Cmd+Q, le menu de l’application et « Quitter » du Dock passent par la fermeture de la fenêtre principale et l’application se termine, sans serveur orphelin. Vérifier aussi les raccourcis d’édition, la fermeture normale et la déconnexion ou l’arrêt de macOS sans interruption de session ; en cas de fermeture empêchée, vérifier que macOS est libéré après le délai. | Fenêtre, menus et Apple Events natifs macOS requis ; l’écriture du brouillon à la fermeture est S-0040-01. | `scripts/smoke-app.sh` : pour Cmd-Q (frappe par System Events) puis pour l’Apple Event « Quitter » (même chemin `terminate:` que le Dock), le journal de l’app contient exactement, dans l’ordre et une seule fois, « quitter intercepté », « fermeture demandée », « fenêtre détruite », « sortie confirmée » ; l’app se termine en moins de 4 s et aucun processus serveur ne reste. Restent à vérifier à la main la déconnexion ou l’arrêt de macOS et la libération après le délai de cinq secondes. |
 | S-0001-11 | Le JSON Schema commité correspond au modèle et rend le même verdict que pydantic | Logique serveur sans écran : fichier publié, qu'aucun écran ne lit | `core/tests/model/test_jsonschema.py` |
 | S-0001-12 | `atlas validate` rend 0 ou 1 ; sortie `--format json` conforme | CLI, absente de l'application | `core/tests/model/test_cli.py::test_each_invalid_document_exits_one`, `::test_json_output_lists_errors_in_the_documented_format` |

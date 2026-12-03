@@ -125,6 +125,8 @@ curl -H "$H" -H "$J" -d '{"workspace":"acme"}' http://127.0.0.1:8765/api/github/
 curl -H "$H" -X POST http://127.0.0.1:8765/api/github/device/<flow>   # pending, connected (jeton au coffre), denied, expired, store_failed (coffre indisponible)
 curl -H "$H" -X DELETE $API/acme/github                               # retire le jeton du coffre de ce poste
 curl -H "$H" -H "$J" -d '{"remote_url":"https://github.com/…","github_flow":"<flow>"}' http://127.0.0.1:8765/api/workspaces/join
+# Proposer les fichiers Atlas sur une branche, sans rejoindre encore :
+curl -H "$H" -H "$J" -d '{"remote_url":"https://github.com/…","github_flow":"<flow>","id":"maison","name":"Maison","sector":"Luxe","entities":["fr"]}' http://127.0.0.1:8765/api/workspaces/initialize
 ```
 
 Pour rejoindre un dépôt privé, le jeton reste dans le flux jusqu'à l'adhésion. Si celle-ci échoue après le clonage, Atlas restaure l'ancien jeton du coffre, s'il existait, et conserve le nouveau dans le flux pour réessayer. Si l'adhésion réussit, le nouveau jeton remplace l'ancien.

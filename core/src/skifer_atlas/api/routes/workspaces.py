@@ -15,7 +15,13 @@ from ...index import ensure_index, index_fresh
 from ...repo.git import RepoError, clone_lock, head
 from ...repo.layout import WorkspaceMeta, read_governance
 from ...repo.reset_remote import attachment_state, reset_remote
-from ...repo.sync import create_workspace, join_workspace, set_remote, sync_workspace
+from ...repo.sync import (
+    create_workspace,
+    initialize_workspace,
+    join_workspace,
+    set_remote,
+    sync_workspace,
+)
 from ...workspaces import (
     ROLE_LABELS,
     Workspace,
@@ -34,6 +40,11 @@ class JoinRequest(BaseModel):
 
     remote_url: str
     github_flow: str | None = None  # connexion GitHub faite avant d'adhérer (plan 0025)
+
+
+class InitializeRequest(WorkspaceMeta):
+    remote_url: str
+    github_flow: str | None = None
 
 
 class RemoteRequest(BaseModel):
@@ -99,6 +110,12 @@ def post_workspace(meta: WorkspaceMeta) -> dict:
 @router.post("/join", status_code=201)
 def post_join(body: JoinRequest) -> dict:
     return _out(join_workspace(body.remote_url, body.github_flow))
+
+
+@router.post("/initialize")
+def post_initialize(body: InitializeRequest) -> dict:
+    meta = WorkspaceMeta(id=body.id, name=body.name, sector=body.sector, entities=body.entities)
+    return initialize_workspace(body.remote_url, meta, body.github_flow)
 
 
 @router.post("/{ws}/remote")

@@ -133,6 +133,7 @@ Pour chaque écran : fichier de référence, zones, états, interactions attendu
 - État vide : carte pointillée « Aucun espace pour l'instant ».
 - Note de bas de page sur le coffre local (texte fixe).
 - Clic sur une carte → Catalogue de cet espace.
+- Depuis « Rejoindre un espace », un dépôt sans atlas.yaml propose son initialisation par pull request, puis invite à fusionner avant de le cloner.
 
 ### 10.1 Catalogue — `screens/10.1-catalogue.html`
 
