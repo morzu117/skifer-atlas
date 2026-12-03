@@ -129,7 +129,9 @@ def test_nom_git_dans_configuration_globale(tmp_path, monkeypatch):
     config = tmp_path / "gitconfig"
     included = tmp_path / "included.gitconfig"
     included.write_text("[user]\n    name = Marie Durand\n", encoding="utf-8")
-    config.write_text(f"[include]\n    path = {included}\n", encoding="utf-8")
+    # Barres obliques : dans un fichier de configuration Git, « \\ » ouvre un échappement,
+    # et un chemin Windows y serait illisible.
+    config.write_text(f"[include]\n    path = {included.as_posix()}\n", encoding="utf-8")
     monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(config))
     monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
     monkeypatch.delenv("GIT_CONFIG_COUNT", raising=False)
