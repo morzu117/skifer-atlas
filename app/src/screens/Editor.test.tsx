@@ -122,6 +122,119 @@ beforeEach(() => {
 // retirer le faux serveur et l'environnement.
 afterEach(async () => { await settle(); vi.restoreAllMocks(); vi.unstubAllGlobals(); vi.useRealTimers(); });
 
+const concept = () => opened({ kind: "concept", document: { schema_version: 1, kind: "concept", label: "Commande", data_product: { id: "commande", version: 1, owner: "anna.k", domain: "finance" }, entity: { key: ["id"], attributes: [{ name: "id", type: "string" }] } } });
+
+describe("concept sans graphe", () => {
+  it("[S-ADR-0084-01] présente les propriétés modifiables sans les outils du graphe", async () => {
+    const { calls } = server(concept());
+    const { container } = editor();
+    expect(await screen.findByText("Un concept décrit une entité : sa clé et ses attributs. Un graphe est facultatif.")).toBeInTheDocument();
+    expect(within(screen.getByRole("toolbar", { name: "Historique des modifications" })).getByRole("button", { name: "Ajouter un graphe" })).toHaveClass("tool-text");
+    expect(bottom()).toBeInTheDocument();
+    expect(within(bottom()).getByRole("tab", { name: /Problèmes/ })).toHaveAttribute("aria-selected", "true");
+    expect(within(bottom()).queryByRole("tab", { name: /Colonnes en sortie/ })).not.toBeInTheDocument();
+    expect(within(bottom()).queryByRole("tab", { name: "SQL compilé" })).not.toBeInTheDocument();
+    expect(bottom().parentElement).toHaveClass("editor-concept");
+    expect(screen.queryByRole("region", { name: "Graphe" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("complementary", { name: "Palette des nœuds" })).not.toBeInTheDocument();
+    expect(container.querySelector(".react-flow__minimap")).toBeNull();
+    for (const name of ["Sélection", "Déplacer la vue", "Ajouter une arête", "Disposition automatique", "Aligner", "Valider le graphe", "Aperçu SQL (Databricks)", "Zoom avant", "Zoom arrière", "Ajuster"]) expect(screen.queryByRole("button", { name })).not.toBeInTheDocument();
+    expect(screen.queryByText(/0 nœud/)).not.toBeInTheDocument();
+    expect(screen.getByText("schéma 1")).toBeInTheDocument();
+    expect(screen.getByLabelText("Nom de l'attribut 1")).toHaveValue("id");
+    expect(screen.getByRole("checkbox", { name: "id" })).toBeChecked();
+    expect(screen.getByLabelText(/^Propriétaire/)).toHaveValue("anna.k");
+    expect(screen.getByLabelText(/^Domaine/)).toHaveValue("finance");
+    fireEvent.change(screen.getByLabelText(/^Libellé/), { target: { value: "Commande client" } });
+    fireEvent.change(screen.getByLabelText("Description"), { target: { value: "Description" } });
+    await userEvent.click(screen.getByRole("button", { name: "Ajouter un synonyme" }));
+    fireEvent.change(screen.getByLabelText("Synonyme 1"), { target: { value: "achat" } });
+    await waitFor(() => expect(calls.some(c => c.method === "PUT" && JSON.stringify(c.body).includes("Commande client"))).toBe(true));
+    expect(screen.getByRole("tab", { name: /Problèmes/ })).toBeInTheDocument();
+  });
+
+  it("[S-ADR-0084-07] conserve le focus du titre à la fin de l'ouverture", async () => {
+    const loading = deferred<EditorDocument>();
+    server(concept());
+    vi.spyOn(api, "editorOpen").mockReturnValue(loading.promise);
+    editor();
+    const heading = await screen.findByRole("heading", { name: "Ouverture de l'éditeur…" });
+    heading.focus();
+    await act(async () => loading.resolve(concept()));
+    expect(await screen.findByRole("heading", { name: /Commande : v1 · brouillon/ })).toHaveFocus();
+  });
+
+  it("[S-ADR-0084-02] soumet le concept validé", async () => {
+    server(concept(), c => c.path === `${EDITOR}/preview` ? { json: { nature: "new_version", domain: "finance", required: 1, mention: null, diff: null } } : c.path === "/api/workspaces/groupe-nordis/proposals" ? { json: { id: 12, title: "Commande", branch: "test", state: "open" } } : undefined);
+    editor();
+    await screen.findByText(/Un concept décrit/);
+    await waitFor(() => expect(screen.getByRole("button", { name: "Soumettre la proposition" })).not.toHaveAttribute("aria-disabled"));
+    await userEvent.click(screen.getByRole("button", { name: "Soumettre la proposition" }));
+    const dialog = await screen.findByRole("dialog");
+    await within(dialog).findByText("Nouvelle version");
+    await userEvent.type(within(dialog).getByLabelText(/Justification/), "Ajout du concept");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Soumettre" }));
+    expect(await screen.findByRole("heading", { name: "Proposition n° 12 créée" })).toBeInTheDocument();
+  });
+
+  it("[S-ADR-0084-03] ouvre un canevas temporaire puis ajoute et supprime le dernier nœud, annulation comprise", async () => {
+    server(concept()); editor();
+    await userEvent.click(await screen.findByRole("button", { name: "Ajouter un graphe" }));
+    expect(screen.getByRole("region", { name: "Graphe" })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Revenir au formulaire" }));
+    await userEvent.click(screen.getByRole("button", { name: "Ajouter un graphe" }));
+    await userEvent.click(screen.getByRole("button", { name: "Source" }));
+    expect(screen.getByRole("region", { name: "Graphe" })).toBeInTheDocument();
+    await userEvent.click(within(panel()).getByRole("button", { name: "Supprimer" }));
+    expect(screen.getByRole("button", { name: "Ajouter un graphe" })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Annuler" }));
+    expect(screen.getByRole("region", { name: "Graphe" })).toBeInTheDocument();
+  });
+
+  it("[S-ADR-0084-04] le canevas temporaire ne crée pas de bloc graph vide", async () => {
+    const { calls } = server(concept(), c => {
+      if (c.path !== `${EDITOR}/check`) return undefined;
+      const document = (c.body as { document: { graph?: { nodes: Nodes } } }).document;
+      return { json: { ...checked(document), yaml: document.graph ? "graph:\n  nodes: []\n" : "kind: concept\n" } };
+    }); editor();
+    await userEvent.click(await screen.findByRole("button", { name: "Ajouter un graphe" }));
+    await userEvent.click(screen.getByRole("button", { name: "Revenir au formulaire" }));
+    expect(calls.filter(c => c.method === "PUT")).toHaveLength(0);
+    fireEvent.change(screen.getByLabelText(/^Libellé/), { target: { value: "Modifié" } });
+    await waitFor(() => expect(calls.some(c => c.method === "PUT")).toBe(true));
+    const saved = calls.find(c => c.method === "PUT")!.body as { document: Record<string, unknown> };
+    expect(saved.document).not.toHaveProperty("graph");
+    await userEvent.click(screen.getByRole("button", { name: "Éditer en YAML" }));
+    expect(await screen.findByLabelText("YAML de Modifié")).not.toHaveValue(expect.stringContaining("graph:"));
+  });
+
+  it("[S-ADR-0084-05] un concept avec nœud et un KPI vide gardent le canevas", async () => {
+    const info = concept(); info.document.graph = { nodes: [{ id: "n01", type: "source" }], output: "n01" };
+    server(info); const view = editor();
+    expect(await screen.findByRole("region", { name: "Graphe" })).toBeInTheDocument();
+    view.unmount(); vi.restoreAllMocks(); vi.unstubAllGlobals();
+    const kpi = opened(); delete kpi.document.graph;
+    server(kpi); editor();
+    expect(await screen.findByRole("region", { name: "Graphe" })).toBeInTheDocument();
+  });
+
+  it("[S-ADR-0084-06] le YAML choisit la vue selon la présence de nœuds", async () => {
+    const info = concept();
+    const withGraph = { ...info.document, graph: { nodes: [{ id: "n01", type: "source" }], output: "n01" } };
+    const parse = vi.spyOn(api, "editorParse").mockResolvedValue({ document: withGraph, issues: [] });
+    server(info); editor();
+    await userEvent.click(await screen.findByRole("button", { name: "Éditer en YAML" }));
+    await screen.findByLabelText("YAML de Commande");
+    await userEvent.click(screen.getByRole("button", { name: "Revenir au canevas" }));
+    expect(await screen.findByRole("region", { name: "Graphe" })).toBeInTheDocument();
+    parse.mockResolvedValue({ document: info.document, issues: [] });
+    await userEvent.click(screen.getByRole("button", { name: "Éditer en YAML" }));
+    await screen.findByLabelText("YAML de Commande");
+    await userEvent.click(screen.getByRole("button", { name: "Revenir au canevas" }));
+    expect(await screen.findByRole("button", { name: "Ajouter un graphe" })).toBeInTheDocument();
+  });
+});
+
 describe("éditeur", () => {
   it("révise dans le canevas, sauvegarde séparément et soumet avec une note", async () => {
     window.location.hash = "#/w/groupe-nordis/editeur?proposal=7&from=revenu-net";

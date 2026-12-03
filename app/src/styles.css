@@ -484,6 +484,11 @@ h3 { margin: 0; font-size: var(--atlas-text-base); font-weight: 600; }
 
 /* Corps : palette 196 px, canevas, propriétés 296 px */
 .editor-body { flex: 1; min-height: 0; display: flex; }
+.editor-concept { flex: 1; min-height: 0; display: flex; flex-direction: column; background: var(--atlas-ground); }
+.editor-concept-scroll { flex: 1; min-height: 0; overflow-y: auto; padding: var(--atlas-space-6) var(--atlas-space-4); }
+.editor-concept-content { max-width: var(--atlas-main-basis); margin: 0 auto; display: flex; flex-direction: column; gap: var(--atlas-space-3); }
+.editor-concept .props { flex: none; border: var(--atlas-border) solid var(--atlas-line); }
+.editor-concept .props-body { overflow: visible; }
 .palette {
   flex: 0 0 var(--atlas-palette-w); display: flex; flex-direction: column; overflow-y: auto;
   background: var(--atlas-panel); border-right: var(--atlas-border) solid var(--atlas-line);

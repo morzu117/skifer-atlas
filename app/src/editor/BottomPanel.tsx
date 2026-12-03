@@ -111,6 +111,7 @@ export function BottomPanel({
   dialect,
   onDialect,
   onGo,
+  problemsOnly = false,
 }: {
   check: CheckResult | null;
   pending: boolean;
@@ -120,13 +121,16 @@ export function BottomPanel({
   dialect: Dialect;
   onDialect: (d: Dialect) => void;
   onGo: (id: string) => void;
+  problemsOnly?: boolean;
 }) {
   const issues = check?.issues ?? [];
   const columns = node ? check?.columns[node] : undefined;
   const tabs: { id: BottomTab; label: string }[] = [
     { id: "problems", label: "Problèmes" },
-    { id: "columns", label: node ? `Colonnes en sortie de ${node}` : "Colonnes en sortie" },
-    { id: "sql", label: "SQL compilé" },
+    ...(!problemsOnly ? [
+      { id: "columns" as const, label: node ? `Colonnes en sortie de ${node}` : "Colonnes en sortie" },
+      { id: "sql" as const, label: "SQL compilé" },
+    ] : []),
   ];
   return (
     <section className="bottom" aria-label="Validation du document">

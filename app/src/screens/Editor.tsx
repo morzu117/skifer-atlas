@@ -360,6 +360,7 @@ function Session({ ws, id, proposalNumber, heading }: { ws: Workspace; id: strin
   const [selected, setSelected] = useState<string | null>(null);
   const [pending, setPending] = useState<string | null>(null);
   const [tool, setTool] = useState<Tool>("select");
+  const [emptyGraphOpen, setEmptyGraphOpen] = useState(false);
   const [check, setCheck] = useState<CheckResult | null>(null);
   const [checking, setChecking] = useState(false);
   const [tab, setTab] = useState<BottomTab>("problems");
@@ -384,6 +385,7 @@ function Session({ ws, id, proposalNumber, heading }: { ws: Workspace; id: strin
   const closedRef = useRef(false);
   const saveInFlight = useRef<Promise<void> | null>(null);
   const infoRef = useRef<EditorDocument | null>(null);
+  const restoreHeadingFocus = useRef(false);
   const [confirmRestart, setConfirmRestart] = useState(false);
   const [restarting, setRestarting] = useState(false);
   const restartTrigger = useRef<HTMLButtonElement>(null);
@@ -432,6 +434,7 @@ function Session({ ws, id, proposalNumber, heading }: { ws: Workspace; id: strin
           setSavedAt(draft.saved_at);
           if (!created) setResumed({ savedAt: draft.saved_at, base: draft.base_version });
         }
+        restoreHeadingFocus.current = doc.kind === "concept" && document.activeElement === heading.current;
         setLoad({ kind: "ready", info });
       })
       .catch((reason) => {
@@ -443,6 +446,13 @@ function Session({ ws, id, proposalNumber, heading }: { ws: Workspace; id: strin
       .catch(() => undefined);
     return () => { alive = false; };
   }, [ws.id, id, proposalNumber, updateYaml]);
+
+  useEffect(() => {
+    if (load.kind === "ready" && restoreHeadingFocus.current) {
+      heading.current?.focus();
+      restoreHeadingFocus.current = false;
+    }
+  }, [load.kind, heading]);
 
   const info = load.kind === "ready" ? load.info : null;
   const doc = session?.doc ?? null;
@@ -623,6 +633,7 @@ function Session({ ws, id, proposalNumber, heading }: { ws: Workspace; id: strin
     const position = at ?? placeNear(s.positions, anchor);
     if (dispatch(ops, { highest, positions: { ...s.positions, [created]: position } })) {
       setSelected(created);
+      setEmptyGraphOpen(false);
       setPending(null);
     }
   };
@@ -743,6 +754,8 @@ function Session({ ws, id, proposalNumber, heading }: { ws: Workspace; id: strin
         return;
       }
       setNotice(null);
+      setEmptyGraphOpen(false);
+      if (next.kind === "concept") setSelected(null);
       updateYaml(() => null);
       pendingSave.current = true;
       if (saveTimer.current) clearTimeout(saveTimer.current);
@@ -824,6 +837,7 @@ function Session({ ws, id, proposalNumber, heading }: { ws: Workspace; id: strin
     updateYaml(() => null);
     setRevision(0);
     setSession(fresh);
+    setEmptyGraphOpen(false);
     heading.current?.focus();
     setResumed(null);
     setSavedAt(null);
@@ -872,6 +886,8 @@ function Session({ ws, id, proposalNumber, heading }: { ws: Workspace; id: strin
         ? { href: href.document(ws.id, id), label }
         : { href: href.view(ws.id), label: "Catalogue" };
   const edges = edgesOf(nodes).length;
+  const emptyConcept = doc.kind === "concept" && mode === "canonical" && nodes.length === 0;
+  const showConceptForm = emptyConcept && !emptyGraphOpen;
   const saved = saving ? "Enregistrement…" : savedAt ? `Enregistré ${ago(savedAt)} (local)` : "Non enregistré";
   const blocked = checkedDoc.current !== doc || !check?.submittable || checking;
   const yamlBlocked = yaml?.check === null;
@@ -918,7 +934,7 @@ function Session({ ws, id, proposalNumber, heading }: { ws: Workspace; id: strin
             <span className="sr-only">{label} :</span> {proposalNumber ? `Révision de la proposition n° ${proposalNumber}` : version !== null ? `v${version} · brouillon` : "brouillon"}
           </h1>
           <span className="editor-chip mono">
-            schéma {String(doc.schema_version ?? "?")} · {plural(nodes.length, "nœud")} · {plural(edges, "arête")}
+            schéma {String(doc.schema_version ?? "?")}{!emptyConcept && ` · ${plural(nodes.length, "nœud")} · ${plural(edges, "arête")}`}
           </span>
           <span className="editor-saved" role="status">
             {saved}
@@ -1000,8 +1016,8 @@ function Session({ ws, id, proposalNumber, heading }: { ws: Workspace; id: strin
         </main>
       ) : (
         <>
-          <div className="toolbar" role="toolbar" aria-label="Outils du canevas">
-            {tools.map((t) => (
+          <div className="toolbar" role="toolbar" aria-label={showConceptForm ? "Historique des modifications" : "Outils du canevas"}>
+            {!showConceptForm && tools.map((t) => (
               <button
                 key={t.id}
                 type="button"
@@ -1018,13 +1034,15 @@ function Session({ ws, id, proposalNumber, heading }: { ws: Workspace; id: strin
                 <Icon name={t.icon} className="icon-sm" />
               </button>
             ))}
-            <span className="toolbar-sep" aria-hidden="true" />
+            {!showConceptForm && <span className="toolbar-sep" aria-hidden="true" />}
             <button type="button" className="tool-text" disabled={session.history.past.length === 0} onClick={() => step("undo")}>
               Annuler
             </button>
             <button type="button" className="tool-text" disabled={session.history.future.length === 0} onClick={() => step("redo")}>
               Rétablir
             </button>
+            {showConceptForm && <div className="toolbar-end"><button type="button" className="tool-text" onClick={() => setEmptyGraphOpen(true)}>Ajouter un graphe</button></div>}
+            {!showConceptForm && <>
             <span className="toolbar-sep" aria-hidden="true" />
             <button type="button" className="tool-text" onClick={() => commit({ ...session, positions: autoLayout(nodes) })}>
               Disposition automatique
@@ -1060,9 +1078,23 @@ function Session({ ws, id, proposalNumber, heading }: { ws: Workspace; id: strin
                 Ajuster
               </button>
             </div>
+            {emptyConcept && <button type="button" className="tool-text" onClick={() => setEmptyGraphOpen(false)}>Revenir au formulaire</button>}
+            </>}
           </div>
 
-          <div className="editor-body" aria-busy={restarting}>
+          {showConceptForm ? (
+            <main className="editor-concept" aria-busy={restarting}>
+              <div className="editor-concept-scroll">
+                <div className="editor-concept-content">
+                  {resumeNotice}
+                  {notice && <div className="editor-notice" role="alert">{notice}</div>}
+                  <p>Un concept décrit une entité : sa clé et ses attributs. Un graphe est facultatif.</p>
+                  <Properties standalone inert={restarting} doc={doc} mode={mode} canonical={canonical} node={null} nodes={nodes} output={output} check={check} vocabulary={info.vocabulary} kpis={kpis} info={info} dispatch={(op) => dispatch(op)} onDuplicate={duplicate} onRemove={removeNode} />
+                </div>
+              </div>
+              <BottomPanel check={check} pending={checking} tab="problems" onTab={setTab} node={null} dialect={dialect} onDialect={setDialect} onGo={goTo} problemsOnly />
+            </main>
+          ) : <div className="editor-body" aria-busy={restarting}>
             <Palette onAdd={(type) => addNode(type)} disabled={locked} />
             <section className="editor-center" aria-label="Graphe">
               {resumeNotice}
@@ -1127,7 +1159,7 @@ function Session({ ws, id, proposalNumber, heading }: { ws: Workspace; id: strin
               onDuplicate={duplicate}
               onRemove={removeNode}
             />
-          </div>
+          </div>}
         </>
       )}
 
