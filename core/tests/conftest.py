@@ -5,6 +5,10 @@ import os
 
 import pytest
 
+from skifer_atlas.tls import inject
+
+inject()
+
 
 @pytest.fixture
 def perf_factor():

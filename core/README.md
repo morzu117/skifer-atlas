@@ -310,3 +310,5 @@ tentative et chaque échec sont comptés. Aucune URL ni réponse fournisseur n'e
 restituée dans les erreurs. Le test réel `pytest -m rest` est ignoré sans
 `ATLAS_REST_TEST_ORIGIN`, `ATLAS_REST_TEST_PATH` et `ATLAS_REST_TEST_KEY` ; les autres
 tests n'utilisent que des serveurs en boucle locale et des clés créées à l'exécution.
+
+Les connexions HTTPS utilisent le magasin de certificats du système, y compris les autorités d'un proxy d'entreprise installées sur le poste.

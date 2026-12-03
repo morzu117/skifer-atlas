@@ -66,7 +66,7 @@ def test_selftest_route_is_protected_and_checks_dynamic_imports():
     assert found["modules"]["sqlglot.dialects.bigquery"] == "ok"
     assert {k: v for k, v in found["checks"].items() if k != "git"} == {
         "extract.databricks": "ok", "compile.databricks": "ok", "extract.snowflake": "ok",
-        "compile.snowflake": "ok", "run.duckdb": "ok", "zoneinfo": "ok"}
+        "compile.snowflake": "ok", "run.duckdb": "ok", "zoneinfo": "ok", "tls": "ok"}
 
 
 def test_selftest_reports_a_missing_module(monkeypatch):

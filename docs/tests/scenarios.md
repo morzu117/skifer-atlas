@@ -2746,6 +2746,7 @@ Rien, à l'écran, ne montre ces vérifications : elles portent sur un compte r�
 
 | Identifiant | Vérification | Pourquoi sans test front | Couverture |
 |---|---|---|---|
+| ADR 0085 | Vérifier les certificats HTTPS avec le magasin du système dans le binaire figé | Contrôle de la distribution en CI de release, sans écran dédié | `core/tests/test_sidecar.py::test_frozen_binary_https_system_store` |
 | S-0038-01 | Initialisation d’un dossier et adhésion | CLI, absente de l’application | `core/tests/repo/test_init.py` |
 | S-0038-02 | Fichiers identiques à la création | CLI, absente de l’application | `core/tests/repo/test_init.py` |
 | S-0038-03 | Refus des fichiers existants | CLI, absente de l’application | `core/tests/repo/test_init.py` |
