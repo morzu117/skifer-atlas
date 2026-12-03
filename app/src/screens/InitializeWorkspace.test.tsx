@@ -64,6 +64,28 @@ it.each([
   if (code === "host_auth_failed") expect(screen.getByRole("button", { name: "Se connecter à GitHub" })).toBeInTheDocument();
 });
 
+it.each(["adhésion", "initialisation"])("indique où se connecter pour une erreur GitHub pendant l'%s", async (parcours) => {
+  fakeServer((call: Call) => {
+    if (call.path.endsWith("/join")) return parcours === "adhésion"
+      ? { status: 502, json: { detail: { code: "host_auth_failed" } } }
+      : { status: 422, json: { detail: { code: "invalid_workspace", issues: [{ reason: "missing_atlas_yaml" }] } } };
+    if (call.path.endsWith("/initialize")) return { status: 502, json: { detail: { code: "host_auth_failed" } } };
+    return undefined;
+  });
+  render(<JoinWorkspace onClose={() => undefined} onJoined={() => undefined} />);
+  await userEvent.type(screen.getByLabelText(/Adresse du dépôt/), remote);
+  await userEvent.click(screen.getByRole("button", { name: "Cloner et ouvrir" }));
+  if (parcours === "initialisation") {
+    await userEvent.click(await screen.findByRole("button", { name: "Initialiser ce dépôt comme espace" }));
+    await userEvent.type(screen.getByLabelText(/^Nom/), "Maison");
+    await userEvent.click(screen.getByRole("button", { name: "Proposer l'initialisation" }));
+  }
+  const alert = await screen.findByRole("alert");
+  expect(alert.querySelector("strong")).toHaveTextContent(/^GitHub demande une connexion$/);
+  expect(alert.querySelector("span")).toHaveTextContent(/^Connectez-vous à GitHub ci-dessous : l'opération reprendra ensuite\.$/);
+  expect(screen.getByRole("button", { name: "Se connecter à GitHub" })).toBeInTheDocument();
+});
+
 it("attend la réponse sans double envoi et reprend une pull request existante", async () => {
   let finish!: (value: { json: unknown }) => void;
   const response = new Promise<{ json: unknown }>((resolve) => { finish = resolve; });

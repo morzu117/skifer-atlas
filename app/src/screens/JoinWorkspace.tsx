@@ -23,6 +23,17 @@ export function JoinWorkspace({ onClose, onJoined }: { onClose: () => void; onJo
   const [initializing, setInitializing] = useState(false);
   const initialization = useRef<{ initialize: (flow?: string) => Promise<void> }>(null);
 
+  function showFailure(failure: unknown) {
+    const github = failure instanceof ApiError && ["host_auth_failed", "clone_failed"].includes(failure.code) && isGitHubHttps(url);
+    const message = explain(failure);
+    setNeedsGitHub(github);
+    setError(github && failure instanceof ApiError
+      ? { ...message, text: failure.code === "host_auth_failed"
+        ? "Connectez-vous à GitHub ci-dessous : l'opération reprendra ensuite."
+        : `${message.text} Si le dépôt est privé, connectez-vous à GitHub : le clonage reprendra ensuite.` }
+      : message);
+  }
+
   async function join(githubFlow?: string) {
     if (pending) return;
     setError(null);
@@ -31,8 +42,7 @@ export function JoinWorkspace({ onClose, onJoined }: { onClose: () => void; onJo
     try {
       onJoined(await api.joinWorkspace(url.trim(), githubFlow));
     } catch (failure) {
-      setError(explain(failure));
-      setNeedsGitHub(failure instanceof ApiError && failure.code === "clone_failed" && isGitHubHttps(url));
+      showFailure(failure);
       setCanInitialize(failure instanceof ApiError && failure.code === "invalid_workspace" &&
         failure.issues.some((issue) => typeof issue === "object" && issue !== null && "reason" in issue && issue.reason === "missing_atlas_yaml"));
     } finally {
@@ -73,7 +83,6 @@ export function JoinWorkspace({ onClose, onJoined }: { onClose: () => void; onJo
         {error && (
           <Banner tone="bad" title={error.title}>
             {error.text}
-            {needsGitHub && " Si le dépôt est privé, connectez-vous à GitHub : le clonage reprendra ensuite."}
           </Banner>
         )}
         {needsGitHub && !pending && <GitHubConnect primary onConnected={(value) => {
@@ -101,10 +110,7 @@ export function JoinWorkspace({ onClose, onJoined }: { onClose: () => void; onJo
           setError(null);
           setNeedsGitHub(false);
         }}
-        onFailure={(failure) => {
-          setError(explain(failure));
-          setNeedsGitHub(failure instanceof ApiError && ["host_auth_failed", "clone_failed"].includes(failure.code) && isGitHubHttps(url));
-        }}
+        onFailure={showFailure}
         onFinish={() => setPending(false)}
       />
     </Drawer>

@@ -38,7 +38,7 @@ Un point = une PR, fusionnée sur une CI verte avant d'ouvrir la suivante.
 - Quand le clonage réussit mais que le dépôt n'a pas d'`atlas.yaml`, l'écran garde le message actuel et propose « Initialiser ce dépôt comme espace » : nom, identifiant, secteur, entités, sur le modèle du panneau « Créer un espace ».
 - Le serveur écrit les deux fichiers sur une branche `atlas/init`, la pousse et ouvre une pull request sous le compte GitHub connecté, qui devient référent. Il n'écrit jamais sur la branche principale.
 - L'écran rend le lien de la pull request et la consigne : la fusionner sur GitHub, puis « Cloner et ouvrir ». Rien n'est ajouté au registre local tant que l'espace n'est pas rejoint.
-- Refus clairs : pas de droit d'écriture sur le dépôt ; un des deux fichiers déjà présent sur la branche principale ; une branche `atlas/init` ou une pull request d'initialisation déjà ouverte (l'écran en rend le lien) ; hébergeur autre que GitHub.
+- Refus clairs : pas de droit d'écriture sur le dépôt ; un des deux fichiers déjà présent sur la branche principale ; une branche `atlas/init` sans pull request ; dépôt vide ; hébergeur autre que GitHub. Une pull request d'initialisation déjà ouverte n'est pas un refus : elle est reprise et l'écran en rend le lien. Un dépôt local n'est admis qu'en mode de test (`ATLAS_ALLOW_LOCAL_GIT`), comme pour l'adhésion.
 - Le jeton reste dans le flux de connexion jusqu'à l'adhésion, comme pour rejoindre un dépôt privé (plan 0025).
 
 ## Critères d'acceptation
@@ -72,3 +72,4 @@ déjà présent et retire le premier fichier si la seconde écriture échoue. Vo
 ### Point 2 — depuis « Rejoindre un espace » (3 décembre 2026)
 
 L'initialisation propose les fichiers sur une branche dédiée et une pull request ; l'adhésion reste une action distincte après fusion. Voir ADR 0083.
+Parcours Playwright : `app/e2e/initialisation.spec.ts` (S-0038-05 à S-0038-07), sur un dépôt nu local et sur le faux GitHub.
