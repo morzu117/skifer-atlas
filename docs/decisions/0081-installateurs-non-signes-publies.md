@@ -21,8 +21,11 @@ GitHub.
   signature, joint les installateurs des trois plateformes à la release du tag, avec
   `SHA256SUMS.txt`. Il crée la release si elle n'existe pas.
 - **Le nom dit la signature.** Un installateur non signé s'appelle
-  `Skifer-Atlas_<version>_<système>_non-signe.<ext>` ; signé, sans ce suffixe. Une release créée
-  par le job avec un installateur non signé est une pré-version.
+  `Skifer-Atlas_<version>_<système>_non-signe.<ext>` ; signé, sans ce suffixe.
+- **Jamais de pré-version pour cette seule raison** (complément du 3 décembre 2026). Les 0.2.1 et
+  0.2.2 avaient été publiées en pré-version parce que non signées : GitHub a continué d'afficher la
+  0.2.0 comme « dernière version », et c'est son installateur, sans connexion GitHub, qui a été
+  téléchargé pour la recette. Le suffixe du nom suffit à dire qu'un installateur n'est pas signé.
 - **Sans certificat, le job n'échoue plus sur un tag** : il avertit. Dès que les secrets
   existent, la signature est faite et vérifiée comme le prévoit l'ADR 0023, sans autre changement.
 - **macOS sans certificat : signature ad hoc** (`signingIdentity: "-"`). Elle ne passe pas

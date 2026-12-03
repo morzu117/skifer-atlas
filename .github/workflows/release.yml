@@ -267,11 +267,11 @@ jobs:
           tag="${GITHUB_REF#refs/tags/}"
           if ! gh release view "$tag" > /dev/null 2>&1; then
             notes="Installateurs construits par le workflow release pour le tag $tag."
-            flags=()
+            # Jamais en pré-version : GitHub n'affiche pas une pré-version comme « dernière
+            # version », et l'on télécharge alors l'installateur d'une version dépassée.
             if [ "$UNSIGNED" = "true" ]; then
-              notes="$notes Ils ne sont pas signés : réservés aux essais."
-              flags+=(--prerelease)
+              notes="$notes Ils ne sont pas signés : leur nom porte _non-signe."
             fi
-            gh release create "$tag" --verify-tag --title "Skifer Atlas ${tag#v}" --notes "$notes" "${flags[@]}"
+            gh release create "$tag" --verify-tag --title "Skifer Atlas ${tag#v}" --notes "$notes"
           fi
           gh release upload "$tag" publication/* --clobber
