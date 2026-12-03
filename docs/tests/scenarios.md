@@ -66,9 +66,10 @@ La CI [tests.yml](../../.github/workflows/tests.yml) lance les trois niveaux (co
 | ADR 0049 | 1 | 1 | 0 | 0 | 0 |
 | ADR 0055 | 1 | 1 | 0 | 0 | 0 |
 | ADR 0056 | 6 | 6 | 0 | 0 | 0 |
+| ADR 0084 | 7 | 0 | 7 | 0 | 0 |
 | RAF | 11 | 7 | 0 | 4 | 0 |
 | CTA | 16 | 16 | 0 | 0 | 0 |
-| **Total** | **373** | **298** | **6** | **69** | **0** |
+| **Total** | **380** | **298** | **13** | **69** | **0** |
 
 Lecture : « Test front e2e » compte les vérifications citées par un parcours Playwright, « Vitest seulement » celles qui n'ont qu'un test de composant. « Sans test front » regroupe les deux sections finales ; « dont testables » en est la part qui a une surface à l'écran.
 
@@ -449,6 +450,51 @@ Plan 0012, état d'erreur de la spécification · Test : `app/e2e/ouverture.spec
 - **Et** aucune erreur de page n'est levée, et axe-core ne relève aucune violation sérieuse
 
 ## Éditeur
+
+**ADR 0084**
+
+### S-ADR-0084-01 — Propriétés principales
+ADR 0084 · Test : `app/src/screens/Editor.test.tsx` › `[S-ADR-0084-01]`
+- **Étant donné** un document dans l’éditeur
+- **Quand** j’ouvre un concept sans nœud
+- **Alors** les propriétés sont modifiables, la phrase et l’action sont présentes, sans canevas ni outils
+
+### S-ADR-0084-02 — Soumission
+ADR 0084 · Test : `app/src/screens/Editor.test.tsx` › `[S-ADR-0084-02]`
+- **Étant donné** un document dans l’éditeur
+- **Quand** je soumets un concept sans graphe validé
+- **Alors** la proposition est créée
+
+### S-ADR-0084-03 — Ajout et retrait
+ADR 0084 · Test : `app/src/screens/Editor.test.tsx` › `[S-ADR-0084-03]`
+- **Étant donné** un document dans l’éditeur
+- **Quand** j’ouvre le canevas temporaire, ajoute puis supprime le dernier nœud et annule
+- **Alors** le formulaire revient puis le graphe est rétabli
+
+### S-ADR-0084-04 — Absence de graphe vide
+ADR 0084 · Test : `app/src/screens/Editor.test.tsx` › `[S-ADR-0084-04]`
+- **Étant donné** un document dans l’éditeur
+- **Quand** j’ouvre puis quitte le canevas temporaire et modifie le concept
+- **Alors** le brouillon et le YAML ne contiennent pas de bloc graph vide
+
+### S-ADR-0084-05 — Graphe existant et KPI vide
+ADR 0084 · Test : `app/src/screens/Editor.test.tsx` › `[S-ADR-0084-05]`
+- **Étant donné** un document dans l’éditeur
+- **Quand** j’ouvre un concept avec un nœud puis un KPI vide
+- **Alors** le canevas est présent dans les deux cas
+
+### S-ADR-0084-06 — Retour du YAML
+ADR 0084 · Test : `app/src/screens/Editor.test.tsx` › `[S-ADR-0084-06]`
+- **Étant donné** un document dans l’éditeur
+- **Quand** je passe par YAML avec puis sans nœud
+- **Alors** le canevas puis le formulaire correspondant apparaissent
+
+
+### S-ADR-0084-07 — Focus du titre
+ADR 0084 · Test : `app/src/screens/Editor.test.tsx` › `[S-ADR-0084-07]`
+- **Étant donné** le titre de chargement focalisé
+- **Quand** le concept sans graphe est chargé
+- **Alors** le titre de l'éditeur conserve le focus
 
 **Plan 0001**
 

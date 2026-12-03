@@ -29,6 +29,7 @@ const text = (value: unknown) => (typeof value === "string" ? value : "");
 
 export type PropertiesProps = {
   inert?: boolean;
+  standalone?: boolean;
   doc: Raw;
   mode: Mode;
   canonical: Raw | null;
@@ -264,7 +265,7 @@ function NodePanel(props: PropertiesProps & { node: NodeRaw }) {
   );
 }
 
-function DocumentPanel({ doc, mode, dispatch, info, vocabulary }: PropertiesProps) {
+function DocumentPanel({ doc, mode, dispatch, info, vocabulary, standalone }: PropertiesProps) {
   const set = (path: (string | number)[], value: unknown) => dispatch({ kind: "set_doc", path, value });
   const product = isRaw(doc.data_product) ? doc.data_product : {};
   const semantics = isRaw(doc.semantics) ? doc.semantics : {};
@@ -283,7 +284,7 @@ function DocumentPanel({ doc, mode, dispatch, info, vocabulary }: PropertiesProp
         <h2>Document</h2>
         <span className="mono muted">{text(product.id)}</span>
       </div>
-      <p className="prop-hint">Aucun nœud sélectionné : propriétés du document.</p>
+      {!standalone && <p className="prop-hint">Aucun nœud sélectionné : propriétés du document.</p>}
       {mode === "canonical" && (
         <>
           <TextProp label="Libellé" required value={doc.label} onChange={(v) => set(["label"], v)} />
