@@ -5,6 +5,7 @@ Cœur Python du module Skifer Atlas et API locale servie en sidecar de l'applica
 ## CLI `atlas`
 
 ```sh
+uv run atlas init . --id exemple --name "Exemple" --account alice  # initialise le dossier courant
 uv run atlas validate tests/fixtures/documents/*.yaml          # 0 si tout est valide, 1 sinon
 uv run atlas validate --format json fichier.yaml               # erreurs {path, node_id, code, message}
 uv run atlas schema --out schemas/atlas-document.v1.schema.json
@@ -29,6 +30,14 @@ uv run atlas compare ../examples/espace-nordis revenu-net --variants nordis-de,n
 uv run atlas compare ../examples/espace-nordis revenu-net --variants nordis-es --scope fy2026-mois-entite --duckdb-data tests/fixtures/compare/revenu-net   # from scratch, rebranchée par binding : 75 %
 uv run atlas compare groupe-nordis revenu-net --variants nordis-de --period FY2026_Q4 --by mois_fiscal,entite --format json   # espace du registre, sur ses points d'accès
 ```
+
+`atlas init [dossier] --id <identifiant> --name <nom>` écrit `atlas.yaml` et
+`governance.yaml` à la racine (dossier courant par défaut). Options : `--sector`,
+`--entity` répétable, `--account`, `--member-name` et `--main-branch` (défaut `main`).
+Le compte est référent ; sans `--account`, Atlas utilise `ATLAS_ACCOUNT`, sinon le nom Git.
+La commande refuse si un des fichiers existe déjà, sans le modifier. Elle ne lance aucune commande Git qui modifie le dépôt ou touche le réseau :
+valider puis pousser les fichiers pour rejoindre l'espace par l'adresse du dépôt. Codes :
+0 en cas de succès, 1 pour un refus, 2 pour une erreur d'usage.
 
 `--with` fournit les KPI référencés par `kpi_ref` et le canonique d'une variante. `check` sort en 1 s'il reste une erreur ; avertissements et infos n'empêchent rien. Un champ d'expression SQL (calcul, métrique, condition `{expr: …}`) doit contenir une expression, et non une instruction ou une requête complète : sinon `invalid_value` (ADR 0074).
 

@@ -567,9 +567,49 @@ def _rest_usage(args: argparse.Namespace) -> int:
     return 0
 
 
+def _init(args: argparse.Namespace) -> int:
+    from pydantic import ValidationError
+
+    from .githost.local import local_account
+    from .repo.initialise import write_workspace
+    from .repo.layout import GOVERNANCE_FILE, META_FILE, WorkspaceMeta
+    from .repo.sync import current_user
+
+    root = Path(args.folder)
+    branch = args.main_branch
+    if (branch == "@" or branch.startswith(("-", ".", "/")) or branch.endswith((".", "/", ".lock"))
+            or ".." in branch or "//" in branch or "@{" in branch
+            or any(part.startswith(".") or part.endswith(".lock") for part in branch.split("/"))):
+        print("Branche principale invalide.", file=sys.stderr)
+        return 1
+    try:
+        meta = WorkspaceMeta(id=args.id, name=args.name, sector=args.sector,
+                             entities=args.entity, main_branch=branch)
+        account = args.account or local_account()
+        member_name = args.member_name or (current_user() if args.account is None else args.account)
+        write_workspace(root, meta, account, member_name)
+    except (ValidationError, RepoError, OSError, ValueError) as error:
+        print(f"Initialisation impossible : {error}", file=sys.stderr)
+        return 1
+    print(f"Fichiers écrits : {root / META_FILE}, {root / GOVERNANCE_FILE}.")
+    print("Validez puis poussez ces fichiers ; l'espace se rejoint par l'adresse du dépôt.")
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="atlas", description="Skifer Atlas")
     commands = parser.add_subparsers(dest="command", required=True)
+
+    init = commands.add_parser("init", help="initialiser un dossier comme espace Atlas")
+    init.add_argument("folder", nargs="?", default=".", metavar="dossier")
+    init.add_argument("--id", required=True, metavar="identifiant")
+    init.add_argument("--name", required=True, metavar="nom")
+    init.add_argument("--sector", default="", metavar="secteur")
+    init.add_argument("--entity", action="append", default=[], metavar="entité")
+    init.add_argument("--account", metavar="compte")
+    init.add_argument("--member-name", metavar="nom")
+    init.add_argument("--main-branch", default="main", metavar="branche")
+    init.set_defaults(handler=_init)
 
     validate = commands.add_parser("validate", help="valider des documents YAML")
     validate.add_argument("files", nargs="+", metavar="fichier")
