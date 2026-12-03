@@ -43,6 +43,7 @@ from .git import (
     normalize_remote_url,
     run_git,
 )
+from .initialise import write_workspace
 from .layout import (
     GOVERNANCE_FILE,
     META_FILE,
@@ -54,10 +55,6 @@ from .layout import (
 from .versions import missing_tags
 
 logger = logging.getLogger(__name__)
-
-
-def _dump(data: dict) -> str:
-    return yaml.safe_dump(data, allow_unicode=True, sort_keys=False, width=100)
 
 
 def _ensure_new(workspace_id: str) -> Path:
@@ -114,9 +111,7 @@ def create_workspace(meta: WorkspaceMeta, creator: str | None = None) -> Workspa
             repo.mkdir(parents=True)
             created = True
             run_git(["init", "--quiet", f"--initial-branch={meta.main_branch}"], repo)
-            (repo / META_FILE).write_text(_dump(meta.model_dump()), encoding="utf-8", newline="\n")
-            (repo / GOVERNANCE_FILE).write_text(dump_governance(governance), encoding="utf-8",
-                                                newline="\n")
+            write_workspace(repo, meta, account, governance.members[0].name)
             run_git(["add", META_FILE, GOVERNANCE_FILE], repo)
             run_git(["commit", "--quiet", "-m", f"Création de l'espace {meta.name}"], repo)
             # Dans le bloc nettoyé : un registre illisible ou un disque plein ne laisse pas un
