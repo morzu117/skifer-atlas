@@ -5,42 +5,28 @@ import { Banner } from "../components/Banner";
 import { Drawer } from "../components/Drawer";
 import { Field } from "../components/Field";
 import { Icon } from "../components/Icon";
-import { slugify, WORKSPACE_ID } from "../format";
 import { explain, type Explained } from "../messages";
+import { useWorkspaceFields, WorkspaceFields } from "./WorkspaceFields";
 
 type Errors = { name?: string; id?: string; form?: Explained; remote?: Explained & { code?: string } };
 
 // Formulaire non maquetté (guide 7) : nom, identifiant dérivé et modifiable, secteur,
 // entités, dépôt distant facultatif. Le créateur devient référent de l'espace.
 export function CreateWorkspace({ onClose, onCreated }: { onClose: () => void; onCreated: (ws: Workspace) => void }) {
-  const [name, setName] = useState("");
-  const [id, setId] = useState("");
-  const [idTouched, setIdTouched] = useState(false);
-  const [sector, setSector] = useState("");
-  const [entities, setEntities] = useState("");
+  const fields = useWorkspaceFields();
   const [remote, setRemote] = useState("");
   const [errors, setErrors] = useState<Errors>({});
   const [pending, setPending] = useState(false);
   const [created, setCreated] = useState<Workspace | null>(null);
 
-  function changeName(value: string) {
-    setName(value);
-    if (!idTouched) setId(slugify(value));
-  }
-
   async function submit(event: FormEvent) {
     event.preventDefault();
-    const found: Errors = {};
-    if (!name.trim()) found.name = "Le nom est requis.";
-    if (!WORKSPACE_ID.test(id)) {
-      found.id = "De 2 à 64 caractères : minuscules, chiffres et tirets, sans tiret au début.";
-    }
+    const found: Errors = fields.validate();
     setErrors(found);
     if (found.name || found.id) return;
     setPending(true);
     try {
-      const list = entities.split(",").map((e) => e.trim()).filter(Boolean);
-      const workspace = await api.createWorkspace({ id, name: name.trim(), sector: sector.trim(), entities: list });
+      const workspace = await api.createWorkspace(fields.values());
       if (remote.trim()) {
         try {
           await api.setRemote(workspace.id, remote.trim());
@@ -94,25 +80,7 @@ export function CreateWorkspace({ onClose, onCreated }: { onClose: () => void; o
   return (
     <Drawer title="Créer un espace" onClose={onClose} busy={pending}>
       <form className="form" onSubmit={submit} noValidate>
-        <Field label="Nom" required error={errors.name} id="ws-name">
-          <input value={name} onChange={(e) => changeName(e.target.value)} />
-        </Field>
-        <Field label="Identifiant" required error={errors.id} id="ws-id" hint="Dans l'URL et le nom du dossier.">
-          <input
-            className="mono"
-            value={id}
-            onChange={(e) => {
-              setIdTouched(true);
-              setId(e.target.value);
-            }}
-          />
-        </Field>
-        <Field label="Secteur" id="ws-sector">
-          <input value={sector} onChange={(e) => setSector(e.target.value)} />
-        </Field>
-        <Field label="Entités" id="ws-entities" hint="Séparées par des virgules, ex. nordis-fr, nordis-de.">
-          <input className="mono" value={entities} onChange={(e) => setEntities(e.target.value)} />
-        </Field>
+        <WorkspaceFields fields={fields} prefix="ws" errors={errors} />
         <Field label="Dépôt distant" id="ws-remote" hint="Facultatif : un dépôt vide, rattachable plus tard depuis l'administration.">
           <input className="mono" value={remote} onChange={(e) => setRemote(e.target.value)} />
         </Field>

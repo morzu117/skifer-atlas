@@ -58,6 +58,7 @@ class GitHubHost(GitHost):
         self._token = token
         self.api_url = (api_url or os.environ.get("ATLAS_GITHUB_API_URL") or API_URL).rstrip("/")
         self._account: str | None = None
+        self._name: str | None = None
 
     def _request(self, method: str, path: str, payload: dict | None = None) -> Any:
         if not self._token:
@@ -113,8 +114,14 @@ class GitHubHost(GitHost):
 
     def current_account(self) -> str:
         if self._account is None:
-            self._account = self._request("GET", "/user")["login"]
+            user = self._request("GET", "/user")
+            self._account = user["login"]
+            self._name = user.get("name")
         return self._account
+
+    def current_name(self) -> str:
+        self.current_account()
+        return self._name or self._account or ""
 
     def check_writable(self) -> None:
         """Le dépôt existe pour ce compte, n'est pas archivé et accepte ses poussées

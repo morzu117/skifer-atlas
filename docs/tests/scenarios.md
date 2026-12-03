@@ -61,13 +61,14 @@ La CI [tests.yml](../../.github/workflows/tests.yml) lance les trois niveaux (co
 | 0034 | 10 | 9 | 0 | 1 | 0 |
 | 0035 | 12 | 10 | 0 | 2 | 0 |
 | 0037 | 7 | 7 | 0 | 0 | 0 |
+| 0038 | 7 | 0 | 3 | 4 | 0 |
 | ADR 0040 | 2 | 1 | 0 | 1 | 0 |
 | ADR 0049 | 1 | 1 | 0 | 0 | 0 |
 | ADR 0055 | 1 | 1 | 0 | 0 | 0 |
 | ADR 0056 | 6 | 6 | 0 | 0 | 0 |
 | RAF | 11 | 7 | 0 | 4 | 0 |
 | CTA | 16 | 16 | 0 | 0 | 0 |
-| **Total** | **366** | **295** | **6** | **65** | **0** |
+| **Total** | **373** | **295** | **9** | **69** | **0** |
 
 Lecture : « Test front e2e » compte les vérifications citées par un parcours Playwright, « Vitest seulement » celles qui n'ont qu'un test de composant. « Sans test front » regroupe les deux sections finales ; « dont testables » en est la part qui a une surface à l'écran.
 
@@ -2652,12 +2653,24 @@ ADR 0013 (« États du serveur » : erreur d'API dans un bandeau, message tradui
 - **Alors** l'adresse est celle de l'accueil, « Vos espaces de travail » s'affiche, sans le bandeau
 - Élément jamais affiché par la suite avant ce parcours.
 
+## Plan 0038 — Initialisation depuis Rejoindre
+
+| Identifiant | Vérification | Couverture |
+|---|---|---|
+| S-0038-05 | Dépôt sans atlas.yaml : formulaire et lien de la pull request | `app/src/screens/InitializeWorkspace.test.tsx` › `[S-0038-05]` ; parcours Playwright à venir. La fusion et l’adhésion sont couvertes côté core. |
+| S-0038-06 | Refus sans droit d’écriture | `app/src/screens/InitializeWorkspace.test.tsx` › `[S-0038-06]` ; parcours Playwright à venir. L’absence de branche est vérifiée côté core. |
+| S-0038-07 | Le jeton reste dans le flux GitHub | `app/src/screens/InitializeWorkspace.test.tsx` › `[S-0038-07]` ; parcours Playwright à venir. L’absence du jeton des réponses et journaux est vérifiée côté core. |
+
 ## Sans test front, et pourquoi
 
 Rien, à l'écran, ne montre ces vérifications : elles portent sur un compte réel, la fenêtre native Tauri, la CI de release, une revue produit, ou une logique serveur que l'interface n'expose pas. Le test cité les couvre côté core ou CI ; il ne prouve pas un fonctionnement sur compte réel ni dans la fenêtre native.
 
 | Identifiant | Vérification | Pourquoi sans test front | Couverture |
 |---|---|---|---|
+| S-0038-01 | Initialisation d’un dossier et adhésion | CLI, absente de l’application | `core/tests/repo/test_init.py` |
+| S-0038-02 | Fichiers identiques à la création | CLI, absente de l’application | `core/tests/repo/test_init.py` |
+| S-0038-03 | Refus des fichiers existants | CLI, absente de l’application | `core/tests/repo/test_init.py` |
+| S-0038-04 | Aucun Git modificateur ou réseau | CLI, absente de l’application | `core/tests/repo/test_init.py` |
 | S-0040-02 | Sous macOS, Cmd+Q, le menu de l’application et « Quitter » du Dock passent par la fermeture de la fenêtre principale et l’application se termine, sans serveur orphelin. Vérifier aussi les raccourcis d’édition, la fermeture normale et la déconnexion ou l’arrêt de macOS sans interruption de session ; en cas de fermeture empêchée, vérifier que macOS est libéré après le délai. | Fenêtre, menus et Apple Events natifs macOS requis ; l’écriture du brouillon à la fermeture est S-0040-01. | `scripts/smoke-app.sh` : pour Cmd-Q (frappe par System Events) puis pour l’Apple Event « Quitter » (même chemin `terminate:` que le Dock), le journal de l’app contient exactement, dans l’ordre et une seule fois, « quitter intercepté », « fermeture demandée », « fenêtre détruite », « sortie confirmée » ; l’app se termine en moins de 4 s et aucun processus serveur ne reste. Restent à vérifier à la main la déconnexion ou l’arrêt de macOS et la libération après le délai de cinq secondes. |
 | S-0001-11 | Le JSON Schema commité correspond au modèle et rend le même verdict que pydantic | Logique serveur sans écran : fichier publié, qu'aucun écran ne lit | `core/tests/model/test_jsonschema.py` |
 | S-0001-12 | `atlas validate` rend 0 ou 1 ; sortie `--format json` conforme | CLI, absente de l'application | `core/tests/model/test_cli.py::test_each_invalid_document_exits_one`, `::test_json_output_lists_errors_in_the_documented_format` |

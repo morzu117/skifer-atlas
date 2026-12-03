@@ -162,7 +162,9 @@ def join_workspace(remote_url: str, github_flow: str | None = None) -> Workspace
                 if isinstance(error, RepoError) and error.code != "local_repo_missing":
                     raise
                 raise RepoError("invalid_workspace", "Ce dépôt n'est pas un espace Atlas : "
-                                f"« {META_FILE} » absent ou invalide.") from error
+                                f"« {META_FILE} » absent ou invalide.",
+                                details=[{"reason": "missing_atlas_yaml"}]
+                                if not (clone / META_FILE).exists() else None) from error
             target = repo_dir(meta.id)
             locks.enter_context(clone_lock(target))
             _ensure_new(meta.id)
@@ -199,6 +201,76 @@ def join_workspace(remote_url: str, github_flow: str | None = None) -> Workspace
     if github_flow is not None:
         device.release(github_flow)
     return joined
+
+
+def initialize_workspace(remote_url: str, meta: WorkspaceMeta,
+                         github_flow: str | None = None) -> dict:
+    """Propose les fichiers initiaux sans modifier la branche principale ni le registre."""
+    from ..githost import device, host_for
+    from ..githost.github import GitHubHost, github_repository
+
+    check_remote_url(remote_url)
+    credential = device.pending(github_flow) if github_flow else None
+    token = credential.access_token if credential else _token(remote_url)
+    host = host_for(remote_url, meta.main_branch)
+    if isinstance(host, GitHubHost) and credential:
+        host = GitHubHost(host.owner, host.repo, token, meta.main_branch)
+    with tempfile.TemporaryDirectory(prefix="atlas-init-") as folder:
+        clone = Path(folder) / "repo"
+        run_git(["clone", "--quiet", "--no-recurse-submodules", "--", remote_url, str(clone)],
+                error_code="clone_failed", token=token)
+        try:
+            run_git(["rev-parse", "--verify", "HEAD"], clone)
+        except RepoError:
+            raise RepoError("remote_empty", "Ce dépôt est vide : créez un espace puis "
+                            "rattachez-le à ce dépôt depuis l’Administration.") from None
+        branch = run_git(["branch", "--show-current"], clone).strip()
+        if not branch:
+            raise RepoError("invalid_remote", "La branche principale du dépôt est introuvable.")
+        meta = meta.model_copy(update={"main_branch": branch})
+        host.main_branch = branch
+        if any((clone / name).exists() or (clone / name).is_symlink()
+               for name in (META_FILE, GOVERNANCE_FILE)):
+            raise RepoError("workspace_already_initialized", "Un fichier Atlas existe déjà "
+                            "sur la branche principale : rien n'a été modifié.")
+        account = host.current_account()
+        host.check_writable()
+        repository = github_repository(remote_url)
+
+        def result(pull, created):
+            url = (f"https://github.com/{repository[0]}/{repository[1]}/pull/{pull.number}"
+                   if repository else f"{remote_url.rstrip('/')}/atlas/proposals/{pull.number}.json")
+            return {"pull_request": {"number": pull.number, "url": url},
+                    "branch": "atlas/init", "created": created}
+
+        for pull in host.list_pull_requests("open"):
+            if pull.branch == "atlas/init":
+                return result(pull, False)
+        refs = _remote_refs(remote_url, token)
+        if any(len(ref) == 2 and ref[1] == "refs/heads/atlas/init" for ref in refs):
+            raise RepoError("initialization_branch_exists", "La branche atlas/init existe déjà "
+                            "sans pull request ouverte : examinez-la sur l'hébergeur.")
+        name = host.current_name() if isinstance(host, GitHubHost) else account
+        write_workspace(clone, meta, account, name)
+        read_meta(clone)
+        if read_governance(clone) is None:
+            raise RepoError("invalid_governance", "La gouvernance produite est invalide.")
+        run_git(["checkout", "--quiet", "-b", "atlas/init"], clone)
+        run_git(["add", "--", META_FILE, GOVERNANCE_FILE], clone)
+        run_git(["commit", "--quiet", "-m", "Initialiser l'espace Atlas"], clone,
+                env={"GIT_AUTHOR_NAME": account, "GIT_COMMITTER_NAME": account,
+                     "GIT_AUTHOR_EMAIL": f"{account}@users.noreply.github.com",
+                     "GIT_COMMITTER_EMAIL": f"{account}@users.noreply.github.com"})
+        try:
+            run_git(["push", "--quiet", "origin", "HEAD:refs/heads/atlas/init"], clone,
+                    error_code="push_failed", token=token)
+        except RepoError as error:
+            raise _explain_git(error, push=True) from None
+        pull = host.create_pull_request(
+            "atlas/init", "Initialiser l'espace Atlas",
+            "Cette proposition ajoute les fichiers de configuration et de gouvernance Atlas. "
+            "Vérifiez-les et fusionnez cette pull request, puis rejoignez l'espace dans Atlas.")
+        return result(pull, True)
 
 
 # Marqueurs de la sortie d'erreur de git (LC_ALL=C), pour dire pourquoi un dépôt ne convient pas.

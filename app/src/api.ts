@@ -38,6 +38,7 @@ export type RemoteReset = {
   reverted_account: string | null;
 };
 
+export type InitializationResult = { pull_request: { number: number; url: string }; branch: string; created: boolean };
 export type NewWorkspace = { id: string; name: string; sector: string; entities: string[] };
 
 /** `converged`, `candidates:n`, `divergences:n`, `never_compared` ; null pour un concept. */
@@ -697,6 +698,8 @@ export const api = {
   createWorkspace: (body: NewWorkspace) => request<Workspace>("/api/workspaces", post(body)),
   joinWorkspace: (remoteUrl: string, githubFlow?: string) =>
     request<Workspace>("/api/workspaces/join", post({ remote_url: remoteUrl, ...(githubFlow ? { github_flow: githubFlow } : {}) })),
+  initializeWorkspace: (remoteUrl: string, body: NewWorkspace, githubFlow?: string) =>
+    request<InitializationResult>("/api/workspaces/initialize", post({ ...body, remote_url: remoteUrl, ...(githubFlow ? { github_flow: githubFlow } : {}) })),
   github: (id: string) => request<GitHubStatus>(`${ws(id)}/github`),
   disconnectGitHub: (id: string) => request<null>(`${ws(id)}/github`, { method: "DELETE" }),
   /** Sans espace : connexion faite avant d'adhérer à un dépôt privé. */

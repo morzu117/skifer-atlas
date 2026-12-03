@@ -92,6 +92,9 @@ const KNOWN: Record<string, Explained> = {
     title: "Dépôt introuvable",
     text: "Vérifiez l'adresse. Si le dépôt est privé, le compte GitHub connecté doit y avoir accès.",
   },
+  workspace_already_initialized: { title: "Espace déjà initialisé", text: "Un fichier Atlas existe déjà sur la branche principale." },
+  initialization_branch_exists: { title: "Branche d’initialisation existante", text: "Examinez la branche atlas/init sur GitHub." },
+  remote_empty: { title: "Dépôt vide", text: "Créez un espace dans Atlas, puis rattachez-le à ce dépôt depuis l’Administration." },
   remote_not_empty: {
     title: "Ce dépôt n'est pas vide",
     text: "Atlas ne rattache qu'un dépôt vierge, pour ne rien écraser. Créez-en un sans README, licence ni .gitignore, puis réessayez.",

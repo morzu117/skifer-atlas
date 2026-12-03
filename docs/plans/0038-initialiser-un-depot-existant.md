@@ -67,3 +67,8 @@ Un point = une PR, fusionnée sur une CI verte avant d'ouvrir la suivante.
 La fonction commune produit et écrit les deux fichiers pour la création et pour `atlas init`.
 La commande initialise un dossier existant sans commande Git qui modifie le dépôt ou touche le réseau ; elle refuse tout fichier Atlas
 déjà présent et retire le premier fichier si la seconde écriture échoue. Voir ADR 0082.
+
+
+### Point 2 — depuis « Rejoindre un espace » (3 décembre 2026)
+
+L'initialisation propose les fichiers sur une branche dédiée et une pull request ; l'adhésion reste une action distincte après fusion. Voir ADR 0083.

@@ -120,7 +120,7 @@ class Handler(BaseHTTPRequestHandler):
         if url.path == "/health":
             return self.send(200, {"ok": True})
         if url.path == "/user":
-            return self.send(200, {"login": "julien.h"}) if self.headers.get(
+            return self.send(200, {"login": "julien.h", "name": "Julien Hubert"}) if self.headers.get(
                 "Authorization") == f"Bearer {TOKEN}" else self.send(401, {})
         if url.path.startswith("/repos/"):
             if self.headers.get("Authorization") != f"Bearer {TOKEN}":
