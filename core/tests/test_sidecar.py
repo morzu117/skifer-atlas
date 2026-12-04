@@ -194,8 +194,11 @@ def test_frozen_binary_https_system_store(folders):
     process = launch(env)
     try:
         status, found = call(port, "GET", "/api/_selftest")
-        assert status == 200 and found["ok"], found
-        assert found["frozen"] and found["checks"]["tls_https"] == "ok", found
+        assert status == 200, found
+        # Les contrôles d'abord : c'est eux qu'il faut lire quand le test échoue.
+        assert found["checks"]["tls_https"] == "ok", found["checks"]
+        assert found["checks"]["tls"] == "ok", found["checks"]
+        assert found["frozen"] and found["ok"], {"modules": found["modules"], "checks": found["checks"]}
     finally:
         stop(process)
 

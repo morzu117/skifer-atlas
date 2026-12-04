@@ -22,6 +22,7 @@ from typing import Any
 from zoneinfo import ZoneInfo
 
 from . import __version__
+from .repo.git import RepoError
 
 # Modules chargés à la demande, recensés par les plans 0001 à 0018. Une entrée ajoutée ici
 # doit l'être aussi dans `skifer-atlas-server.spec` si PyInstaller ne la trouve pas seul.
@@ -141,6 +142,10 @@ def run() -> dict[str, Any]:
                                         headers={"User-Agent": "skifer-atlas"}),
                   require_success=True)
             checks["tls_https"] = "ok"
+        except RepoError as error:
+            # Une réponse HTTP, même un refus (limite de débit d'une IP partagée de la CI),
+            # prouve que la poignée de main TLS a abouti : c'est ce que la sonde vérifie.
+            checks["tls_https"] = "ok" if error.code == "host_failed" else f"{error.code}: {error.message}"
         except Exception as error:  # noqa: BLE001 — diagnostic
             checks["tls_https"] = f"{type(error).__name__}: {error}"
     # Git n'est pas embarqué : c'est un prérequis du poste (README, ADR 0023).
