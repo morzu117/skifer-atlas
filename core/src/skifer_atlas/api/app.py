@@ -83,6 +83,7 @@ ERROR_STATUS = {
     "invalid_workspace": 422,
     "invalid_document": 422,
     "invalid_entity": 422,
+    "identity_mismatch": 422,
     "ambiguous_document_id": 422,
     "not_a_variant": 422,
     "invalid_governance": 422,

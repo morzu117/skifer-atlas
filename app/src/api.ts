@@ -741,8 +741,8 @@ export const api = {
   deleteRevisionDraft: (id: string, number: number) => request<null>(`${ws(id)}/editor/proposals/${number}/draft`, { method: "DELETE" }),
   editorNew: (id: string, body: NewDocument) => request<EditorDocument>(`${ws(id)}/editor/documents`, post(body)),
   editorNewVariant: (id: string, body: NewVariant) => request<EditorDocument>(`${ws(id)}/editor/variants`, post(body)),
-  editorCheck: (id: string, document: unknown, nodeId: string | null) =>
-    request<CheckResult>(`${ws(id)}/editor/check`, post({ document, node_id: nodeId })),
+  editorCheck: (id: string, document: unknown, nodeId: string | null, documentId?: string) =>
+    request<CheckResult>(`${ws(id)}/editor/check`, post({ document, node_id: nodeId, document_id: documentId })),
   editorParse: (id: string, text: string) =>
     request<{ document: Record<string, unknown> | null; issues: Issue[] }>(`${ws(id)}/editor/parse`, post({ text })),
   saveDraft: (id: string, documentId: string, draft: Omit<EditorDraft, "saved_at">, keepalive = false) => {

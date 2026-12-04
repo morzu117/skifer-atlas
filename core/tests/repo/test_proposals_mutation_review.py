@@ -662,8 +662,19 @@ def test_revision_reports_errors_without_unrelated_warnings(client, joined, as_)
 def test_recurring_override_across_open_proposals(client, joined, as_):
     import yaml
     from test_proposals import NORDIS_FR, edited
+    from workspace_helpers import commit_all
 
     from skifer_atlas.proposals.common import open_context, render_body
+
+    # nordis-ca doit être une entité de l'espace pour qu'on puisse la décliner (ADR 0086).
+    work = joined[1]
+    meta_path = work / "atlas.yaml"
+    meta = yaml.safe_load(meta_path.read_text(encoding="utf-8"))
+    meta["entities"].append("nordis-ca")
+    meta_path.write_text(yaml.safe_dump(meta, allow_unicode=True), encoding="utf-8")
+    commit_all(work, "Entité nordis-ca")
+    git(work, "push", "origin", "main")
+    assert client.post("/api/workspaces/groupe-nordis/sync").status_code == 200
 
     as_("anna.k")
     source = edited(NORDIS_FR, "TVA française à 20 %.", "TVA française, taux normal.")

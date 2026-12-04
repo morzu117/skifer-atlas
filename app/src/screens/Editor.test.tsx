@@ -414,6 +414,7 @@ describe("éditeur", () => {
     await userEvent.type(within(dialog).getByLabelText(/Justification/), "Nouvelle source de factures.");
     await userEvent.click(within(dialog).getByRole("button", { name: "Soumettre" }));
     expect(await screen.findByRole("heading", { name: "Proposition n° 12 créée" })).toBeInTheDocument();
+    expect(calls.find((c) => c.path === `${EDITOR}/check`)?.body).toMatchObject({ document_id: "revenu-net" });
     const created = calls.find((c) => c.path === "/api/workspaces/groupe-nordis/proposals")!;
     expect(created.body).toEqual({ document_yaml: "label: Revenu net\n# 2 nœuds\n", justification: "Nouvelle source de factures.", base_version: 4 });
     await waitFor(() => expect(calls.some((c) => c.method === "DELETE" && c.path.endsWith("/draft"))).toBe(true));

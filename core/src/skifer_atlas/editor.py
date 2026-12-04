@@ -40,6 +40,7 @@ from .model.document import (
 )
 from .model.errors import NODE_ID_RE, Issue
 from .model.graph import Library
+from .model.identity import identity_issues
 from .model.io import dump_data, dump_document, read_yaml
 from .model.layout import FAMILIES, OPERATOR_LABELS, TYPE_LABELS
 from .model.nodes import FORBIDDEN_AGGREGATES, PLATFORMS, ColumnType, Node
@@ -288,10 +289,12 @@ def _fragments(text: str) -> dict[str, str]:
     return found
 
 
-def check(raw: Any, library: Library, calendars: dict, node_id: str | None = None) -> dict:
+def check(raw: Any, library: Library, calendars: dict, node_id: str | None = None,
+          entities: list[str] | None = None, opened_id: str | None = None) -> dict:
     """Problèmes, état permanent, colonnes et SQL d'un document en cours d'édition."""
     result = validate_data(raw)
     issues = list(result.issues)
+    issues.extend(identity_issues(raw, entities, opened_id) if entities is not None else [])
     schema_valid = result.valid
     document = result.document
     raw = raw if isinstance(raw, dict) else {}
