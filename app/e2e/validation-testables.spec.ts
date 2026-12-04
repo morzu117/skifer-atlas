@@ -75,7 +75,10 @@ test("[S-0002-01] [S-0002-05] period refuse timestamp, puis accepte un to_date e
   doc.graph.nodes.splice(3, 0, { id: "n06", type: "temporal", inputs: ["n03"], operation: "to_date", column: "date_facture", target: "jour_facture", timezone: "Europe/Paris" });
   Object.assign(doc.graph.nodes.find((n: Raw) => n.id === "n04"), { inputs: ["n06"], column: "jour_facture" });
   delete doc.variation_points;
-  await open(page, request, ws, doc);
+  // Document sans problème : son identifiant est celui du brouillon où il est ouvert (ADR 0086).
+  const id = `validation-${crypto.randomUUID()}`;
+  doc.data_product.id = id;
+  await open(page, request, ws, doc, id);
   await expect(panel(page).getByText("Aucun problème.", { exact: true })).toBeVisible();
   await expect(panel(page)).toContainText("Compilable Databricks, Snowflake");
 });

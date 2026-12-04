@@ -31,10 +31,11 @@ from ..governance.model import (
 from ..governance.rules import requirement
 from ..index.build import Analysis, Entry, analyze
 from ..model.document import validate_data
+from ..model.identity import identity_issues
 from ..model.io import dump_data, read_yaml
 from ..model.resolve import ResolvedGraph, resolve
 from ..repo.git import RepoError
-from ..repo.layout import GOVERNANCE_FILE, SLUG, document_path, variant_path
+from ..repo.layout import GOVERNANCE_FILE, SLUG, document_path, read_meta, variant_path
 from .common import (
     Context,
     checkout,
@@ -182,6 +183,9 @@ def create_proposal(workspace_id: str, document_yaml: str, justification: str,
         raise RepoError("invalid_document", "Le document n'est pas un YAML lisible.",
                         _issues(issues))
     target = _target(raw)
+    identity = identity_issues(raw, read_meta(context.repo).entities)
+    if identity:
+        raise RepoError(identity[0].code, identity[0].message, _issues(identity))
     current = current_version(context, target["path"])
     _check_base(current, base_version, target["id"])
     version = (current or 0) + 1

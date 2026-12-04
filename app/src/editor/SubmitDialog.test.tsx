@@ -109,6 +109,17 @@ describe("SubmitDialog", () => {
     expect(within(panel()).getByLabelText(/^Justification/)).toBeEnabled();
   });
 
+  it("affiche le détail d'identité refusée dans le panneau", async () => {
+    const detail = "L'identifiant revenu-net--nordis-de ne correspond pas à l'entité nordis-fr : attendu revenu-net--nordis-fr.";
+    const { panel } = dialog({ json: preview() }, { status: 422, json: { detail: { code: "identity_mismatch", message: detail } } });
+    await within(panel()).findByText("Nouvelle version");
+    await userEvent.type(within(panel()).getByLabelText(/^Justification/), "Correction.");
+    await userEvent.click(within(panel()).getByRole("button", { name: "Soumettre" }));
+    const alert = await within(panel()).findByRole("alert");
+    expect(alert).toHaveTextContent("Identifiant et entité ne correspondent pas");
+    expect(alert).toHaveTextContent(detail);
+  });
+
   it("Annuler ferme le panneau", async () => {
     const { onClose, panel } = dialog({ json: preview() });
     await userEvent.click(within(panel()).getByRole("button", { name: "Annuler" }));

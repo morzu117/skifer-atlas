@@ -28,6 +28,10 @@ const KNOWN: Record<string, Explained> = {
     title: "Git ne répond pas",
     text: "Le dépôt met trop de temps à répondre. Vérifiez la connexion, puis réessayez.",
   },
+  identity_mismatch: {
+    title: "Identifiant et entité ne correspondent pas",
+    text: "Corrigez l’identifiant du document ou son entité avant de réessayer.",
+  },
   stale_base: {
     title: "La version de départ a changé",
     text: "Cette version n’est plus à jour.",
@@ -236,6 +240,9 @@ export function explain(error: unknown): Explained {
       return { title: KNOWN[error.code].title, text: error.message };
     }
     // La raison du refus (décompte, changements demandés, aucun habilité) précède la consigne.
+    if (error.code === "identity_mismatch") {
+      return { title: KNOWN.identity_mismatch.title, text: `${error.message} ${KNOWN.identity_mismatch.text}` };
+    }
     if (error.code === "stale_base") {
       return { title: KNOWN.stale_base.title, text: `${KNOWN.stale_base.text} ${error.message}` };
     }

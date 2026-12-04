@@ -67,9 +67,10 @@ La CI [tests.yml](../../.github/workflows/tests.yml) lance les trois niveaux (co
 | ADR 0055 | 1 | 1 | 0 | 0 | 0 |
 | ADR 0056 | 6 | 6 | 0 | 0 | 0 |
 | ADR 0084 | 7 | 0 | 7 | 0 | 0 |
+| ADR 0086 | 4 | 4 | 0 | 0 | 0 |
 | RAF | 11 | 7 | 0 | 4 | 0 |
 | CTA | 16 | 16 | 0 | 0 | 0 |
-| **Total** | **380** | **298** | **13** | **69** | **0** |
+| **Total** | **384** | **302** | **13** | **69** | **0** |
 
 Lecture : « Test front e2e » compte les vérifications citées par un parcours Playwright, « Vitest seulement » celles qui n'ont qu'un test de composant. « Sans test front » regroupe les deux sections finales ; « dont testables » en est la part qui a une surface à l'écran.
 
@@ -495,6 +496,51 @@ ADR 0084 · Test : `app/src/screens/Editor.test.tsx` › `[S-ADR-0084-07]`
 - **Étant donné** le titre de chargement focalisé
 - **Quand** le concept sans graphe est chargé
 - **Alors** le titre de l'éditeur conserve le focus
+
+**ADR 0086**
+
+`app/e2e/identite-declinaison.spec.ts` : identité d'une déclinaison (issue #249), chaque test sur une copie isolée de Groupe Nordis. Les messages attendus sont ceux de l'ADR 0086, de l'issue et de `app/src/messages.ts`. Le collage dans la vue YAML est l'événement `paste` qu'un Cmd+V envoie à CodeMirror, après « tout sélectionner » au clavier ; les corrections se font au clavier sur la ligne visée.
+
+### S-0086-01 — Déclinaison collée dont l'entité diverge, puis corrigée
+ADR 0086 ; issue #249 · Test : `app/e2e/identite-declinaison.spec.ts` › `[S-0086-01]` ; WebKit : `app/e2e/identite-declinaison.webkit.spec.ts` › `[S-0086-01]`
+- **Étant donné** Groupe Nordis isolé sans déclinaison allemande de Revenu net (nordis-de est libre, comme dans l'espace de l'issue)
+- **Quand** je clique « Créer une déclinaison » sur la fiche de Revenu net, choisis nordis-de et clique « Créer et ouvrir l'éditeur », puis, dans « Éditer en YAML », colle à la place du texte une copie de la déclinaison française dont l'identifiant devient `revenu-net--nordis-de` (version 1) et qui garde `entity: nordis-fr`
+- **Alors** l'onglet Problèmes de la vue YAML montre une seule erreur « L'identifiant revenu-net--nordis-de ne correspond pas à l'entité nordis-fr : attendu revenu-net--nordis-fr. », « Soumettre la proposition » est indisponible, et le brouillon est enregistré
+- **Quand** je reviens au canevas et clique « Valider le graphe »
+- **Alors** l'onglet Problèmes est sélectionné et montre la même erreur
+- **Quand** je clique « Soumettre la proposition »
+- **Alors** « Soumission bloquée : 1 erreur à corriger (onglet Problèmes). » s'affiche, sans panneau de soumission ni « La version de départ a changé » ; aucune proposition ni branche n'est créée ; axe-core ne relève aucune violation sérieuse ou critique
+- **Quand** je rouvre la vue YAML, remplace `nordis-fr` par `nordis-de` sur la ligne `entity`, reviens au canevas et soumets avec une justification
+- **Alors** l'onglet Problèmes est vide, « Proposition n° N créée » nomme « Revenu net — nordis-de v1 » et une nouvelle branche `prop/revenu-net-nordis-de-<n>`, qui ne change que `variants/revenu-net/nordis-de.yaml` (identifiant `revenu-net--nordis-de`, `entity: nordis-de`)
+
+### S-0086-02 — Le serveur refuse une proposition dont l'identifiant et l'entité divergent
+ADR 0086 ; issue #249 · Test : `app/e2e/identite-declinaison.spec.ts` › `[S-0086-02]`
+- **Étant donné** Groupe Nordis isolé, et une app qui ne voit pas les problèmes d'identité : les réponses de la vérification (`editor/check`) lui parviennent sans eux, le serveur restant le dernier contrôle
+- **Quand** j'ouvre une nouvelle version de la déclinaison `revenu-net--nordis-de`, remplace `nordis-de` par `nordis-fr` sur la ligne `entity` de la vue YAML, reviens au canevas et soumets avec une justification
+- **Alors** le serveur répond 422 `identity_mismatch` ; le panneau « Soumettre la proposition » affiche « Identifiant et entité ne correspondent pas » et « L'identifiant revenu-net--nordis-de ne correspond pas à l'entité nordis-fr : attendu revenu-net--nordis-fr. Corrigez l’identifiant du document ou son entité avant de réessayer. », sans « La version de départ a changé » ; aucune proposition ni branche n'est créée ; axe-core ne relève aucune violation sérieuse ou critique
+- **Quand** j'annule, remets `nordis-de` sur la ligne `entity` et soumets de nouveau
+- **Alors** la proposition est créée, avec une branche `prop/revenu-net-nordis-de-<n>` de plus
+- Limite : avec une app à jour, l'erreur bloque la soumission avant l'appel au serveur (S-0086-01) ; ce scénario retire les problèmes d'identité de la réponse de vérification pour atteindre le refus du serveur depuis l'écran. Le refus seul est vérifié par `core/tests/repo/test_proposals.py`.
+
+### S-0086-03 — Une entité absente d'atlas.yaml est refusée
+ADR 0086 ; issue #249, attendu 2 · Test : `app/e2e/identite-declinaison.spec.ts` › `[S-0086-03]`
+- **Étant donné** Groupe Nordis isolé, dont `atlas.yaml` déclare nordis-fr, nordis-de et nordis-es
+- **Quand** dans la vue YAML d'une nouvelle version de `revenu-net--nordis-de`, je remplace `nordis-de` par `nordis-xx` sur la ligne `entity`
+- **Alors** l'onglet Problèmes montre les erreurs « L'entité « nordis-xx » n'appartient pas à l'espace. » et « L'identifiant revenu-net--nordis-de ne correspond pas à l'entité nordis-xx : attendu revenu-net--nordis-xx. »
+- **Quand** je reviens au canevas, clique « Valider le graphe » puis « Soumettre la proposition »
+- **Alors** l'erreur d'entité demeure et « Soumission bloquée : N erreurs à corriger (onglet Problèmes). » s'affiche, sans panneau de soumission ; axe-core ne relève aucune violation sérieuse ou critique
+- **Et** une proposition d'identifiant cohérent `revenu-net--nordis-xx` sur l'entité nordis-xx, envoyée à l'API, est refusée en 422 `invalid_entity` (« L'entité « nordis-xx » n'appartient pas à l'espace. ») sans proposition ni branche
+- Limite : le refus du serveur pour l'entité inconnue est vérifié par l'API, pas depuis l'écran, qui bloque la soumission avant.
+
+### S-0086-04 — L'identifiant d'un KPI doit rester celui du document ouvert
+ADR 0086 ; issue #249 (« Les mêmes règles valent pour un KPI ou un concept ») · Test : `app/e2e/identite-declinaison.spec.ts` › `[S-0086-04]`
+- **Étant donné** Groupe Nordis isolé et l'éditeur de Revenu net (« Revenu net : v5 · brouillon »)
+- **Quand** dans la vue YAML, j'ajoute `-bis` à la ligne `id: revenu-net`
+- **Alors** l'onglet Problèmes montre l'erreur « L'identifiant revenu-net-bis ne correspond pas au document ouvert revenu-net. »
+- **Quand** je reviens au canevas, clique « Valider le graphe » puis « Soumettre la proposition »
+- **Alors** l'onglet Problèmes est sélectionné avec la même erreur et « Soumission bloquée : 1 erreur à corriger (onglet Problèmes). » s'affiche, sans panneau de soumission
+- **Quand** je rétablis `id: revenu-net` dans la vue YAML, reviens au canevas et clique « Soumettre la proposition »
+- **Alors** l'erreur a disparu et le panneau « Soumettre la proposition » s'ouvre
 
 **Plan 0001**
 

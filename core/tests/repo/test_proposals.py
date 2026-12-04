@@ -817,3 +817,15 @@ def test_detail_dates_utc_and_latest_blocking_review(client, joined, as_):
     assert after["reviews"][0]["blocking"] is False
     assert after["reviews"][0]["submitted_at"] == "2026-11-11T13:00:00Z"
     assert after["comments"][0]["created_at"] == "2026-11-11T13:10:00Z"
+
+
+def test_variant_identity_and_unknown_entity_are_rejected_before_base(client, joined):
+    bare, _ = joined
+    original = (EXAMPLE / NORDIS_FR).read_text(encoding="utf-8")
+    mismatch = original.replace("id: revenu-net--nordis-fr", "id: revenu-net--nordis-de", 1)
+    response = propose(client, mismatch, None)
+    assert code(response) == (422, "identity_mismatch")
+    assert "revenu-net--nordis-de" in response.json()["detail"]["message"]
+    unknown = original.replace("nordis-fr", "nordis-zz")
+    assert code(propose(client, unknown, None)) == (422, "invalid_entity")
+    assert branches(bare) == []

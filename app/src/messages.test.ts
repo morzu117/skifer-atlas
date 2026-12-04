@@ -133,3 +133,10 @@ describe("erreurs de comparaison enregistrées", () => {
     expect(explainComparisonError("Détail sans code.").text).toBe("Détail sans code.");
   });
 });
+
+it("présente le détail du serveur pour une identité incohérente", () => {
+  expect(explain(new ApiError(422, "identity_mismatch", "Identifiant attendu : revenu-net--nordis-fr."))).toEqual({
+    title: "Identifiant et entité ne correspondent pas",
+    text: "Identifiant attendu : revenu-net--nordis-fr. Corrigez l’identifiant du document ou son entité avant de réessayer.",
+  });
+});

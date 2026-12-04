@@ -464,7 +464,7 @@ function Session({ ws, id, proposalNumber, heading }: { ws: Workspace; id: strin
       const seq = ++checkSeq.current;
       setChecking(true);
       try {
-        const result = await api.editorCheck(ws.id, document, node);
+        const result = await api.editorCheck(ws.id, document, node, id);
         if (seq === checkSeq.current && current.current?.doc === document) {
           checkedDoc.current = document;
           failedDoc.current = null;
@@ -484,7 +484,7 @@ function Session({ ws, id, proposalNumber, heading }: { ws: Workspace; id: strin
         if (seq === checkSeq.current) setChecking(false);
       }
     },
-    [ws.id],
+    [ws.id, id],
   );
 
   // Validation à la frappe, temporisée.
@@ -719,7 +719,7 @@ function Session({ ws, id, proposalNumber, heading }: { ws: Workspace; id: strin
           updateYaml((y) => y && { ...y, issues: parsed.issues, check: null });
           return;
         }
-        const result = await api.editorCheck(ws.id, parsed.document, null);
+        const result = await api.editorCheck(ws.id, parsed.document, null, id);
         if (alive) updateYaml((y) => y && { ...y, issues: result.issues, check: result });
       } catch (reason) {
         if (alive) { const error = explain(reason); setNotice(`${error.title} : ${error.text}`); }

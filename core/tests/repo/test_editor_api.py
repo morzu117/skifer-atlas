@@ -561,3 +561,29 @@ def test_creation_draft_deletion_preserves_layout_unless_discarded(client):
     assert client.post(f"{EDITOR}/documents", json=body).status_code == 201
     assert client.delete(f"{path}?discard_layout=true").status_code == 204
     assert not layout.exists()
+
+
+def test_variant_identity_and_entity_block_check(client):
+    document = opened(client, "revenu-net--nordis-fr")["document"]
+    document["data_product"]["id"] = "revenu-net--nordis-de"
+    result = check(client, document)
+    issue = next(i for i in result["issues"] if i["code"] == "identity_mismatch")
+    assert (issue["path"], issue["severity"]) == ("/data_product/id", "error")
+    assert "revenu-net--nordis-fr" in issue["message"]
+    assert not result["submittable"]
+    document["data_product"]["id"] = "revenu-net--nordis-zz"
+    document["entity"] = "nordis-zz"
+    result = check(client, document)
+    assert any(i["code"] == "invalid_entity" and i["severity"] == "error" for i in result["issues"])
+    assert not result["submittable"]
+
+
+@pytest.mark.parametrize("document_id", ["revenu-net", "autre-document"])
+def test_check_compares_open_document_id(client, document_id):
+    document = opened(client)["document"]
+    response = client.post(f"{EDITOR}/check", json={"document": document,
+                                                    "document_id": document_id})
+    result = response.json()
+    issues = [i for i in result["issues"] if i["code"] == "identity_mismatch"]
+    assert bool(issues) == (document_id != "revenu-net")
+    assert result["submittable"] == (document_id == "revenu-net")

@@ -16,6 +16,7 @@ from ...model.io import read_yaml
 from ...paths import workspace_dir
 from ...proposals.common import checkout, open_context, parse_body
 from ...repo.git import RepoError, head
+from ...repo.layout import read_meta
 from ...workspaces import repo_dir
 from .common import document_id_or_404, workspace_or_404
 
@@ -44,6 +45,7 @@ def _context(ws: str) -> tuple[Path, Analysis, dict]:
 class CheckRequest(BaseModel):
     document: Any
     node_id: str | None = None
+    document_id: str | None = None
 
 
 class ParseRequest(BaseModel):
@@ -80,8 +82,9 @@ class PreviewRequest(BaseModel):
 
 @router.post("/check")
 def post_check(ws: str, body: CheckRequest) -> dict:
-    _, analysis, calendars = _context(ws)
-    return editor.check(body.document, analysis.library, calendars, body.node_id)
+    repo, analysis, calendars = _context(ws)
+    return editor.check(body.document, analysis.library, calendars, body.node_id,
+                        read_meta(repo).entities, body.document_id)
 
 
 @router.post("/parse")
