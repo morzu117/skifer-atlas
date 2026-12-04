@@ -6,6 +6,10 @@ argparse seulement, sans chargement dynamique de sous-commandes (PyInstaller).
 
 from __future__ import annotations
 
+from .tls import inject
+
+inject()
+
 import argparse
 import csv
 import json

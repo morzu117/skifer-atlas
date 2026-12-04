@@ -9,6 +9,7 @@ import http.client
 import json
 import queue
 import socket
+import ssl
 import threading
 import time
 import urllib.error
@@ -19,6 +20,7 @@ from typing import Any
 
 from ..masking import mask_body, mask_secrets
 from ..repo.git import RepoError
+from ..tls import TLS_MESSAGE, verification_failed
 
 TIMEOUT = 30  # secondes, par appel
 MAX_BODY = 50 * 1024 * 1024
@@ -57,6 +59,8 @@ def get(url: str, *, key: ApiKey, origin: str, timeout=TIMEOUT,
         code, result = "host_unreachable", None
     # La frame de cette fonction figure dans le traceback : aucun identifiant ne doit y rester.
     del key, url, origin
+    if code == "tls_verification_failed":
+        raise RepoError(code, TLS_MESSAGE)
     if code == "rest_next_url_refused":
         raise RepoError(code, "Adresse de pagination REST refusée.")
     if code == "rest_timeout":
@@ -132,7 +136,12 @@ def _get(url: str, *, key: ApiKey, origin: str, timeout: float, max_bytes: int):
             outcome.put(("rest_timeout", None))
             return
         except urllib.error.URLError as error:
-            outcome.put(("rest_timeout" if isinstance(error.reason, TimeoutError) else "host_unreachable", None))
+            code = ("tls_verification_failed" if verification_failed(error) else
+                    "rest_timeout" if isinstance(error.reason, TimeoutError) else "host_unreachable")
+            outcome.put((code, None))
+            return
+        except ssl.SSLCertVerificationError:
+            outcome.put(("tls_verification_failed", None))
             return
         except (ConnectionError, OSError, ValueError,
                 http.client.HTTPException, RecursionError):
@@ -187,6 +196,8 @@ def request(method: str, url: str, *, token: str | None = None, json_body: Any =
     except urllib.error.HTTPError as error:
         return Response(error.code, _decode(error.read()))
     except (urllib.error.URLError, TimeoutError, ConnectionError, OSError) as error:
+        if verification_failed(error):
+            raise RepoError("tls_verification_failed", TLS_MESSAGE) from None
         reason = getattr(error, "reason", error)
         raise RepoError("host_unreachable", f"Hôte injoignable : "
                         f"{urllib.parse.urlparse(url).netloc} "

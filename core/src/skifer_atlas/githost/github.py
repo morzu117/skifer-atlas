@@ -11,6 +11,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import ssl
 import urllib.error
 import urllib.request
 from typing import Any
@@ -18,6 +19,7 @@ from typing import Any
 from ..governance.rules import Review
 from ..masking import mask_secrets
 from ..repo.git import RepoError
+from ..tls import TLS_MESSAGE, verification_failed
 from .base import Comment, GitHost, PullRequest, ReviewEvent
 
 API_URL = "https://api.github.com"
@@ -87,7 +89,9 @@ class GitHubHost(GitHost):
                     "branch_protected"
             raise RepoError(code, f"GitHub a répondu {error.code}"
                             + (f" : {detail}" if detail else ".")) from None
-        except (urllib.error.URLError, TimeoutError) as error:
+        except (urllib.error.URLError, ssl.SSLCertVerificationError, TimeoutError) as error:
+            if verification_failed(error):
+                raise RepoError("tls_verification_failed", TLS_MESSAGE) from None
             raise RepoError("host_unreachable", f"GitHub injoignable : {error}") from None
         return json.loads(body) if body else None
 

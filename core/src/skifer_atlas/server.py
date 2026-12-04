@@ -2,6 +2,10 @@
 
 from __future__ import annotations
 
+from .tls import inject
+
+inject()
+
 import os
 import sys
 import threading

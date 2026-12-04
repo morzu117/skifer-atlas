@@ -127,6 +127,7 @@ ERROR_STATUS = {
     "host_auth_failed": 502,  # pas 401 : réservé au token de session de l'API locale
     "host_forbidden": 502,
     "host_unreachable": 502,
+    "tls_verification_failed": 502,
     "host_failed": 502,
     "oauth_unavailable": 502,
     "oauth_failed": 502,

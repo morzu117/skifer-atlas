@@ -98,7 +98,8 @@ def isolated_env(home: Path, data: Path, port: int, **extra: str) -> dict[str, s
     if sys.platform == "win32":
         env.update(USERPROFILE=str(home), APPDATA=str(home / "AppData" / "Roaming"),
                    LOCALAPPDATA=str(home / "AppData" / "Local"))
-    for key in ("ATLAS_DEV_NO_TOKEN", "ATLAS_PARENT_PID", "VIRTUAL_ENV", "PYTHONPATH"):
+    for key in ("ATLAS_DEV_NO_TOKEN", "ATLAS_PARENT_PID", "VIRTUAL_ENV", "PYTHONPATH",
+                "ATLAS_SELFTEST_HTTPS"):
         if key not in extra:
             env.pop(key, None)
     return env
@@ -180,6 +181,24 @@ def test_frozen_binary_smoke(folders):
                    for name, value in found.get(part, {}).items() if value != "ok"}
         assert status == 200 and found["ok"] is True, json.dumps(failing, indent=1)
         assert found["frozen"] is True and found["version"] == __version__
+    finally:
+        stop(process)
+
+
+def test_frozen_binary_https_system_store(folders):
+    home, data = folders
+    port = free_port()
+    env = isolated_env(home, data, port, ATLAS_SELFTEST_HTTPS="1")
+    for key in ("SSL_CERT_FILE", "SSL_CERT_DIR", "REQUESTS_CA_BUNDLE"):
+        env.pop(key, None)
+    process = launch(env)
+    try:
+        status, found = call(port, "GET", "/api/_selftest")
+        assert status == 200, found
+        # Les contrôles d'abord : c'est eux qu'il faut lire quand le test échoue.
+        assert found["checks"]["tls_https"] == "ok", found["checks"]
+        assert found["checks"]["tls"] == "ok", found["checks"]
+        assert found["frozen"] and found["ok"], {"modules": found["modules"], "checks": found["checks"]}
     finally:
         stop(process)
 

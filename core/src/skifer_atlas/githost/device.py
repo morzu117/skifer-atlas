@@ -20,6 +20,7 @@ from __future__ import annotations
 import json
 import os
 import secrets
+import ssl
 import threading
 import time
 import urllib.error
@@ -30,6 +31,7 @@ from dataclasses import dataclass, field
 from ..masking import mask_secrets
 from ..paths import is_workspace_id
 from ..repo.git import RepoError
+from ..tls import TLS_MESSAGE, verification_failed
 from ..vault import GITHUB_ENTRY, Credential, Vault
 
 GITHUB_URL = "https://github.com"
@@ -52,15 +54,24 @@ def _post(path: str, fields: dict[str, str]) -> dict:
         f"{_base()}{path}", method="POST", data=urllib.parse.urlencode(fields).encode(),
         headers={"Accept": "application/json", "User-Agent": "skifer-atlas",
                  "Content-Type": "application/x-www-form-urlencoded"})
+    return _open(request)
+
+
+def _open(request: urllib.request.Request, *, require_success: bool = False) -> dict:
+    """Même transport pour le device flow et la sonde HTTPS explicite."""
     try:
         with urllib.request.urlopen(request, timeout=30) as response:
             return json.loads(response.read() or b"{}")
     except urllib.error.HTTPError as error:
+        if require_success:
+            raise RepoError("host_failed", f"GitHub a répondu {error.code}.") from None
         try:
             return json.loads(error.read() or b"{}")
         except ValueError:
             raise RepoError("device_flow_failed", f"GitHub a répondu {error.code}.") from None
-    except (urllib.error.URLError, TimeoutError, ValueError) as error:
+    except (urllib.error.URLError, ssl.SSLCertVerificationError, TimeoutError, ValueError) as error:
+        if verification_failed(error):
+            raise RepoError("tls_verification_failed", TLS_MESSAGE) from None
         raise RepoError("host_unreachable", f"GitHub injoignable : {error}") from None
 
 

@@ -202,6 +202,10 @@ const KNOWN: Record<string, Explained> = {
     title: "La requête a dépassé le délai",
     text: "La plateforme n'a pas répondu à temps et la requête a été interrompue. Vérifiez que l'entrepôt est démarré, puis réessayez.",
   },
+  tls_verification_failed: {
+    title: "Certificat du service non vérifié",
+    text: "Atlas n’a pas pu vérifier le certificat du service avec le magasin de certificats du système. Contactez votre administrateur pour vérifier les certificats du poste.",
+  },
   host_unreachable: {
     title: "Hôte injoignable",
     text: "Atlas n'a pas pu joindre le serveur. Vérifiez l'adresse et la connexion réseau (VPN, proxy), puis réessayez.",

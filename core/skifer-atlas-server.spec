@@ -26,6 +26,8 @@ for distribution in ("keyring", "snowflake-connector-python", "skifer", "skifer-
     datas += copy_metadata(distribution)
 
 hiddenimports += [
+    "truststore",
+    *collect_submodules("truststore"),
     "skifer_atlas.server",
     "skifer_atlas.selftest",
     "skifer_atlas.connectors.bigquery",

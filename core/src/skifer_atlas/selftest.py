@@ -4,21 +4,25 @@ PyInstaller ne voit que les imports écrits en tête de module. Ce qui se charge
 demande (dialectes SQLGlot, connecteur Snowflake, backend du trousseau selon le système,
 boucle et protocole d'uvicorn, fuseaux horaires) ne casse qu'au premier usage, chez
 l'utilisateur. Ce module l'importe d'avance, puis extrait, compile et exécute une petite
-requête de bout en bout : si le binaire passe ici, rien ne manque. Aucun appel réseau,
-aucun secret lu.
+requête de bout en bout : si le binaire passe ici, rien ne manque. Aucun appel réseau
+par défaut ; la sonde HTTPS est activée explicitement par ATLAS_SELFTEST_HTTPS=1.
 """
 
 from __future__ import annotations
 
 import importlib
+import os
 import shutil
+import ssl
 import sys
 import tempfile
+import urllib.request
 from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo
 
 from . import __version__
+from .repo.git import RepoError
 
 # Modules chargés à la demande, recensés par les plans 0001 à 0018. Une entrée ajoutée ici
 # doit l'être aussi dans `skifer-atlas-server.spec` si PyInstaller ne la trouve pas seul.
@@ -28,6 +32,7 @@ DYNAMIC_MODULES = (
     "sqlglot.dialects.snowflake",
     "sqlglot.dialects.bigquery",
     "sqlglot.dialects.duckdb",
+    "truststore",
     "duckdb",
     "skifer_atlas.compare.rest_runner",
     "skifer_atlas.connectors.bigquery",
@@ -122,9 +127,30 @@ def run() -> dict[str, Any]:
         checks["zoneinfo"] = "ok"
     except Exception as error:  # noqa: BLE001
         checks["zoneinfo"] = f"{type(error).__name__}: {error}"
+    import truststore
+
+    stores = {"darwin": "trousseau macOS", "win32": "magasin Windows"}
+    tls = {"platform": sys.platform,
+           "store": stores.get(sys.platform, "magasin OpenSSL du système"),
+           "injected": ssl.SSLContext is truststore.SSLContext}
+    checks["tls"] = "ok" if tls["injected"] else "truststore non injecté"
+    if os.environ.get("ATLAS_SELFTEST_HTTPS") == "1":
+        try:
+            from .githost.device import _open
+
+            _open(urllib.request.Request("https://api.github.com/",
+                                        headers={"User-Agent": "skifer-atlas"}),
+                  require_success=True)
+            checks["tls_https"] = "ok"
+        except RepoError as error:
+            # Une réponse HTTP, même un refus (limite de débit d'une IP partagée de la CI),
+            # prouve que la poignée de main TLS a abouti : c'est ce que la sonde vérifie.
+            checks["tls_https"] = "ok" if error.code == "host_failed" else f"{error.code}: {error.message}"
+        except Exception as error:  # noqa: BLE001 — diagnostic
+            checks["tls_https"] = f"{type(error).__name__}: {error}"
     # Git n'est pas embarqué : c'est un prérequis du poste (README, ADR 0023).
     checks["git"] = "ok" if shutil.which("git") else "absent du poste"
     ok = all(v == "ok" for v in modules.values()) and all(
         v == "ok" for k, v in checks.items() if k != "git")
     return {"ok": ok, "version": __version__, "frozen": bool(getattr(sys, "frozen", False)),
-            "platform": sys.platform, "modules": modules, "checks": checks}
+            "platform": sys.platform, "tls": tls, "modules": modules, "checks": checks}
