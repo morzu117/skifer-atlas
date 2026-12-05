@@ -1,6 +1,6 @@
 # ADR 0039 — Registre et clones sous verrou entre processus
 
-Date : 2026-11-06 · Statut : **acceptée** (suivi de la revue globale, issue #146)
+Date : 2026-11-06 · Statut : **acceptée** (suivi de la revue globale, issue #146) ; la phrase « Atlas ne retire pas d'espace » est remplacée par l'ADR 0087
 
 ## Contexte
 
