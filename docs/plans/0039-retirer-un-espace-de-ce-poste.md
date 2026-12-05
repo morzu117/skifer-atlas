@@ -76,3 +76,13 @@ Recette réelle du 4 décembre 2026 : un espace créé pour essai (« test datab
 
 ## Estimation
 **M**. Incertitudes : énumération du trousseau du système selon l'OS ; fichiers ouverts sous Windows (DuckDB, Git) au moment de la suppression.
+
+## Mise en œuvre
+
+2026-12-05 — Aperçu et retrait dans `removal.py`, routes protégées et codes d'erreur, purge du coffre, des index et des états locaux, révocation au mieux, puis retrait du registre et déplacement du dossier avant suppression. Les verrous des clones sont placés hors des dossiers d'espace et des marqueurs de comparaison permettent de détecter les travaux entre processus (ADR 0087). Le serveur réessaie au démarrage les suppressions de `.retire-*` échouées. L'accueil utilise le panneau de dialogue existant, un menu par carte et un bandeau de résultat ; la maquette et le guide décrivent le geste. Tests dans `test_workspace_removal.py`, `test_retired_cleanup.py`, `test_removal_databricks.py` et `RemoveWorkspace.test.tsx`.
+
+Si le renommage et la suppression du dossier initial échouent, un marqueur `.locks/<id>.retired` permet de reprendre son déplacement au démarrage ou à la prochaine adhésion ; tant que le dossier reste verrouillé, l'adhésion indique quel geste effectuer. Un clone absent peut aussi être retiré du registre et du coffre.
+
+La synchronisation manuelle ou automatique tient le marqueur `.locks/<id>.sync.lock`. L'aperçu est une lecture sans verrou du clone et détermine l'occupation à partir des marqueurs de synchronisation et de comparaison ; un verrou séparé sérialise leurs sondes entre processus pour que deux aperçus ne se détectent pas mutuellement. Le retrait attend jusqu'à 15 secondes le verrou du clone, en vérifiant les marqueurs pendant l'attente puis une fois le verrou pris ; le dialogue relit l'aperçu toutes les deux secondes tant que l'espace est occupé.
+
+Parcours Playwright, écrits par un agent distinct de l'auteur du code : `app/e2e/retrait.spec.ts` (S-0039-01 à 08, Chromium) et `app/e2e/retrait.webkit.spec.ts` (menu et saisie du nom au clavier). Ils ont relevé trois défauts, corrigés avant la PR : un espace déclaré occupé par une simple lecture du clone, l'accord « 1 commit non poussé », et le focus du champ de confirmation.

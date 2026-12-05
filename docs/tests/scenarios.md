@@ -62,6 +62,7 @@ La CI [tests.yml](../../.github/workflows/tests.yml) lance les trois niveaux (co
 | 0035 | 12 | 10 | 0 | 2 | 0 |
 | 0037 | 7 | 7 | 0 | 0 | 0 |
 | 0038 | 7 | 3 | 0 | 4 | 0 |
+| 0039 | 8 | 8 | 0 | 0 | 0 |
 | ADR 0040 | 2 | 1 | 0 | 1 | 0 |
 | ADR 0049 | 1 | 1 | 0 | 0 | 0 |
 | ADR 0055 | 1 | 1 | 0 | 0 | 0 |
@@ -70,7 +71,7 @@ La CI [tests.yml](../../.github/workflows/tests.yml) lance les trois niveaux (co
 | ADR 0086 | 4 | 4 | 0 | 0 | 0 |
 | RAF | 11 | 7 | 0 | 4 | 0 |
 | CTA | 16 | 16 | 0 | 0 | 0 |
-| **Total** | **384** | **302** | **13** | **69** | **0** |
+| **Total** | **392** | **310** | **13** | **69** | **0** |
 
 Lecture : « Test front e2e » compte les vérifications citées par un parcours Playwright, « Vitest seulement » celles qui n'ont qu'un test de composant. « Sans test front » regroupe les deux sections finales ; « dont testables » en est la part qui a une surface à l'écran.
 
@@ -2785,6 +2786,98 @@ Plan 0038, critère 7 ; plan 0025 · Test : `app/e2e/initialisation.spec.ts` ›
 - **Quand** `atlas/init` est fusionnée dans `main` par git hors de l'application, et que je clique « Cloner et ouvrir »
 - **Alors** le catalogue s'ouvre ; l'API rend le compte julien.h, rôle référent ; un seul code GitHub a été demandé pour tout le parcours ; le jeton n'apparaît ni dans les réponses d'API reçues par la page ni dans la page
 - Limite : le dépôt privé est joué par un dépôt absent puis créé, sans authentification réelle du clonage ; le faux GitHub ne fusionne rien dans le dépôt. L'absence du jeton des journaux du serveur et de la configuration git est vérifiée par `core/tests/repo/test_initialize_fake_github.py`. Rendu en Vitest : `app/src/screens/InitializeWorkspace.test.tsx` › `[S-0038-07]`.
+
+## Plan 0039 — Retirer un espace de ce poste
+
+`app/e2e/retrait.spec.ts` (Chromium) et `app/e2e/retrait.webkit.spec.ts` (WebKit) ; gestes communs dans `app/e2e/retrait.gestes.ts`. Chaque test retire un espace isolé sous un nom unique (copie du dépôt de démonstration, ou espace créé à l'écran), par le menu « Actions de l'espace <nom> » puis « Retirer de ce poste ». Avant d'ouvrir le menu, le test attend que l'accueil ait fini de lire les propositions en attente de chaque carte (un `git fetch` sous le verrou du clone) et que l'API dise l'espace libre ; le dialogue ne doit alors pas le dire occupé.
+
+### S-0039-01 — Sans perte, le menu puis « Retirer de ce poste » suffisent
+Plan 0039, critère 1 ; ADR 0087 ; guide de style 10.0 · Tests : `app/e2e/retrait.spec.ts` › `[S-0039-01]` ; WebKit : `app/e2e/retrait.webkit.spec.ts` › `[S-0039-01] [S-0039-02]`
+- **Étant donné** une copie isolée de Groupe Nordis, rattachée à son dépôt nu, sans commit local, brouillon ni connexion
+- **Quand** je clique « Actions de l'espace <nom> »
+- **Alors** le menu s'ouvre (`aria-expanded`), l'accueil reste affiché : l'espace ne s'ouvre pas
+- **Quand** je clique « Retirer de ce poste »
+- **Alors** le dialogue « Retirer « <nom> » de ce poste ? » annonce le dossier local, les tokens et les clefs effacés, et « Le dépôt <adresse> n'est pas modifié ; l'espace reste rejoignable depuis « Rejoindre un espace ». » ; ni bandeau de pertes ni champ de confirmation ; le bouton « Retirer de ce poste » est actif tout de suite ; axe-core ne relève aucune violation sérieuse ou critique
+- **Quand** je clique « Retirer de ce poste »
+- **Alors** le dialogue et la carte disparaissent ; le bandeau « Espace « <nom> » retiré de ce poste. » donne l'adresse du dépôt pour le rejoindre à nouveau, sans révocation à faire ni dossier resté
+- **Et** l'API ne liste plus l'espace et son aperçu répond 404 ; `workspaces.yaml` n'a plus son entrée ; ni `workspaces/<id>` ni `workspaces/.retire-<id>-*` n'existent ; les refs du dépôt distant sont inchangées ; après rechargement, la carte reste absente
+- Limite : les entrées du coffre (sans identifiant ici) sont vérifiées par S-0039-04 et S-0039-05, et par `core/tests/repo/test_workspace_removal.py::test_removal_cleans_vault_indexes_and_rejoin`.
+
+### S-0039-02 — Commits non poussés : nom exact exigé, refus du serveur sans le bon nom
+Plan 0039, critère 2 et « Accueil » (« Annuler ») · Tests : `app/e2e/retrait.spec.ts` › `[S-0039-02]` ; WebKit : `app/e2e/retrait.webkit.spec.ts` › `[S-0039-01] [S-0039-02]`
+- **Étant donné** une copie isolée dont le clone a deux commits locaux sur `main`, jamais poussés
+- **Quand** un `DELETE /api/workspaces/<id>` part sans corps, avec `{}`, avec le nom en minuscules, puis avec une espace en tête
+- **Alors** chaque fois 422 `confirmation_required` ; l'espace reste au registre et sur le disque, l'aperçu est identique, `main` du clone et les refs du distant n'ont pas bougé
+- **Quand** j'ouvre le dialogue par le menu de la carte
+- **Alors** le bandeau « Pertes lors du retrait » annonce « 2 commits non poussés », sans brouillon ni absence de rattachement ; le champ « Tapez le nom de l'espace pour confirmer » est affiché et le bouton « Retirer de ce poste » inactif ; axe-core ne relève aucune violation sérieuse ou critique
+- **Quand** je tape le nom exact puis clique « Annuler »
+- **Alors** le dialogue se ferme, la carte reste, rien n'a changé sur le disque ni dans le clone ; rouvert, le champ est vide et le bouton inactif
+- **Quand** je tape le nom au clavier sans sa dernière lettre, puis la lettre, puis une espace, puis l'efface, puis le nom en minuscules, puis le nom exact
+- **Alors** le bouton n'est actif qu'avec le nom exact
+- **Quand** je clique « Retirer de ce poste »
+- **Alors** la carte disparaît, le bandeau donne l'adresse du dépôt, l'espace n'existe plus sur le poste et le dépôt distant n'a pas reçu les commits locaux
+- WebKit : un commit non poussé, le menu, puis le nom tapé au clavier (sans sa dernière lettre, complet, avec une espace en trop, corrigé) ; le retrait aboutit et le dépôt distant est inchangé.
+
+### S-0039-03 — Brouillon non soumis et espace jamais rattaché annoncés
+Plan 0039, critère 3 ; maquette 10.0 (« 1 brouillon non soumis : Revenu net ») · Tests : `app/e2e/retrait.spec.ts` › `[S-0039-03]` (deux tests)
+- **Étant donné** une copie isolée où j'ai créé, par « Nouveau concept ou KPI », le concept « Clients fidèles <n> », resté en brouillon
+- **Quand** j'ouvre le dialogue de retrait
+- **Alors** le bandeau « Pertes lors du retrait » annonce « 1 brouillon non soumis : Clients fidèles <n> », sans commit ni absence de rattachement ; le bouton reste inactif jusqu'au nom exact, puis le retrait aboutit
+- **Étant donné** un espace créé par « Créer un espace », sans dépôt
+- **Quand** j'ouvre le dialogue de retrait
+- **Alors** le bandeau annonce « Cet espace n'a jamais été rattaché à un dépôt : son historique sera perdu. » et les commits de la branche principale ; aucune phrase sur un dépôt conservé ; le bouton est inactif ; axe-core ne relève aucune violation sérieuse ou critique
+- **Et** un `DELETE` avec l'identifiant au lieu du nom répond 422 `confirmation_required`, l'espace reste
+- **Quand** je tape le nom et clique « Retirer de ce poste »
+- **Alors** le bandeau confirme le retrait sans proposer de rejoindre l'espace ; l'espace n'existe plus sur le poste
+- Limite : les brouillons de révision d'une proposition sont vérifiés par `core/tests/repo/test_workspace_removal.py::test_attached_commits_and_revision_drafts`.
+
+### S-0039-04 — Révocation du token d'un point d'accès connecté
+Plan 0039, critère 4 ; ADR 0087 (« Révocation au mieux ») · Test : `app/e2e/retrait.spec.ts` › `[S-0039-04] [S-0039-08]`
+- **Étant donné** une copie isolée dont dbx-fr est connecté par OAuth au faux Databricks, depuis « Mes connexions »
+- **Quand** j'ouvre le dialogue de retrait
+- **Alors** l'aperçu compte un identifiant au coffre (dbx-fr) et le dialogue annonce « Le dossier local, les tokens et les clefs (1) seront effacés de ce poste. », sans perte ; le bouton est actif
+- **Quand** je clique « Retirer de ce poste »
+- **Alors** la réponse du retrait rend `revoked: ["dbx-fr"]`, `revocation_failed: []`, `folder_left: false` ; le bandeau « Espace « <nom> » retiré de ce poste. » ne signale aucune révocation à faire à la main ni dossier resté ; aucun bandeau d'avertissement ou d'erreur ; l'espace n'existe plus sur le poste
+- Limite : le faux Databricks accepte toujours la révocation. L'échec de révocation (retrait mené quand même, signalé « à révoquer à la main chez <plateforme> ») est vérifié par `core/tests/connections/test_removal_databricks.py::test_removal_revokes_or_reports_failure` et `core/tests/repo/test_workspace_removal.py::test_revoke_failure_does_not_expose_secret_or_prevent_removal`, et le bandeau par `app/src/screens/RemoveWorkspace.test.tsx`.
+
+### S-0039-05 — Retiré puis rejoint, l'espace repart propre
+Plan 0039, critère 5 ; ADR 0087 (« Conséquences ») · Test : `app/e2e/retrait.spec.ts` › `[S-0039-05]`
+- **Étant donné** une copie isolée avec dbx-fr connecté par OAuth et un brouillon créé par « Nouveau concept ou KPI »
+- **Quand** je la retire (nom tapé : le brouillon est une perte), puis clique « Rejoindre un espace », saisis l'adresse donnée par le bandeau et clique « Cloner et ouvrir »
+- **Alors** le catalogue de l'espace s'ouvre
+- **Et** dans « Mes connexions », dbx-fr est « Jamais connecté » avec « Se connecter à Databricks · dbx-fr » ; l'éditeur n'a aucun brouillon ; l'aperçu de retrait rend aucun commit non poussé, aucun brouillon, aucun identifiant au coffre, aucune perte
+- **Et** le dialogue de retrait rouvert annonce « (0) » identifiant, sans bandeau de pertes, bouton actif
+- Limite : l'état de synchronisation automatique et les caches en mémoire sont vérifiés par `core/tests/repo/test_workspace_removal.py::test_removal_cleans_vault_indexes_and_rejoin`.
+
+### S-0039-06 — Espace occupé : retrait refusé pendant une synchronisation ou une comparaison
+Plan 0039, critère 6 et « Accueil » (« Si l'espace est occupé ») ; ADR 0087 · Tests : `app/e2e/retrait.spec.ts` › `[S-0039-06]` (trois tests)
+- **Étant donné** une copie isolée dont le dépôt distant tarde 20 s à répondre au fetch (`remote.origin.uploadpack` du clone), et une synchronisation lancée par `POST …/sync`
+- **Quand** j'ouvre le dialogue de retrait pendant la synchronisation
+- **Alors** le bandeau « Espace en cours d'utilisation » s'affiche et le bouton « Retirer de ce poste » est inactif ; un `DELETE` avec le bon nom répond 409 `workspace_busy` ; l'espace reste au registre et sur le disque
+- **Quand** la synchronisation est finie et que je rouvre le dialogue
+- **Alors** plus de bandeau, le bouton est actif et le retrait aboutit
+- **Étant donné** sur le serveur 8793 (sans données de comparaison locales) une copie isolée, dbx-fr connecté par « Se connecter à dbx-fr » depuis la Comparaison, et le faux Databricks qui retient les requêtes (`hold`)
+- **Quand** je lance la comparaison de nordis-fr puis ouvre le dialogue de retrait
+- **Alors** le bandeau « Espace en cours d'utilisation », le bouton inactif, et un `DELETE` répond 409 `workspace_busy` sans rien modifier ; la comparaison finie, le retrait aboutit
+- **Étant donné** une copie isolée dont le dépôt distant tarde 8 s à répondre au fetch, sans synchronisation ni comparaison lancée
+- **Quand** j'ouvre l'accueil puis aussitôt le dialogue de retrait, pendant que la carte lit ses propositions en attente
+- **Alors** le dialogue ne dit pas l'espace occupé, le bouton est actif et le retrait aboutit
+- Limite : une comparaison d'un autre processus Atlas (marqueur verrouillé de `.locks`) est vérifiée par `core/tests/repo/test_workspace_removal.py::test_comparison_marker_prevents_removal`.
+
+### S-0039-07 — Un dossier impossible à supprimer n'empêche ni le retrait ni l'adhésion suivante
+Plan 0039, critère 7 ; ADR 0087 (« Conséquences ») · Test : `app/e2e/retrait.spec.ts` › `[S-0039-07]`
+- **Étant donné** une copie isolée dont le dossier contient un sous-dossier sans droit d'écriture (son contenu ne peut pas être effacé, comme un fichier tenu ouvert sous Windows)
+- **Quand** je la retire par le menu et « Retirer de ce poste »
+- **Alors** la carte disparaît ; le bandeau d'avertissement « Espace « <nom> » retiré de ce poste. » ajoute « Un dossier est resté sur le disque. » ; l'API ne liste plus l'espace et le registre n'a plus son entrée
+- **Quand** je clique « Rejoindre un espace » avec la même adresse
+- **Alors** le catalogue de l'espace s'ouvre, sans l'ancien contenu
+- Limite : le renommage refusé (marqueur `.locks/<id>.retired`), l'adhésion refusée tant que le dossier reste tenu (`workspace_folder_locked`) et le nettoyage des `.retire-*` au démarrage suivant sont vérifiés par `core/tests/repo/test_workspace_removal.py::test_busy_and_locked_folder`, `::test_failed_rename_marker_allows_join_and_reports_if_still_locked` et `core/tests/test_retired_cleanup.py`.
+
+### S-0039-08 — Aucun secret dans l'aperçu, la réponse ou la page
+Plan 0039, critère 8 · Test : `app/e2e/retrait.spec.ts` › `[S-0039-04] [S-0039-08]`
+- **Étant donné** le parcours de S-0039-04 (dbx-fr connecté par OAuth au faux Databricks, dont les jetons sont `at-secret-<n>` et `rt-secret-<n>`)
+- **Alors** ni l'aperçu de retrait, ni la réponse du `DELETE`, ni aucune réponse de l'API reçue par la page, ni la page, ni `localStorage` et `sessionStorage` ne contiennent de jeton
+- Limite : l'absence de secret dans les journaux du serveur est vérifiée par `core/tests/repo/test_workspace_removal.py::test_revoke_failure_does_not_expose_secret_or_prevent_removal`.
 
 ## Sans test front, et pourquoi
 

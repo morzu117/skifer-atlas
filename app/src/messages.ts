@@ -6,6 +6,9 @@ export type Explained = { title: string; text: string; action?: "reconnect" };
 
 // Codes d'erreur du serveur traduits pour l'utilisateur : ce qui s'est passé, et quoi faire.
 const KNOWN: Record<string, Explained> = {
+  confirmation_required: { title: "Confirmation nécessaire", text: "Tapez le nom exact de l'espace pour confirmer." },
+  workspace_busy: { title: "Espace en cours d'utilisation", text: "Une synchronisation ou une comparaison est en cours. Réessayez quand elle sera terminée." },
+  workspace_folder_locked: { title: "Dossier local encore utilisé", text: "Le dossier local de cet ancien espace est encore utilisé par un autre programme : fermez-le, puis réessayez." },
   oauth_client_required: { title: "Client OAuth absent", text: "Le point d'accès doit être complété par une proposition avec un client OAuth Google." },
   invalid_access_point: { title: "Point d'accès invalide", text: "" },
   git_missing: {
@@ -236,7 +239,7 @@ export function explain(error: unknown): Explained {
   if (error instanceof ApiError) {
     // Messages du serveur, en français et sans sortie de git : ils disent quel compte,
     // ou quelle adresse origin (identifiant masqué), est en cause.
-    if (error.code === "remote_partial" || error.code === "origin_conflict" || error.code === "invalid_access_point") {
+    if (error.code === "remote_partial" || error.code === "origin_conflict" || error.code === "invalid_access_point" || error.code === "workspace_folder_locked") {
       return { title: KNOWN[error.code].title, text: error.message };
     }
     // La raison du refus (décompte, changements demandés, aucun habilité) précède la consigne.

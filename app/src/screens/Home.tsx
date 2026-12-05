@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { api, UnreachableError, type Workspace } from "../api";
+import { api, UnreachableError, type Workspace, type RemovalResult } from "../api";
 import { Banner } from "../components/Banner";
 import { Brand } from "../components/Brand";
 import { Icon } from "../components/Icon";
@@ -8,6 +8,7 @@ import { explain, type Explained } from "../messages";
 import { href, navigate } from "../router";
 import { CreateWorkspace } from "./CreateWorkspace";
 import { JoinWorkspace } from "./JoinWorkspace";
+import { RemoveWorkspace } from "./RemoveWorkspace";
 
 type Load = { kind: "loading" } | { kind: "ready"; workspaces: Workspace[] } | { kind: "error"; error: Explained }
   | { kind: "offline" }; // le bandeau global du serveur injoignable suffit
@@ -15,6 +16,8 @@ type Load = { kind: "loading" } | { kind: "ready"; workspaces: Workspace[] } | {
 // Accueil des espaces (10.0) : sans barre latérale, une carte par espace du registre local.
 export function Home({ notice, onDismissNotice }: { notice: string | null; onDismissNotice: () => void }) {
   const [load, setLoad] = useState<Load>({ kind: "loading" });
+  const [removing, setRemoving] = useState<Workspace | null>(null);
+  const [removed, setRemoved] = useState<{ name: string; result: RemovalResult; platforms: Record<string, string> } | null>(null);
   const [panel, setPanel] = useState<"create" | "join" | null>(null);
 
   const reload = useCallback(() => {
@@ -70,6 +73,11 @@ export function Home({ notice, onDismissNotice }: { notice: string | null; onDis
           </div>
         </div>
 
+        {removed && <Banner tone={removed.result.revocation_failed.length || removed.result.folder_left ? "warn" : "info"} title={`Espace « ${removed.name} » retiré de ce poste.`}>
+          {removed.result.git_remote && <span>Vous pouvez le rejoindre à nouveau avec l'adresse {removed.result.git_remote}. </span>}
+          {removed.result.revocation_failed.map((id) => <span key={id}>{id} : à révoquer à la main chez {removed.platforms[id] || "la plateforme"}. </span>)}
+          {removed.result.folder_left && <span>Un dossier est resté sur le disque.</span>}
+        </Banner>}
         {notice && (
           <Banner
             tone="info"
@@ -114,7 +122,7 @@ export function Home({ notice, onDismissNotice }: { notice: string | null; onDis
             <ul className="ws-grid" aria-label="Espaces">
               {load.workspaces.map((ws) => (
                 <li key={ws.id}>
-                  <WorkspaceCard ws={ws} />
+                  <WorkspaceCard ws={ws} onRemove={() => setRemoving(ws)} />
                 </li>
               ))}
             </ul>
@@ -129,13 +137,22 @@ export function Home({ notice, onDismissNotice }: { notice: string | null; onDis
         </div>
       </main>
 
+      {removing && <RemoveWorkspace workspace={removing} onClose={() => setRemoving(null)} onRemoved={(result, platforms) => {
+        setRemoved({ name: removing.name, result, platforms });
+        setLoad((current) => current.kind === "ready" ? { ...current, workspaces: current.workspaces.filter((item) => item.id !== removing.id) } : current);
+        setRemoving(null);
+      }} />}
       {panel === "create" && <CreateWorkspace onClose={() => setPanel(null)} onCreated={open} />}
       {panel === "join" && <JoinWorkspace onClose={() => setPanel(null)} onJoined={open} />}
     </div>
   );
 }
 
-function WorkspaceCard({ ws }: { ws: Workspace }) {
+function WorkspaceCard({ ws, onRemove }: { ws: Workspace; onRemove: () => void }) {
+  const [menu, setMenu] = useState(false);
+  const action = useRef<HTMLButtonElement>(null);
+  const item = useRef<HTMLButtonElement>(null);
+  useEffect(() => { if (menu) item.current?.focus(); }, [menu]);
   const [remoteWaiting, setRemoteWaiting] = useState<number | null>(null);
   useEffect(() => {
     if (!ws.git_remote) return;
@@ -153,7 +170,7 @@ function WorkspaceCard({ ws }: { ws: Workspace }) {
   const counts = ws.counts;
   const waiting = ws.git_remote ? remoteWaiting : counts?.open_proposals;
   return (
-    <a className="ws-card" href={href.view(ws.id)}>
+    <div className="ws-card-wrapper"><a className="ws-card" href={href.view(ws.id)}>
       <div className="ws-card-top">
         <span className="avatar-square" aria-hidden="true">
           {initials(ws.name)}
@@ -177,5 +194,9 @@ function WorkspaceCard({ ws }: { ws: Workspace }) {
           ))}
       </div>
     </a>
+    <div className="ws-card-actions">
+      <button ref={action} type="button" className="btn-icon" aria-label={`Actions de l'espace ${ws.name}`} aria-haspopup="menu" aria-expanded={menu} onClick={() => setMenu(!menu)}>…</button>
+      {menu && <div role="menu" className="ws-card-menu" onKeyDown={(event) => { if (event.key === "Escape") { event.stopPropagation(); setMenu(false); action.current?.focus(); } }}><button ref={item} type="button" role="menuitem" onClick={() => { setMenu(false); onRemove(); }}>Retirer de ce poste</button></div>}
+    </div></div>
   );
 }

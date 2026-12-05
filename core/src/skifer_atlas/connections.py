@@ -43,23 +43,45 @@ SUPPORTED_PLATFORMS = ("databricks", "snowflake", "bigquery", "rest")
 # navigateur tient celui de son flux et attend `_draft_lock` dans `store`.
 _draft_lock = threading.Lock()
 _draft_attempts: dict[tuple[str, str], object] = {}
+_retiring: set[str] = set()
+_generations: dict[str, int] = {}
 _refresh_locks = [threading.Lock() for _ in range(64)]
 
 
 def _new_draft_attempt(key: tuple[str, str]) -> object:
     marker = object()
     with _draft_lock:
+        if key[0] in _retiring:
+            raise RepoError("not_found", "Espace retiré.")
         _draft_attempts[key] = marker
     return marker
 
 
-def _store_draft(key: tuple[str, str], marker: object, store: Callable[[], None]) -> None:
+def _store_draft(key: tuple[str, str], marker: object, store: Callable[[], None],
+                 generation: int | None = None) -> None:
     """Un flux terminé après « Oublier » ne doit pas recréer le jeton du brouillon."""
     with _draft_lock:
-        if _draft_attempts.get(key) is not marker:
+        if (_draft_attempts.get(key) is not marker or key[0] in _retiring or
+                (generation is not None and _generations.get(key[0], 0) != generation)):
             raise RepoError("not_found", "Connexion de brouillon oubliée.")
         store()
         _draft_attempts.pop(key, None)
+
+
+def _flow_generation(workspace_id: str) -> int:
+    with _draft_lock:
+        if workspace_id in _retiring:
+            raise RepoError("not_found", "Espace retiré.")
+        return _generations.get(workspace_id, 0)
+
+
+def _store_declared(key: tuple[str, str], store: Callable[[], None],
+                    generation: int | None = None) -> None:
+    with _draft_lock:
+        if (key[0] in _retiring or
+                (generation is not None and _generations.get(key[0], 0) != generation)):
+            raise RepoError("not_found", "Espace retiré.")
+        store()
 
 
 @dataclass
@@ -338,6 +360,7 @@ def _authorize_sso(workspace_id: str, point: AccessPoint, vault: Vault | None,
     user = _user(workspace_id, point, user)
     vault = vault or Vault()
     key = (workspace_id, point.id)
+    generation = _flow_generation(workspace_id)
     attempt = _new_draft_attempt(key) if draft else None
 
     def store(connection) -> None:
@@ -362,9 +385,9 @@ def _authorize_sso(workspace_id: str, point: AccessPoint, vault: Vault | None,
                 LIVE[key] = connection
 
         if attempt is not None:
-            _store_draft(key, attempt, save)
+            _store_draft(key, attempt, save, generation)
         else:
-            save()
+            _store_declared(key, save, generation)
 
     SSO_FLOWS.start(key, point, user, store)
     return {"authorize_url": None}
@@ -391,6 +414,7 @@ def _authorize(workspace_id: str, point: AccessPoint, vault: Vault | None,
         if not client_secret or not client_secret.strip():
             raise RepoError("client_secret_required", "Saisir le secret du client OAuth Google.")
     key = (workspace_id, point.id)
+    generation = _flow_generation(workspace_id)
     attempt = _new_draft_attempt(key) if draft else None
 
     def store(credential: Credential) -> None:
@@ -402,9 +426,9 @@ def _authorize(workspace_id: str, point: AccessPoint, vault: Vault | None,
             vault.put(workspace_id, point.id, credential)
 
         if attempt is not None:
-            _store_draft(key, attempt, save)
+            _store_draft(key, attempt, save, generation)
         else:
-            save()
+            _store_declared(key, save, generation)
 
     url = oauth.FLOWS.start((workspace_id, point.id), point, store, listen_seconds,
                             client_secret=client_secret)

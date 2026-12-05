@@ -386,5 +386,14 @@ class SsoFlows:
         with self._lock:
             return self._last.get(key)
 
+    def forget_workspace(self, workspace_id: str) -> None:
+        with self._lock:
+            keys = [key for key in self._last if key[0] == workspace_id]
+        for key in keys:
+            self.cancel(key)
+        with self._lock:
+            for key in keys:
+                self._last.pop(key, None)
+
 
 SSO_FLOWS = SsoFlows()

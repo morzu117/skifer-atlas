@@ -338,6 +338,15 @@ class Flows:
         with self._lock:
             return self._last.get(key)
 
+    def forget_workspace(self, workspace_id: str) -> None:
+        with self._lock:
+            keys = [key for key in self._last if key[0] == workspace_id]
+        for key in keys:
+            self.cancel(key)
+        with self._lock:
+            for key in keys:
+                self._last.pop(key, None)
+
     def stop_all(self) -> None:
         with self._lock:
             flows, self._by_port = list(self._by_port.values()), {}

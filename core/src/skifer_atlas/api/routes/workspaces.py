@@ -12,6 +12,7 @@ from pydantic import BaseModel, ConfigDict
 from ...admin import is_space_referent
 from ...dbfile import without_waiting
 from ...index import ensure_index, index_fresh
+from ...removal import preview, remove
 from ...repo.git import RepoError, clone_lock, head
 from ...repo.layout import WorkspaceMeta, read_governance
 from ...repo.reset_remote import attachment_state, reset_remote
@@ -51,6 +52,12 @@ class RemoteRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     remote_url: str
+
+
+class RemovalRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    confirm_name: str | None = None
 
 
 def _counts(ws: Workspace) -> dict:
@@ -100,6 +107,16 @@ def get_workspaces() -> list[dict]:
 def get_workspace_detail(ws: str) -> dict:
     """Métadonnées et rôle courant d'un espace, sans ses compteurs."""
     return _out(workspace_or_404(ws))
+
+
+@router.get("/{ws}/removal")
+def get_removal(ws: str) -> dict:
+    return preview(ws)
+
+
+@router.delete("/{ws}")
+def delete_workspace(ws: str, body: RemovalRequest | None = None) -> dict:
+    return remove(ws, body.confirm_name if body else None)
 
 
 @router.post("", status_code=201)

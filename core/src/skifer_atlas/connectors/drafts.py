@@ -62,3 +62,12 @@ def delete(workspace_id: str, access_point_id: str) -> None:
         entries = _read()
         if entries.pop(key, None) is not None:
             _write(entries)
+
+
+def delete_workspace(workspace_id: str) -> None:
+    with _lock:
+        entries = _read()
+        remaining = {key: value for key, value in entries.items()
+                     if not key.startswith(f"{workspace_id}/")}
+        if remaining != entries:
+            _write(remaining)

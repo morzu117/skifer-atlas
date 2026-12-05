@@ -18,7 +18,7 @@ from ..governance.model import DEFAULT_TOLERANCE
 from ..index import ensure_index
 from ..index.build import Analysis, analyze
 from ..model.resolve import resolve
-from ..repo.git import RepoError
+from ..repo.git import RepoError, clone_lock
 from ..repo.layout import read_governance, require_local_repo
 from ..workspaces import get_workspace, index_path, repo_dir
 from . import orchestrate, store
@@ -153,6 +153,18 @@ def remote_runner(workspace_id: str, refresh: bool = False) -> RemoteRunner:
 
 def start_comparison(workspace_id: str, request: CompareRequest,
                      runner: Runner | None = None, wait: bool = False) -> dict:
+    # L'enregistrement du job et le retrait s'excluent : le retrait voit ensuite le job.
+    _workspace(workspace_id)
+    try:
+        with clone_lock(repo_dir(workspace_id), create_parent=False):
+            return _start_comparison_locked(workspace_id, request, runner, wait)
+    except FileNotFoundError:
+        _workspace(workspace_id)
+        raise
+
+
+def _start_comparison_locked(workspace_id: str, request: CompareRequest,
+                             runner: Runner | None, wait: bool) -> dict:
     workspace = _workspace(workspace_id)
     data = local_data()
     prepared = prepare_in(repo_dir(workspace_id), request, workspace_id, data is not None)

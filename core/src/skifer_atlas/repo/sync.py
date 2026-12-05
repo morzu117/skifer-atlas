@@ -14,6 +14,7 @@ from __future__ import annotations
 import logging
 import shutil
 import tempfile
+import time
 from contextlib import ExitStack
 from datetime import UTC, datetime
 from pathlib import Path
@@ -21,6 +22,7 @@ from pathlib import Path
 import yaml
 from pydantic import ValidationError
 
+from ..filelock import file_lock
 from ..files import remove_tree
 from ..governance.codeowners import PATH as CODEOWNERS_PATH
 from ..governance.codeowners import has_drifted
@@ -59,9 +61,31 @@ logger = logging.getLogger(__name__)
 
 def _ensure_new(workspace_id: str) -> Path:
     repo = repo_dir(workspace_id)
-    if get_workspace(workspace_id) is not None or repo.exists():
+    if get_workspace(workspace_id) is not None:
+        raise RepoError("workspace_exists", f"L'espace « {workspace_id} » existe déjà.")
+    recover_retired_folder(workspace_id)
+    if repo.exists():
         raise RepoError("workspace_exists", f"L'espace « {workspace_id} » existe déjà.")
     return repo
+
+
+def retirement_marker(workspace_id: str) -> Path:
+    return repo_dir(workspace_id).parent.parent / ".locks" / f"{workspace_id}.retired"
+
+
+def recover_retired_folder(workspace_id: str) -> None:
+    """Sous le verrou du clone, déplace uniquement un dossier marqué par un retrait."""
+    marker = retirement_marker(workspace_id)
+    if not marker.is_file() or get_workspace(workspace_id) is not None:
+        return
+    folder = repo_dir(workspace_id).parent
+    if folder.exists():
+        try:
+            folder.rename(folder.with_name(f".retire-{workspace_id}-{time.time_ns()}"))
+        except OSError:
+            raise RepoError("workspace_folder_locked", f"Le dossier local d'un ancien espace « {workspace_id} » "
+                            "est encore utilisé par un autre programme : fermez-le, puis réessayez.") from None
+    marker.unlink(missing_ok=True)
 
 
 def current_user() -> str:
@@ -689,11 +713,15 @@ def _warnings(repo: Path) -> list[dict]:
     return []
 
 
+def sync_marker(workspace_id: str) -> Path:
+    return repo_dir(workspace_id).parent.parent / ".locks" / f"{workspace_id}.sync.lock"
+
+
 def sync_workspace(workspace_id: str, *, automatic: bool = False) -> dict:
     """`git fetch` puis avance rapide de la branche principale. Un historique divergent
     lève `sync_conflict` sans toucher au clone : aucune résolution automatique."""
     _workspace(workspace_id)  # `not_found` avant de créer le fichier verrou d'un espace inconnu
-    with clone_lock(repo_dir(workspace_id)):
+    with clone_lock(repo_dir(workspace_id)), file_lock(sync_marker(workspace_id), 10):
         return _sync(workspace_id, automatic=automatic)
 
 
