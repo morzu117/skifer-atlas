@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-import shutil
 import time
 from contextlib import ExitStack
 from pathlib import Path
@@ -12,6 +11,7 @@ from . import connections, sheet
 from .compare import orchestrate
 from .connectors import drafts, logins, oauth, snowflake
 from .filelock import file_lock, file_lock_if_free
+from .files import remove_tree
 from .githost import device
 from .paths import workspace_dir
 from .repo.git import RepoError, clone_lock, mask_remote_url, run_git
@@ -188,13 +188,13 @@ def _finish_removal(ws: str, info: dict) -> dict:
             folder.rename(retired)
         except OSError:
             try:
-                shutil.rmtree(folder)
+                remove_tree(folder)
             except OSError:
                 retirement_marker(ws).touch()
                 folder_left = True
         else:
             try:
-                shutil.rmtree(retired)
+                remove_tree(retired)
             except OSError:
                 folder_left = True
     return {"removed": True, "git_remote": info["git_remote"], "revoked": revoked,

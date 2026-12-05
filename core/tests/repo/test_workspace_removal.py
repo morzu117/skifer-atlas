@@ -1,6 +1,7 @@
 import json
 from concurrent.futures import ThreadPoolExecutor
 
+import pytest
 from fastapi.testclient import TestClient
 from workspace_helpers import atlas_env, remote
 
@@ -16,6 +17,11 @@ from skifer_atlas.vault.keyring_vault import GITHUB_ENTRY, SERVICE, _memory
 from skifer_atlas.workspaces import get_workspace, repo_dir
 
 __all__ = ["atlas_env", "remote"]
+
+
+@pytest.fixture(autouse=True)
+def memory_vault(monkeypatch):
+    monkeypatch.setenv("ATLAS_VAULT", "memory")
 
 
 def client():
@@ -73,7 +79,7 @@ def test_busy_and_locked_folder(atlas_env, remote, monkeypatch):
     def locked(_path):
         raise PermissionError("locked")
 
-    monkeypatch.setattr("skifer_atlas.removal.shutil.rmtree", locked)
+    monkeypatch.setattr("skifer_atlas.removal.remove_tree", locked)
     assert api.delete(f"/api/workspaces/{ws.id}").json()["folder_left"]
     assert not workspace_dir(ws.id).exists()
     assert join_workspace(str(bare)).id == ws.id
@@ -352,7 +358,7 @@ def test_failed_rename_marker_allows_join_and_reports_if_still_locked(atlas_env,
     api = client()
     with monkeypatch.context() as patch:
         patch.setattr(Path, "rename", locked_rename)
-        patch.setattr("skifer_atlas.removal.shutil.rmtree", locked_delete)
+        patch.setattr("skifer_atlas.removal.remove_tree", locked_delete)
         assert api.delete(f"/api/workspaces/{ws.id}").json()["folder_left"]
     assert marker.is_file() and folder.exists() and get_workspace(ws.id) is None
     with monkeypatch.context() as patch:
@@ -366,7 +372,7 @@ def test_failed_rename_marker_allows_join_and_reports_if_still_locked(atlas_env,
     assert marker.is_file() and folder.exists()
     assert join_workspace(str(bare)).id == ws.id
     assert not marker.exists() and folder.exists()
-    assert list(folder.parent.glob(f".retire-{ws.id}-*"))
+    assert not list(folder.parent.glob(f".retire-{ws.id}-*"))
 
 
 def test_unmarked_orphan_is_not_moved(atlas_env, remote):
@@ -385,7 +391,7 @@ def test_unmarked_orphan_is_not_moved(atlas_env, remote):
 
 
 def test_missing_local_folder_comparison_and_removal(atlas_env, remote):
-    import shutil
+    from skifer_atlas.files import remove_tree
 
     bare, _ = remote
     ws = join_workspace(str(bare))
@@ -393,7 +399,7 @@ def test_missing_local_folder_comparison_and_removal(atlas_env, remote):
     vault.put(ws.id, GITHUB_ENTRY, Credential("github", "secret"))
     vault.put(ws.id, "draft-id", Credential("pat", "secret-draft"))
     drafts.put(ws.id, "draft-id", "https://example.test")
-    shutil.rmtree(workspace_dir(ws.id))
+    remove_tree(workspace_dir(ws.id))
     api = client()
     comparison = api.post(f"/api/workspaces/{ws.id}/comparisons",
                           json={"kpi_id": "revenu-net", "variants": ["nordis-fr"]})
@@ -409,10 +415,10 @@ def test_missing_local_folder_comparison_and_removal(atlas_env, remote):
 
 
 def test_missing_local_unattached_space_requires_confirmation(atlas_env):
-    import shutil
+    from skifer_atlas.files import remove_tree
 
     create_workspace(WorkspaceMeta(id="essai", name="Essai"))
-    shutil.rmtree(workspace_dir("essai"))
+    remove_tree(workspace_dir("essai"))
     api = client()
     info = api.get("/api/workspaces/essai/removal").json()
     assert info["unpushed_commits"] == 0 and not info["attached"] and info["losses"]
@@ -421,18 +427,19 @@ def test_missing_local_unattached_space_requires_confirmation(atlas_env):
     assert response.status_code == 200 and not response.json()["folder_left"]
 
 
-def test_comparison_folder_disappears_before_lock(atlas_env, monkeypatch):
-    import shutil
+@pytest.mark.parametrize("error_type", [FileNotFoundError, PermissionError, NotADirectoryError])
+def test_comparison_folder_disappears_before_lock(atlas_env, monkeypatch, error_type):
     from contextlib import contextmanager
 
     from skifer_atlas.compare import service
+    from skifer_atlas.files import remove_tree
 
     create_workspace(WorkspaceMeta(id="essai", name="Essai"))
 
     @contextmanager
     def disappear(_repo, **_kwargs):
-        shutil.rmtree(workspace_dir("essai"))
-        raise FileNotFoundError("folder disappeared")
+        remove_tree(workspace_dir("essai"))
+        raise error_type("folder disappeared")
         yield  # pragma: no cover
 
     monkeypatch.setattr(service, "clone_lock", disappear)
@@ -465,3 +472,64 @@ def test_sync_marker_is_seen_across_processes(atlas_env, remote):
         process.wait()
         process.stdout.close()
     assert get_workspace(ws.id) is not None
+
+
+def test_removal_deletes_readonly_file(atlas_env):
+    import os
+    import stat
+
+    create_workspace(WorkspaceMeta(id="essai", name="Essai"))
+    folder = workspace_dir("essai")
+    readonly = folder / "repo" / ".git" / "readonly-test"
+    readonly.write_text("objet", encoding="utf-8")
+    os.chmod(readonly, stat.S_IREAD)
+    response = client().request("DELETE", "/api/workspaces/essai", json={"confirm_name": "Essai"})
+    assert response.status_code == 200 and not response.json()["folder_left"]
+    assert not folder.exists()
+    assert not list(folder.parent.glob(".retire-essai-*"))
+
+
+def test_comparison_preserves_lock_error_if_repo_exists(atlas_env, monkeypatch):
+    from contextlib import contextmanager
+
+    from skifer_atlas.compare import service
+    from skifer_atlas.compare.orchestrate import CompareRequest
+
+    create_workspace(WorkspaceMeta(id="essai", name="Essai"))
+
+    @contextmanager
+    def denied(_repo, **_kwargs):
+        raise PermissionError("lock denied")
+        yield  # pragma: no cover
+
+    monkeypatch.setattr(service, "clone_lock", denied)
+    with pytest.raises(PermissionError, match="lock denied"):
+        service.start_comparison("essai", CompareRequest(kpi_id="revenu-net", variants=["fr"]))
+
+
+def test_rejoin_preserves_retired_folder_if_cleanup_stays_locked(atlas_env, remote, monkeypatch):
+    from skifer_atlas.repo import sync
+
+    bare, _ = remote
+    ws = join_workspace(str(bare))
+    marker = sync.retirement_marker(ws.id)
+    api = client()
+    # Simule un retrait déjà enregistré dont le dossier n'a pu être déplacé.
+    from skifer_atlas.workspaces import load_registry, save_registry
+
+    registry = load_registry()
+    registry.workspaces = []
+    save_registry(registry)
+    marker.touch()
+    remove_tree = sync.remove_tree
+
+    def locked_retired(path, **kwargs):
+        if path.name.startswith(f".retire-{ws.id}-"):
+            raise PermissionError("locked")
+        return remove_tree(path, **kwargs)
+
+    monkeypatch.setattr(sync, "remove_tree", locked_retired)
+    response = api.post("/api/workspaces/join", json={"remote_url": str(bare)})
+    assert response.status_code == 201
+    assert not marker.exists() and repo_dir(ws.id).exists()
+    assert len(list(workspace_dir(ws.id).parent.glob(f".retire-{ws.id}-*"))) == 1

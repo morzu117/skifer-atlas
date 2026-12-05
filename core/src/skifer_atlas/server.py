@@ -7,7 +7,6 @@ from .tls import inject
 inject()
 
 import os
-import shutil
 import sys
 import threading
 
@@ -15,6 +14,7 @@ import uvicorn
 
 from . import lifeline
 from .api.app import create_app, dev_without_token
+from .files import remove_tree
 from .paths import data_dir, is_workspace_id
 from .repo.git import RepoError, clone_lock_if_free
 from .repo.sync import recover_retired_folder
@@ -42,7 +42,7 @@ def cleanup_retired() -> None:
     for folder in root.glob(".retire-*"):
         if folder.is_dir() and not folder.is_symlink():
             try:
-                shutil.rmtree(folder)
+                remove_tree(folder)
             except OSError:
                 pass  # un fichier encore ouvert sera réessayé au prochain démarrage
 

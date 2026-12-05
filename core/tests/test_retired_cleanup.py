@@ -1,4 +1,11 @@
+import pytest
+
 from skifer_atlas.server import cleanup_retired
+
+
+@pytest.fixture(autouse=True)
+def memory_vault(monkeypatch):
+    monkeypatch.setenv("ATLAS_VAULT", "memory")
 
 
 def test_cleanup_retired_only_removes_retired_directories(tmp_path, monkeypatch):
@@ -23,7 +30,7 @@ def test_cleanup_retries_on_next_start(tmp_path, monkeypatch):
         def locked(_path):
             raise PermissionError("locked")
 
-        patch.setattr("skifer_atlas.server.shutil.rmtree", locked)
+        patch.setattr("skifer_atlas.server.remove_tree", locked)
         cleanup_retired()
     assert retired.exists()
     cleanup_retired()

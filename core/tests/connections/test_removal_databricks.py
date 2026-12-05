@@ -13,6 +13,11 @@ from skifer_atlas.workspaces import repo_dir
 __all__ = ["env", "fake"]
 
 
+@pytest.fixture(autouse=True)
+def memory_vault(monkeypatch):
+    monkeypatch.setenv("ATLAS_VAULT", "memory")
+
+
 @pytest.mark.parametrize("fail", [False, True])
 def test_removal_revokes_or_reports_failure(env, fake, monkeypatch, fail):
     from fastapi.testclient import TestClient

@@ -79,13 +79,19 @@ def recover_retired_folder(workspace_id: str) -> None:
     if not marker.is_file() or get_workspace(workspace_id) is not None:
         return
     folder = repo_dir(workspace_id).parent
+    retired = folder.with_name(f".retire-{workspace_id}-{time.time_ns()}")
     if folder.exists():
         try:
-            folder.rename(folder.with_name(f".retire-{workspace_id}-{time.time_ns()}"))
+            folder.rename(retired)
         except OSError:
             raise RepoError("workspace_folder_locked", f"Le dossier local d'un ancien espace « {workspace_id} » "
                             "est encore utilisé par un autre programme : fermez-le, puis réessayez.") from None
     marker.unlink(missing_ok=True)
+    if retired.exists():
+        try:
+            remove_tree(retired)
+        except OSError:
+            pass  # le nettoyage au démarrage reprendra ce dossier
 
 
 def current_user() -> str:
