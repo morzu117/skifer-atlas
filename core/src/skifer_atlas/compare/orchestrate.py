@@ -30,6 +30,7 @@ from ..compile.scope import apply_granularity, output_aggregate
 from ..connectors.base import MAX_ROWS, QueryResult
 from ..connectors.rest_errors import REST_ERRORS
 from ..diff import DiffContext, diff
+from ..filelock import file_lock
 from ..index.build import Analysis
 from ..model.columns import propagate
 from ..model.document import KpiDocument, KpiScope
@@ -496,6 +497,20 @@ def _guarded(job: Job, runner: Runner) -> None:
             _jobs.pop((str(job.db), job.number), None)
 
 
+def _guarded_with_marker(job: Job, runner: Runner, ready: threading.Event) -> None:
+    marker = job.db.parent.parent / ".locks" / f"{job.db.parent.name}.comparison-{job.number}.lock"
+    try:
+        with file_lock(marker, 10):
+            ready.set()
+            _guarded(job, runner)
+    except Exception:  # noqa: BLE001 — une erreur de verrou ne doit pas laisser un job actif
+        with _jobs_lock:
+            _jobs.pop((str(job.db), job.number), None)
+        store.fail(job.db, job.number)
+    finally:
+        ready.set()
+
+
 def start(db: Path, account: str | None, prepared: Prepared, runner: Runner,
           wait: bool = False, data_source: str | None = None) -> Job:
     """Enregistre la comparaison (`running`) puis l'exécute, en tâche de fond par défaut."""
@@ -515,11 +530,13 @@ def start(db: Path, account: str | None, prepared: Prepared, runner: Runner,
         with _jobs_lock:
             _jobs[(str(db), number)] = current
     if wait:
-        _guarded(current, runner)
+        _guarded_with_marker(current, runner, threading.Event())
     else:
         try:
-            threading.Thread(target=_guarded, args=(current, runner), daemon=True,
+            ready = threading.Event()
+            threading.Thread(target=_guarded_with_marker, args=(current, runner, ready), daemon=True,
                              name=f"comparison-{number}").start()
+            ready.wait()
         except Exception:
             with _jobs_lock:
                 _jobs.pop((str(db), number), None)

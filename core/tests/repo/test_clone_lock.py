@@ -56,11 +56,11 @@ def held(repo, seconds):
         process.wait()
 
 
-def test_the_lock_file_is_in_the_workspace_folder_outside_the_repository(atlas_env):
+def test_the_lock_file_is_outside_the_workspace_folder(atlas_env):
     create_workspace(WorkspaceMeta(id="groupe-nordis", name="Groupe Nordis"))
     repo = repo_dir("groupe-nordis")
     with clone_lock(repo):
-        assert clone_lock_path(repo) == workspace_dir("groupe-nordis") / "repo.lock"
+        assert clone_lock_path(repo) == workspace_dir("groupe-nordis").parent / ".locks" / "groupe-nordis.lock"
         assert clone_lock_path(repo).exists()
     assert git(repo, "status", "--porcelain") == ""  # l'arbre de travail reste propre
 

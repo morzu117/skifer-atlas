@@ -14,9 +14,37 @@ import uvicorn
 
 from . import lifeline
 from .api.app import create_app, dev_without_token
+from .files import remove_tree
+from .paths import data_dir, is_workspace_id
+from .repo.git import RepoError, clone_lock_if_free
+from .repo.sync import recover_retired_folder
+from .workspaces import repo_dir
 
 # Au-delà, l'arrêt demandé par la surveillance du parent devient immédiat.
 SHUTDOWN_GRACE_SECONDS = 5.0
+
+
+def cleanup_retired() -> None:
+    """Retente au démarrage la suppression des dossiers de retrait laissés sur disque."""
+    root = data_dir() / "workspaces"
+    if not root.is_dir():
+        return
+    for marker in (root / ".locks").glob("*.retired"):
+        ws = marker.name.removesuffix(".retired")
+        if not is_workspace_id(ws):
+            continue
+        try:
+            with clone_lock_if_free(repo_dir(ws)) as free:
+                if free:
+                    recover_retired_folder(ws)
+        except (OSError, RepoError):
+            pass  # le marqueur reste pour une prochaine tentative
+    for folder in root.glob(".retire-*"):
+        if folder.is_dir() and not folder.is_symlink():
+            try:
+                remove_tree(folder)
+            except OSError:
+                pass  # un fichier encore ouvert sera réessayé au prochain démarrage
 
 
 def main() -> None:
@@ -26,6 +54,7 @@ def main() -> None:
         print("ATLAS_TOKEN est vide : le serveur refuse de démarrer sans token de session "
               "(ATLAS_DEV_NO_TOKEN=1 pour le seul mode dev).", file=sys.stderr)
         sys.exit(2)
+    cleanup_retired()
     port = int(os.environ.get("ATLAS_PORT", "8765"))
     # loop/http explicites : évite les imports dynamiques que PyInstaller ne voit pas.
     config = uvicorn.Config(

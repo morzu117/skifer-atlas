@@ -86,6 +86,7 @@ class Flow:
     status: str = "pending"  # pending, connected, denied, expired, store_failed
     credential: Credential | None = field(default=None, repr=False)
     polling: threading.Lock = field(default_factory=threading.Lock, repr=False)
+    generation: int | None = None
 
 
 _flows: dict[str, Flow] = {}
@@ -102,6 +103,11 @@ def start(workspace_id: str | None = None) -> dict:
     """Demande un code à GitHub. Rend ce que l'interface affiche, jamais le `device_code`."""
     if workspace_id is not None and not is_workspace_id(workspace_id):
         raise RepoError("not_found", "Espace invalide.")
+    generation = None
+    if workspace_id is not None:
+        from ..connections import _flow_generation
+
+        generation = _flow_generation(workspace_id)
     client = client_id()
     if client is None:
         raise RepoError("github_not_configured", "Aucun client OAuth GitHub configuré pour "
@@ -113,7 +119,7 @@ def start(workspace_id: str | None = None) -> dict:
     now = time.time()
     flow = Flow(id=secrets.token_urlsafe(16), workspace_id=workspace_id,
                 device_code=answer["device_code"], interval=int(answer.get("interval", 5)),
-                expires_at=now + int(answer.get("expires_in") or 900))
+                expires_at=now + int(answer.get("expires_in") or 900), generation=generation)
     with _lock:
         _purge(now)
         _flows[flow.id] = flow
@@ -184,7 +190,11 @@ def _poll(flow: Flow) -> dict:
             client_id=client_id(), account=_account(token))
         if flow.workspace_id is not None:
             try:
-                Vault().put(flow.workspace_id, GITHUB_ENTRY, credential)
+                from ..connections import _store_declared
+
+                _store_declared((flow.workspace_id, GITHUB_ENTRY),
+                                lambda: Vault().put(flow.workspace_id, GITHUB_ENTRY, credential),
+                                flow.generation)
             except RepoError:
                 # GitHub a consommé le code : une nouvelle connexion est nécessaire.
                 # La réponse ne doit contenir aucun jeton ni détail du coffre.
@@ -235,3 +245,14 @@ def store(workspace_id: str, credential: Credential) -> None:
 
 def forget(workspace_id: str) -> bool:
     return Vault().delete(workspace_id, GITHUB_ENTRY)
+
+
+def forget_flows(workspace_id: str) -> None:
+    with _lock:
+        flows = [flow for flow in _flows.values() if flow.workspace_id == workspace_id]
+    for flow in flows:
+        with flow.polling:
+            flow.status = "denied"
+            flow.credential = None
+            with _lock:
+                _flows.pop(flow.id, None)

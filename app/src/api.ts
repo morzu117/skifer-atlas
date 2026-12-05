@@ -30,6 +30,9 @@ export type Workspace = {
   counts?: Counts;
 };
 
+export type RemovalPreview = { name: string; git_remote: string | null; attached: boolean; unpushed_commits: number; drafts: { id: string; label: string }[]; credentials: string[]; credential_platforms?: Record<string, string>; losses: boolean; busy: boolean };
+export type RemovalResult = { removed: boolean; git_remote: string | null; revoked: string[]; revocation_failed: string[]; folder_left: boolean };
+
 /** Réponse de la réinitialisation du rattachement (plan 0034) : l'espace, resté local. */
 export type RemoteReset = {
   status: "reset" | "nothing_to_do";
@@ -695,6 +698,8 @@ export const api = {
   health: () => request<{ status: string; version: string }>("/health"),
   workspaces: () => request<Workspace[]>("/api/workspaces"),
   workspace: (id: string) => request<Workspace>(ws(id)),
+  removal: (id: string) => request<RemovalPreview>(`${ws(id)}/removal`),
+  removeWorkspace: (id: string, confirmName?: string) => request<RemovalResult>(ws(id), { method: "DELETE", body: JSON.stringify({ confirm_name: confirmName }) }),
   createWorkspace: (body: NewWorkspace) => request<Workspace>("/api/workspaces", post(body)),
   joinWorkspace: (remoteUrl: string, githubFlow?: string) =>
     request<Workspace>("/api/workspaces/join", post({ remote_url: remoteUrl, ...(githubFlow ? { github_flow: githubFlow } : {}) })),

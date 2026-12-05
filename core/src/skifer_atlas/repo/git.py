@@ -105,9 +105,12 @@ CLONE_WAIT_SECONDS = 150.0
 
 
 def clone_lock_path(repo: Path) -> Path:
-    """Fichier verrou d'un clone : à côté de `repo/`, dans le dossier de l'espace, donc hors de
-    l'arbre de travail Git (il ne salit ni `git status` ni un `git clean`)."""
+    """Verrou stable hors du dossier d'un espace, ou à côté d'un autre clone temporaire."""
     repo = Path(repo).resolve()
+    # Les verrous des espaces restent en place lors du renommage du dossier, y compris
+    # sous Windows où un fichier ouvert interdit le déplacement de son répertoire.
+    if repo.name == "repo" and repo.parent.parent.name == "workspaces":
+        return repo.parent.parent / ".locks" / f"{repo.parent.name}.lock"
     return repo.parent / f"{repo.name}.lock"
 
 
@@ -123,11 +126,14 @@ def clone_lock(repo: Path, timeout: float | None = None, *,
 
     Ordre de prise (ADR 0039) : le verrou d'un clone se prend AVANT celui du registre
     (`workspaces.registry_lock`), jamais l'inverse ; un seul clone à la fois."""
+    lock_path = clone_lock_path(repo)
+    if not create_parent and not repo.parent.exists():
+        raise FileNotFoundError(repo.parent)
     with ExitStack() as stack:
         try:
-            stack.enter_context(file_lock(clone_lock_path(repo),
+            stack.enter_context(file_lock(lock_path,
                                           CLONE_WAIT_SECONDS if timeout is None else timeout,
-                                          create_parent=create_parent))
+                                          create_parent=create_parent or lock_path.parent.name == ".locks"))
         except LockTimeout as error:
             raise RepoError("clone_busy", "Une autre opération (dans l'application ou dans la "
                             "ligne de commande) tient le dépôt de l'espace. Réessayer quand "

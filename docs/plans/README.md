@@ -42,6 +42,7 @@ Statut : plans validés le 30 octobre 2026, développement lancé par le plan 00
 | 0036 | Points d'accès REST | `atlas compare`, `atlas rest-key` et `atlas rest-usage` : sources `duckdb` servies par un point `rest`, clé au coffre ou en environnement, budgets et cache Parquet (`--refresh`), ADR 0050–0054 | 0007, 0008, 0009, 0018 | L |
 | 0037 | Connecteur BigQuery | dialecte `bigquery` de la compilation, connecteur REST `jobs.query`, OAuth Google, écrans, recette réelle hors CI ; livré point par point, ADR 0076 | 0007, 0008, 0009, 0016, 0018 | L |
 | 0038 | Initialiser un dépôt existant comme espace | `atlas init` écrit `atlas.yaml` et `governance.yaml` dans un dépôt qui a déjà du contenu ; puis la même initialisation depuis « Rejoindre un espace », par une pull request | 0005, 0006, 0025, 0033 | M |
+| 0039 | Retirer un espace de ce poste | aperçu des pertes (commits non poussés, brouillons, espace jamais rattaché), retrait local par l'API, menu de la carte et confirmation, nettoyage du coffre et des index, révocation au mieux ; ADR 0087 | 0005, 0008, 0025, 0034 | M |
 
 **Chemin critique** : 0001 → 0002 → 0003 → 0005 → 0006 → 0010 → 0011 → 0012 → 0013 → 0014. La branche « chiffrée » 0007 → 0008 → 0009 → 0018 peut avancer en parallèle dès 0002, et l'extraction 0004 dès 0003.
 

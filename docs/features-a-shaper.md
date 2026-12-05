@@ -6,33 +6,7 @@ Pour chaque entrée : le problème constaté, l'état actuel, et les questions �
 
 ## 1. Retirer un espace de travail
 
-**Problème.** Depuis l'accueil « Vos espaces de travail », on ne peut pas retirer un espace créé pour essai (ex. « test databricks », 0 entité, 0 domaine). La liste ne fait que s'allonger.
-
-**État actuel.** Impossible, par construction : l'ADR 0039 pose qu'« Atlas ne retire pas d'espace ». Il n'existe ni route `DELETE /api/workspaces/{ws}`, ni action à l'écran. Un espace laisse sur le poste :
-
-- son entrée dans le registre `workspaces.yaml` ;
-- son dossier `workspaces/<id>/` (clone Git, base DuckDB, `repo.lock`) ;
-- ses entrées au coffre : tokens des points d'accès, brouillons de connexion, jeton GitHub (`<espace>/…`) ;
-- l'index local des brouillons et les logins Snowflake locaux.
-
-**Décidé (4 décembre 2026).**
-
-- **Retrait local seulement.** L'espace disparaît de ce poste : entrée du registre, dossier `workspaces/<id>/`, index locaux. Le dépôt distant n'est pas touché (Atlas n'écrit jamais de suppression sur l'hébergeur, plan 0034) ; l'espace reste rejoignable par « Rejoindre un espace ».
-- **Avertissement des commits non poussés** avant le retrait : ce travail serait perdu.
-- **Confirmation** explicite avant d'agir.
-- **Suppression des codes et clefs associés** : toutes les entrées `<espace>/…` du coffre (tokens des points d'accès, brouillons de connexion, jeton GitHub) et les logins locaux.
-
-**Reste à trancher.**
-
-1. **Forme de la confirmation.** Recommandation : taper le nom de l'espace, comme pour les suppressions sensibles des hébergeurs Git ; un simple « Retirer » suffit-il quand rien n'est perdu ?
-2. **Autres pertes à signaler.** Recommandation : en plus des commits non poussés, signaler les brouillons non soumis de l'éditeur et le cas de l'espace jamais rattaché (le clone local est alors le seul exemplaire, tout son historique est perdu).
-3. **Révocation côté plateforme.** Les tokens sont effacés du coffre ; faut-il aussi les révoquer chez Databricks quand c'est possible (comme le fait déjà la révocation d'une connexion) ? Recommandation : oui, au mieux, sans bloquer le retrait si la plateforme ne répond pas.
-4. **Emplacement du geste.** Recommandation : menu « … » sur la carte de l'accueil, entrée « Retirer de ce poste ». Il faut une maquette dans `docs/design/screens/`.
-5. **Démo.** L'espace « Nordis France — démonstration Skifer » se retire comme les autres ; peut-on le réinstaller ensuite ?
-
-**Points techniques (sans décision utilisateur).** Droits : tout utilisateur retire pour lui-même, le rôle n'entre pas en jeu. Concurrence : prendre le verrou du registre et celui du clone (ADR 0039) ; une synchronisation en cours fait attendre ou refuser le retrait.
-
-**Impacts connus.** Revenir sur la phrase de l'ADR 0039 par un nouvel ADR ; adapter la fixture d'isolation des tests (`app/e2e/isolation.ts`), qui retire aujourd'hui les espaces à la main.
+Shapée le 5 décembre 2026 : plan 0039, ADR 0087.
 
 ## 2. Gérer les entités d'un espace
 

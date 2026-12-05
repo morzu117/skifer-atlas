@@ -3,6 +3,12 @@ import { ApiError } from "./api";
 import { explain, explainComparisonError } from "./messages";
 
 describe("explain", () => {
+  it("explique comment libérer le dossier d'un espace retiré", () => {
+    expect(explain(new ApiError(409, "workspace_folder_locked", "Le dossier local d'un ancien espace « essai » est encore utilisé par un autre programme : fermez-le, puis réessayez."))).toEqual({
+      title: "Dossier local encore utilisé",
+      text: "Le dossier local d'un ancien espace « essai » est encore utilisé par un autre programme : fermez-le, puis réessayez.",
+    });
+  });
   it("explique comment retrouver un dépôt local disparu", () => {
     expect(explain(new ApiError(409, "local_repo_missing", "détail serveur"))).toEqual({
       title: "Dossier local introuvable",

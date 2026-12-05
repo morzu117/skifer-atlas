@@ -133,6 +133,8 @@ Pour chaque écran : fichier de référence, zones, états, interactions attendu
 - État vide : carte pointillée « Aucun espace pour l'instant ».
 - Note de bas de page sur le coffre local (texte fixe).
 - Clic sur une carte → Catalogue de cet espace.
+- Le bouton « Actions de l'espace <nom> » de chaque carte ouvre un menu contenant « Retirer de ce poste », sans ouvrir la carte. Le dialogue de retrait présente le dossier et les identifiants effacés, le dépôt conservé et les pertes éventuelles. Un bandeau d'avertissement détaille les commits non poussés, les brouillons et l'absence de rattachement. En présence d'une perte, saisir exactement le nom de l'espace active le bouton destructif ; un espace occupé ne peut pas être retiré.
+- Après retrait, un bandeau confirme l'opération et indique l'adresse permettant de rejoindre un espace rattaché. Il signale les révocations à effectuer manuellement et le dossier éventuellement resté sur le disque.
 - Depuis « Rejoindre un espace », un dépôt sans atlas.yaml propose son initialisation par pull request, puis invite à fusionner avant de le cloner.
 
 ### 10.1 Catalogue — `screens/10.1-catalogue.html`

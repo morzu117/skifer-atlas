@@ -46,6 +46,11 @@ class WorkspaceRoute(APIRoute):
             try:
                 return await handler(request)
             except (OSError, RepoError, duckdb.Error) as original:
+                # L'aperçu et le retrait fonctionnent même si le clone a disparu.
+                path = request.scope["route"].path_format
+                if path == "/api/workspaces/{ws}/removal" or (
+                        path == "/api/workspaces/{ws}" and request.method == "DELETE"):
+                    raise
                 try:
                     workspace_or_404(ws)
                 except RepoError as check_error:
