@@ -1,0 +1,189 @@
+"""Ajout d'entités dans les propositions d'administration (plan 0041)."""
+
+import re
+
+import pytest
+import yaml
+from test_admin import ADMIN, as_, atlas_env, client, joined, save
+from workspace_helpers import git, remote
+
+from skifer_atlas.proposals.create import _append_entities
+
+__all__ = ["as_", "atlas_env", "client", "joined", "remote"]
+
+
+@pytest.fixture(autouse=True)
+def memory_vault(monkeypatch):
+    monkeypatch.setenv("ATLAS_VAULT", "memory")
+
+
+def post(client, state, entities):
+    return client.post(f"{ADMIN}/governance", json={"governance": state["governance"],
+                       "base_digest": state["base_digest"], "entities_added": entities})
+
+
+def test_entity_only_is_merged_and_preserves_every_other_byte(client, joined, as_):
+    bare, _ = joined
+    as_("julien.h")
+    state = client.get(ADMIN).json()
+    base = git(bare, "rev-parse", "main").strip()
+    before = git(bare, "show", "main:atlas.yaml")
+    result = post(client, state, ["nordis-uk"])
+    assert result.status_code == 201, result.text
+    assert result.json()["merged"] is True
+    assert result.json()["changes"] == ["Entité « nordis-uk » ajoutée."]
+    after = git(bare, "show", "main:atlas.yaml")
+    assert after == _append_entities(before, ["nordis-uk"])
+    assert after.replace(", nordis-uk", "") == before
+    assert yaml.safe_load(after)["entities"] == [*state["entities"], "nordis-uk"]
+    assert client.get(ADMIN).json()["entities"] == [*state["entities"], "nordis-uk"]
+    assert "atlas.yaml" in git(bare, "diff", "--name-only", base, "main")
+    assert post(client, client.get(ADMIN).json(), []).json()["detail"]["code"] == "no_change"
+
+
+@pytest.mark.parametrize("entities", [["Nordis"], ["nordis de"], ["groupe"],
+                                      ["nordis-fr"], ["nordis-uk", "nordis-uk"]])
+def test_invalid_entity_leaves_no_branch(client, joined, as_, entities):
+    bare, _ = joined
+    as_("julien.h")
+    state = client.get(ADMIN).json()
+    before = git(bare, "show-ref")
+    response = post(client, state, entities)
+    assert response.status_code == 422
+    assert response.json()["detail"]["code"] == "invalid_entity"
+    assert any(entity in response.json()["detail"]["message"] for entity in entities)
+    assert git(bare, "show-ref") == before
+
+
+def test_open_proposal_contains_both_paths_and_justification(client, joined, as_):
+    bare, _ = joined
+    as_("julien.h")
+    state = client.get(ADMIN).json()
+
+    def add_referent(g):
+        g["members"][1]["roles"] = [{"role": "referent", "domains": []}]
+
+    assert save(client, state, add_referent).status_code == 201
+    state = client.get(ADMIN).json()
+    state["governance"]["validators_required"]["canonical"] = 3
+    result = post(client, state, ["nordis-uk"])
+    assert result.status_code == 201, result.text
+    assert result.json()["merged"] is False
+    detail = client.get(f"/api/workspaces/groupe-nordis/proposals/{result.json()['id']}").json()
+    assert "Entité « nordis-uk » ajoutée." in detail["justification"]
+    assert detail["block"]["paths"] == ["governance.yaml", "atlas.yaml"]
+    paths = git(bare, "diff", "--name-only", "main", detail["branch"]).splitlines()
+    assert "atlas.yaml" in paths and "governance.yaml" in paths
+
+
+@pytest.mark.parametrize("before,after", [
+    ("entities: [a, b] # commentaire\nname: x\n", "entities: [a, b, cc] # commentaire\nname: x\n"),
+    ("entities: []\nname: x\n", "entities: [cc]\nname: x\n"),
+    ("entities: [a,]\nname: x\n", "entities: [a, cc]\nname: x\n"),
+    ("entities: [a]\r\nname: x\r\n", "entities: [a, cc]\r\nname: x\r\n"),
+    ("entities:\n  - a # commentaire\nname: x\n", "entities:\n  - a # commentaire\n  - cc\nname: x\n"),
+])
+def test_yaml_format_is_preserved(before, after):
+    assert _append_entities(before, ["cc"]) == after
+
+
+def test_yaml_reserved_slug_remains_a_string():
+    assert yaml.safe_load(_append_entities("entities: []\n", ["no", "null"])) == {
+        "entities": ["no", "null"]}
+
+
+def test_removing_entities_is_not_an_admin_operation(client, joined, as_):
+    as_("julien.h")
+    state = client.get(ADMIN).json()
+    response = client.post(f"{ADMIN}/governance", json={"governance": state["governance"],
+                           "base_digest": state["base_digest"], "entities": []})
+    assert response.status_code == 422
+
+
+def test_sync_and_commit_preserve_crlf_bytes(client, joined, as_):
+    import subprocess
+
+    from workspace_helpers import commit_all
+
+    bare, work = joined
+    as_("julien.h")
+    path = work / "atlas.yaml"
+    original = path.read_bytes().replace(b"nordis-es]", b"nordis-es, nordis-it]")
+    path.write_bytes(original.replace(b"\n", b"\r\n"))
+    commit_all(work, "Entité distante et fins de ligne")
+    git(work, "push", "origin", "main")
+    assert client.post("/api/workspaces/groupe-nordis/sync").status_code == 200
+    state = client.get(ADMIN).json()
+    assert "nordis-it" in state["entities"]
+    before = subprocess.check_output(["git", "show", "main:atlas.yaml"], cwd=bare)
+    response = post(client, state, ["nordis-uk"])
+    assert response.status_code == 201, response.text
+    after = subprocess.check_output(["git", "show", "main:atlas.yaml"], cwd=bare)
+    assert after.replace(b", nordis-uk", b"") == before
+    assert b"\r\n" in after
+
+
+@pytest.mark.parametrize("value", ["", "null", "~"])
+def test_null_entities_are_replaced_without_reformatting(value):
+    before = f"name: Espace\nentities: {value} # commentaire\nmain_branch: main\n"
+    after = _append_entities(before, ["nordis-uk"])
+    assert after == "name: Espace\nentities: [nordis-uk] # commentaire\nmain_branch: main\n"
+
+
+@pytest.mark.parametrize("blob", [b"entities: texte\n", b"entities: {a: b}\n", b"- une-liste\n",
+                                  b"[yaml: invalide", b"\xff"])
+def test_invalid_remote_meta_is_refused_without_creating_a_branch(client, joined, as_,
+                                                                   monkeypatch, blob):
+    from skifer_atlas.proposals import create
+
+    bare, _ = joined
+    as_("julien.h")
+    state = client.get(ADMIN).json()
+    before = git(bare, "show-ref")
+    monkeypatch.setattr(create, "show_bytes", lambda *args: blob)
+    response = post(client, state, ["nordis-uk"])
+    assert response.status_code == 422, response.text
+    assert response.json()["detail"]["code"] == "invalid_workspace"
+    assert git(bare, "show-ref") == before
+
+
+@pytest.mark.parametrize("value", ["", "null"])
+def test_null_entities_in_workspace_can_be_saved(client, joined, as_, value):
+    from workspace_helpers import commit_all
+
+    bare, work = joined
+    as_("julien.h")
+    path = work / "atlas.yaml"
+    before = path.read_text(encoding="utf-8")
+    text = re.sub(r"(?m)^entities:.*$", f"entities: {value} # vide", before)
+    path.write_text(text, encoding="utf-8")
+    commit_all(work, "Entités nulles")
+    git(work, "push", "origin", "main")
+    assert client.post("/api/workspaces/groupe-nordis/sync").status_code == 200
+    state = client.get(ADMIN).json()
+    assert state["entities"] == []
+    response = post(client, state, ["nordis-uk"])
+    assert response.status_code == 201, response.text
+    after = git(bare, "show", "main:atlas.yaml")
+    assert after == text.replace(f"entities: {value} # vide", "entities: [nordis-uk] # vide")
+
+
+@pytest.mark.parametrize("blob", [b"entities: texte\n", b"entities: {a: b}\n", b"- une-liste\n",
+                                  b"[yaml: invalide", b"\xff"])
+def test_invalid_local_meta_is_reported_by_api(client, joined, as_, blob):
+    from skifer_atlas.workspaces import repo_dir
+
+    bare, _ = joined
+    as_("julien.h")
+    state = client.get(ADMIN).json()
+    before = git(bare, "show-ref")
+    (repo_dir("groupe-nordis") / "atlas.yaml").write_bytes(blob)
+    response = post(client, state, ["nordis-uk"])
+    assert response.status_code == 422, response.text
+    assert response.json()["detail"]["code"] == "invalid_workspace"
+    assert git(bare, "show-ref") == before
+
+
+def test_omitted_entity_value_without_spaces():
+    assert _append_entities("entities:\nname: x\n", ["nordis-uk"]) == (
+        "entities: [nordis-uk]\nname: x\n")

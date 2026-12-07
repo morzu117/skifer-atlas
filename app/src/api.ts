@@ -414,6 +414,7 @@ export type Governance = {
 };
 
 export type AdminState = {
+  entities?: string[];
   governance: Governance;
   base_digest: string;
   warnings: string[];
@@ -554,6 +555,7 @@ export type ProposalReview = { account: string; state: string; submitted_at: str
 
 export type ProposalDetail = ProposalItem & {
   justification: string;
+  block?: { paths?: string[] };
   content?: string | null;
   revisions?: { rank: number; commit: string; date: string; author: string; note: string; differences: number }[];
   reviews: ProposalReview[];
@@ -823,8 +825,8 @@ export const api = {
   forgetDraftCredential: (id: string, accessPoint: string) =>
     request<{ removed: boolean }>(`${ws(id)}/access-point-draft/credentials/${encodeURIComponent(accessPoint)}`, { method: "DELETE" }),
   admin: (id: string) => request<AdminState>(`${ws(id)}/admin`),
-  saveGovernance: (id: string, governance: Governance, baseDigest: string) =>
-    request<AdminSaved>(`${ws(id)}/admin/governance`, post({ governance, base_digest: baseDigest })),
+  saveGovernance: (id: string, governance: Governance, baseDigest: string, entitiesAdded: string[] = []) =>
+    request<AdminSaved>(`${ws(id)}/admin/governance`, post({ governance, base_digest: baseDigest, entities_added: entitiesAdded })),
   autoSync: (id: string, force = false) => request<{ status: string; commit?: string; advanced?: boolean }>(`${ws(id)}/sync/auto${force ? "?force=true" : ""}`, post({})),
   sync: (id: string) => request<SyncResult>(`${ws(id)}/sync`, post({})),
 };

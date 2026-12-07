@@ -37,11 +37,11 @@ Ajout seul pour commencer ; par la proposition de gouvernance, comme le reste de
   - validation à la saisie, avec les mêmes règles que le serveur et des messages en français ;
   - une entité ajoutée apparaît dans la liste avec le badge « Nouvelle » jusqu'à l'enregistrement. « Annuler » la retire.
 - Une entité ajoutée est tout de suite proposée dans le formulaire d'un membre (« Entité »), avant même l'enregistrement, comme un domaine ajouté.
-- « Enregistrer les paramètres » envoie `entities_added`. Le résultat (proposition créée, ou fusionnée si le référent est seul) s'affiche comme aujourd'hui.
+- Le bouton d'enregistrement, « Enregistrer et fusionner » (référent seul) ou « Enregistrer et créer la proposition » (ADR 0021), envoie `entities_added`. Le résultat (proposition créée, ou fusionnée si le référent est seul) s'affiche comme aujourd'hui.
 - Maquette `docs/design/screens/10.7-administration.html` et section 10.7 du style guide complétées ; toute couleur ou taille passe par les tokens.
 
 ## Critères d'acceptation
-1. Le référent seul ajoute `nordis-de` puis enregistre : la proposition est fusionnée et `atlas.yaml` sur la branche principale liste `nordis-de` après les entités existantes. Le reste du fichier est inchangé.
+1. Le référent seul ajoute `nordis-de` puis clique « Enregistrer et fusionner » : la proposition est fusionnée et `atlas.yaml` sur la branche principale liste `nordis-de` après les entités existantes. Le reste du fichier est inchangé.
 2. Après la fusion, « Nouvelle déclinaison » sur la fiche d'un KPI propose `nordis-de`, et la déclinaison se crée.
 3. Avec un autre référent, la proposition reste ouverte. Sa justification contient « Entité « nordis-de » ajoutée. ». Le diff de la proposition montre `atlas.yaml`.
 4. Un identifiant invalide (majuscules, espace, déjà présent, `groupe`) est refusé à la saisie et, par l'API, en 422 `invalid_entity`, sans rien écrire.
@@ -58,3 +58,9 @@ Ajout seul pour commencer ; par la proposition de gouvernance, comme le reste de
 
 ## Estimation
 **S** à **M**.
+
+## Mise en œuvre
+
+7 décembre 2026. `core/src/skifer_atlas/admin.py`, `api/routes/governance.py` et `proposals/create.py` exposent les entités, valident les ajouts sur la branche principale et les incluent dans la proposition et sa justification. L'écriture initiale sérialise tout le YAML : pour préserver les octets hors de la liste, l'ajout modifie uniquement le texte de la séquence existante, y compris pour les listes compactes et les fins de ligne CRLF. Les identifiants interprétés spécialement par YAML sont cités.
+
+`app/src/screens/Administration.tsx` et `app/src/api.ts` gèrent la liste, le formulaire, l'annulation, le brouillon et l'envoi. Le diff graphique des propositions ne couvre pas la gouvernance : `app/src/screens/Proposals.tsx` affiche donc les chemins du bloc de proposition, dont `atlas.yaml`. La maquette et le guide 10.7 documentent le geste. Les tests ciblés sont dans `core/tests/repo/test_admin_entities.py`, `app/src/screens/Administration.test.tsx` et `app/src/screens/Proposals.test.tsx`.

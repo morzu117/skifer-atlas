@@ -72,6 +72,15 @@ def run_git(args: list[str], cwd: Path | None = None, timeout: int = TIMEOUT,
             env: dict[str, str] | None = None, token: str | None = None,
             encoding: str = "utf-8") -> str:
     """Sortie standard d'une commande git ; lève `RepoError` si elle échoue."""
+    result = _run_git(args, cwd, timeout, error_code, input=input, env=env, token=token,
+                      encoding=encoding)
+    assert isinstance(result, str)
+    return result
+
+
+def _run_git(args: list[str], cwd: Path | None, timeout: int, error_code: str, *,
+             input: str | None = None, env: dict[str, str] | None = None,
+             token: str | None = None, encoding: str = "utf-8", raw: bool = False) -> str | bytes:
     git_version()
     command = ["git", "-c", "protocol.allow=never", "-c", "protocol.https.allow=always",
                "-c", "protocol.ssh.allow=always", "-c", "i18n.logOutputEncoding=UTF-8",
@@ -83,15 +92,19 @@ def run_git(args: list[str], cwd: Path | None = None, timeout: int = TIMEOUT,
         command += ["-c", "credential.helper=", "-c", f"credential.helper={_CREDENTIAL_HELPER}"]
         environment["ATLAS_GIT_TOKEN"] = token
     try:
-        result = subprocess.run([*command, *args], cwd=cwd, capture_output=True, text=True,
-                                check=False, timeout=timeout, env=environment, input=input,
-                                encoding=encoding)
+        result = subprocess.run([*command, *args], cwd=cwd, capture_output=True, text=not raw,
+                                check=False, timeout=timeout, env=environment,
+                                input=input.encode(encoding) if raw and input is not None else input,
+                                encoding=None if raw else encoding)
     except subprocess.TimeoutExpired as error:
         raise RepoError("git_timeout", f"git {args[0]} n'a pas répondu en {timeout} s.") from error
     if result.returncode != 0:
-        detail = (result.stderr or result.stdout).strip().splitlines()
+        error_output = result.stderr or result.stdout
+        if isinstance(error_output, bytes):
+            error_output = error_output.decode(encoding, errors="replace")
+        detail = error_output.strip().splitlines()
         message = detail[-1] if detail else "?"
-        output = (result.stderr or result.stdout).strip()
+        output = error_output.strip()
         message = mask_secrets(message, token)
         output = mask_secrets(output, token)
         raise RepoError(error_code, f"git {args[0]} a échoué : {message}", output=output)
@@ -232,3 +245,10 @@ def head(repo: Path) -> str:
 def show(repo: Path, revision: str, path: str) -> str:
     return run_git(["show", f"{revision}:{path}"], repo, error_code="not_found",
                    encoding="utf-8")
+
+
+def show_bytes(repo: Path, revision: str, path: str) -> bytes:
+    """Lit un blob sans normaliser les fins de ligne."""
+    result = _run_git(["show", f"{revision}:{path}"], repo, TIMEOUT, "not_found", raw=True)
+    assert isinstance(result, bytes)
+    return result

@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <title>Administration de l'espace</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap">
+<link rel="stylesheet" href="../tokens.css">
 <style>
 body{margin:0;background:#F3F7F6;color:#14302F;font-family:Inter,system-ui,sans-serif}
 a{color:#1C4F4D}a:hover{color:#297E76}
@@ -43,6 +44,12 @@ a{color:#1C4F4D}a:hover{color:#297E76}
     </div>
 
     <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px;">
+
+      <section aria-labelledby="entities-title" style="display:flex;flex-direction:column;gap:var(--atlas-space-3);padding:var(--atlas-space-4);background:var(--atlas-panel);border:var(--atlas-border) solid var(--atlas-line);border-radius:var(--atlas-radius-md)">
+        <div><h2 id="entities-title">Entités</h2><button type="button">+ Entité</button></div>
+        <ul><li><code>nordis-fr</code></li><li><code>nordis-de</code> <span>Nouvelle</span> <button type="button">Annuler</button></li></ul>
+        <label for="entity-id">Identifiant de l'entité</label><input id="entity-id" aria-describedby="entity-help"><span id="entity-help">Minuscules, chiffres et tirets, ex. nordis-de.</span><button type="button">Ajouter</button>
+      </section>
 
       <section style="display: flex; flex-direction: column; gap: 12px; padding: 18px; background: #FFFFFF; border: 1px solid #D6E3E0; border-radius: 12px;">
         <div style="display: flex; justify-content: space-between; align-items: center;">
@@ -119,7 +126,7 @@ a{color:#1C4F4D}a:hover{color:#297E76}
 
     <div style="display: flex; justify-content: flex-end; gap: 8px;">
       <button style="display: inline-flex; align-items: center; min-height: 44px; padding: 0 16px; border-radius: 8px; border: 1px solid #D6E3E0; background: #FFFFFF; color: #14302F; font-weight: 600; font-size: 14px; font-family: inherit; cursor: pointer;">Annuler</button>
-      <button style="display: inline-flex; align-items: center; min-height: 44px; padding: 0 16px; border-radius: 8px; border: 0; background: #1C4F4D; color: #FFFFFF; font-weight: 600; font-size: 14px; font-family: inherit; cursor: pointer;">Enregistrer les paramètres</button>
+      <button style="display: inline-flex; align-items: center; min-height: 44px; padding: 0 16px; border-radius: 8px; border: 0; background: #1C4F4D; color: #FFFFFF; font-weight: 600; font-size: 14px; font-family: inherit; cursor: pointer;">Enregistrer et créer la proposition</button>
     </div>
   </main>
 </div>
