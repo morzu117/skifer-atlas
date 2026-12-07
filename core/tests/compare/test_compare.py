@@ -25,6 +25,7 @@ from skifer_atlas.compare import (
 from skifer_atlas.compare.reconcile import dimension_value, keyed, summarize
 from skifer_atlas.compare.service import prepare_in
 from skifer_atlas.connectors.base import QueryResult
+from skifer_atlas.index.schema import connect as connect_index
 from skifer_atlas.index.summary import _last_comparison
 from skifer_atlas.repo.git import RepoError
 
@@ -699,28 +700,53 @@ def test_cli_compare_errors(capsys, space):
                  "--scope", SCOPE]) == 1
 
 
-def test_concurrent_reads_of_the_history(tmp_path):
-    """L'index existe (catalogue) sans le schéma `results` : les premières lectures
-    simultanées (historique, dernier résultat du catalogue, résumé de la fiche) le créent
-    chacune. `matrix` passe par le même `ensure_schema`, mais lit aussi l'index. Sans verrou, DuckDB répondait « Catalog write-write
-    conflict » (500 à l'ouverture de l'écran Comparaison)."""
+def test_concurrent_reads_of_the_history(tmp_path, monkeypatch):
+    """Huit lectures simultanées d'un index sans résultats (historique, dernier résultat du
+    catalogue, résumé de la fiche), dont la première initialise le schéma `results`. Sans
+    verrou, DuckDB répondait « Catalog write-write conflict » (500 à l'ouverture de l'écran
+    Comparaison). Les lectures passent par les ouvertures de production (`dbfile.open_db`) ;
+    simuler le conflit « Unique file handle conflict » dès que deux ouvertures se chevauchent
+    rend un contournement du verrou reproductible, quelle que soit la vitesse de la machine
+    (issue #255)."""
+    real_connect = duckdb.connect
+    entered = threading.Event()
+    overlap = threading.Event()
+    guard = threading.Lock()
+    first_opening = True
+
+    def checked_connect(*args, **kwargs):
+        nonlocal first_opening
+        with guard:
+            first = first_opening
+            if first:
+                first_opening = False
+                entered.set()
+            elif entered.is_set():
+                overlap.set()
+                raise duckdb.ResourceInUseException("Unique file handle conflict (simulé)")
+        if first:
+            overlap.wait(0.5)
+            entered.clear()
+        return real_connect(*args, **kwargs)
+
     errors: list[Exception] = []
     for attempt in range(10):
         db = tmp_path / f"index-{attempt}.duckdb"
-        duckdb.connect(str(db)).close()  # l'index du catalogue, sans comparaison
+        real_connect(str(db)).close()  # l'index du catalogue, sans comparaison
+        monkeypatch.setattr(duckdb, "connect", checked_connect)
         start = threading.Barrier(8)
 
         def read(index, db=db, start=start):
             try:
                 start.wait()
                 if index % 2:
-                    store.history(db)
+                    assert store.history(db) == []
                 else:  # catalogue et fiche lisent sur la connexion de l'index
-                    with duckdb.connect(str(db)) as connection:
+                    with connect_index(db) as connection:
                         if index % 4:
-                            store.latest(connection)
+                            assert store.latest(connection) == []
                         else:
-                            _last_comparison(connection, "revenu-net", 4)
+                            assert _last_comparison(connection, "revenu-net", 4) is None
             except Exception as error:  # noqa: BLE001 — remonté par l'assertion
                 errors.append(error)
 
