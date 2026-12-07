@@ -65,8 +65,12 @@ def prepare_in(root: Path, request: CompareRequest, workspace_id: str | None,
                  if p.entity == entity and p.platform == target and
                  (p.platform != "rest" or platform == "duckdb")]
         if not found:
+            found = [p for p in points.access_points
+                     if p.entity is None and p.platform == target]
+        if not found:
             raise RepoError("no_access_point", f"Aucun point d'accès {platform} déclaré pour "
-                            f"l'entité « {entity} ».")
+                            f"l'entité « {entity} » ni point « Groupe ». Déclarez un point "
+                            "pour cette entité ou un point « Groupe ».")
         if len(found) > 1:
             raise RepoError("ambiguous_access_point", f"Plusieurs points d'accès {platform} "
                             f"pour « {entity} » ({', '.join(p.id for p in found)}) : en "
@@ -258,7 +262,9 @@ def preview_comparison(workspace_id: str, request: CompareRequest) -> dict:
     prepared = prepare_in(repo_dir(workspace_id), request, workspace_id, data is not None)
     return {
         "alerts": prepared.alerts(),
-        "plans": [{"entity": p.entity, "platform": p.platform, "access_point": p.access_point}
+        "plans": [{"entity": p.entity, "platform": p.platform, "access_point": p.access_point,
+                   "access_point_group": (connections.access_point(workspace_id, p.access_point).entity is None
+                                          if p.access_point else False)}
                   for p in prepared.plans],
         "tolerance": prepared.tolerance,
         "granularity": prepared.granularity,

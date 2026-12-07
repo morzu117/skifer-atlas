@@ -11,6 +11,8 @@ const KNOWN: Record<string, Explained> = {
   workspace_folder_locked: { title: "Dossier local encore utilisé", text: "Le dossier local de cet ancien espace est encore utilisé par un autre programme : fermez-le, puis réessayez." },
   oauth_client_required: { title: "Client OAuth absent", text: "Le point d'accès doit être complété par une proposition avec un client OAuth Google." },
   invalid_access_point: { title: "Point d'accès invalide", text: "" },
+  no_access_point: { title: "Point d’accès absent", text: "" },
+  ambiguous_access_point: { title: "Plusieurs points d’accès possibles", text: "" },
   git_missing: {
     title: "Git est introuvable sur ce poste",
     text: "Installez Git (git-scm.com), puis relancez Skifer Atlas.",
@@ -239,7 +241,7 @@ export function explain(error: unknown): Explained {
   if (error instanceof ApiError) {
     // Messages du serveur, en français et sans sortie de git : ils disent quel compte,
     // ou quelle adresse origin (identifiant masqué), est en cause.
-    if (error.code === "remote_partial" || error.code === "origin_conflict" || error.code === "invalid_access_point" || error.code === "workspace_folder_locked") {
+    if (error.code === "remote_partial" || error.code === "origin_conflict" || error.code === "invalid_access_point" || error.code === "workspace_folder_locked" || error.code === "no_access_point" || error.code === "ambiguous_access_point") {
       return { title: KNOWN[error.code].title, text: error.message };
     }
     // La raison du refus (décompte, changements demandés, aucun habilité) précède la consigne.

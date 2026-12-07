@@ -245,7 +245,7 @@ export type ComparisonRequest = {
 
 export type ComparisonPreview = {
   alerts: ComparisonAlert[];
-  plans: { entity: string; platform: string; access_point: string | null }[];
+  plans: { entity: string; platform: string; access_point: string | null; access_point_group: boolean }[];
   tolerance: number;
   granularity: string[];
   missing_access: MissingAccess[];

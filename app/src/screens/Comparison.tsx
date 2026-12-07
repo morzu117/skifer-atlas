@@ -359,6 +359,7 @@ function LaunchForm({ ws, setup, onFinished }: { ws: Workspace; setup: Compariso
         {setup.variants.length === 0 && <p className="muted">Ce KPI n'a pas de déclinaison.</p>}
         {setup.variants.map((v) => {
           const reason = `launch-reason-${v.entity}`;
+          const plan = preview?.kind === "ready" ? preview.value.plans.find((p) => p.entity === v.entity) : undefined;
           return (
             <div key={v.entity} className="launch-variant">
               <label className="check">
@@ -374,6 +375,7 @@ function LaunchForm({ ws, setup, onFinished }: { ws: Workspace; setup: Compariso
                 {v.entity}
                 <span className="muted launch-platform"> · {platformLabel(v.platform)}</span>
               </label>
+              {plan?.access_point && <p className="muted">Point d’accès : {plan.access_point}{plan.access_point_group && " · Groupe"}</p>}
               {v.unavailable && (
                 <p id={reason} className="launch-reason">
                   Non comparable : {v.unavailable}

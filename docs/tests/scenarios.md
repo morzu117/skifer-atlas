@@ -65,6 +65,7 @@ La CI [tests.yml](../../.github/workflows/tests.yml) lance les trois niveaux (co
 | 0039 | 8 | 8 | 0 | 0 | 0 |
 | 0040 | 5 | 5 | 0 | 0 | 0 |
 | 0041 | 6 | 6 | 0 | 0 | 0 |
+| 0042 | 4 | 4 | 0 | 0 | 0 |
 | ADR 0040 | 2 | 1 | 0 | 1 | 0 |
 | ADR 0049 | 1 | 1 | 0 | 0 | 0 |
 | ADR 0055 | 1 | 1 | 0 | 0 | 0 |
@@ -73,7 +74,7 @@ La CI [tests.yml](../../.github/workflows/tests.yml) lance les trois niveaux (co
 | ADR 0086 | 4 | 4 | 0 | 0 | 0 |
 | RAF | 11 | 7 | 0 | 4 | 0 |
 | CTA | 16 | 16 | 0 | 0 | 0 |
-| **Total** | **403** | **321** | **13** | **69** | **0** |
+| **Total** | **407** | **325** | **13** | **69** | **0** |
 
 Lecture : « Test front e2e » compte les vérifications citées par un parcours Playwright, « Vitest seulement » celles qui n'ont qu'un test de composant. « Sans test front » regroupe les deux sections finales ; « dont testables » en est la part qui a une surface à l'écran.
 
@@ -2991,6 +2992,50 @@ Plan 0041, critère 6 et « App » (« tout de suite proposée dans le formulair
 - **Alors** « Entité » du formulaire « Nouveau membre » propose nordis-it
 - **Quand** j'invite Lucia B. (`lucia.b`) dans nordis-it puis clique « Enregistrer et fusionner »
 - **Alors** la proposition est fusionnée : l'API renvoie les entités suivies de nordis-it, et le membre lucia.b a l'entité nordis-it
+
+## Plan 0042 — Un point d'accès « Groupe » pour toutes les entités
+
+`app/e2e/point-groupe.spec.ts` (Chromium). Chaque test a sa copie isolée de Groupe Nordis sur le serveur sans données locales (8793, julien.h) : avant publication, `access_points.yaml` est réécrit avec les seuls points du scénario, copiés de dbx-fr (faux Databricks, 8796) ou des points Snowflake de la démo, avec ou sans entité. Un point sans entité est un point « Groupe » (ADR 0090). nordis-fr et nordis-de lisent Databricks, nordis-es Snowflake. Le faux ne calcule pas le SQL métier : il rend mois/ca, si bien que les requêtes des deux déclinaisons partent sur le point retenu et en reviennent, puis le rapprochement échoue faute des colonnes du KPI.
+
+### S-0042-01 — Un seul point « Groupe » : une connexion, deux déclinaisons lancées sur ce point
+Plan 0042, critère 1 ; ADR 0090 et 0012 ; guide de style 10.5 et 10.6 · Test : `app/e2e/point-groupe.spec.ts` › `[S-0042-01]`
+- **Étant donné** une copie isolée dont `access_points.yaml` ne déclare qu'un point Databricks `dbx-groupe`, sans entité
+- **Quand** j'ouvre Mes connexions
+- **Alors** le tableau a une seule ligne, « Groupe · OAuth », « Jamais connecté »
+- **Quand** je clique « Se connecter » (Databricks · dbx-groupe) et que l'OAuth du faux Databricks aboutit dans la fenêtre ouverte
+- **Alors** la ligne affiche « Connecté · session OAuth », après une seule autorisation
+- **Quand** j'ouvre Comparaison, décoche toutes les déclinaisons puis coche nordis-fr et nordis-de
+- **Alors** l'aperçu répond 200 ; sous chacune des deux, le panneau de lancement affiche « Point d’accès : dbx-groupe · Groupe » ; ni « Connexion requise », ni « Point d’accès absent », ni « Plusieurs points d’accès possibles » ; « Lancer la comparaison » est actif ; axe-core ne relève aucune violation sérieuse ou critique
+- **Quand** je clique « Lancer la comparaison »
+- **Alors** le lancement répond 202, une seule barre « Databricks · nordis-fr, nordis-de » s'affiche, puis « Relancer » ; aucune nouvelle fenêtre ni autorisation, aucune demande de connexion
+- **Et** l'exécution enregistrée compte quatre requêtes, canonique puis déclinaison pour chaque entité, toutes sur `dbx-groupe`, « done », trois lignes chacune ; le faux Databricks en a reçu quatre ; l'erreur éventuelle n'est pas un accès manquant
+- Limite : le faux Databricks ne calcule pas le SQL métier, la comparaison finit donc en échec au rapprochement. Les résultats arrivent bien de la plateforme pour les deux déclinaisons, mais aucun pourcentage de validation n'est vérifié ; `core/tests/compare/test_group_access.py` couvre l'exécution sur les points retenus.
+
+### S-0042-02 — Le point propre à l'entité passe avant le point « Groupe »
+Plan 0042, critère 2 ; ADR 0090 (« Conséquences ») · Tests : `app/e2e/point-groupe.spec.ts` › `[S-0042-02]` (deux tests)
+- **Étant donné** une copie isolée qui déclare `dbx-fr` (entité nordis-fr) et `dbx-groupe` (sans entité), tous deux Databricks
+- **Quand** j'ouvre Comparaison et coche nordis-fr et nordis-de
+- **Alors** nordis-fr affiche « Point d’accès : dbx-fr », sans « Groupe », et nordis-de « Point d’accès : dbx-groupe · Groupe » ; axe-core ne relève aucune violation sérieuse ou critique
+- **Quand** je clique « Se connecter à dbx-fr », puis « Se connecter à dbx-groupe » dans le bandeau « Connexion requise », et que chaque OAuth aboutit
+- **Alors** le bandeau disparaît ; « Lancer la comparaison » répond 202 et l'exécution enregistrée place nordis-fr sur `dbx-fr` et nordis-de sur `dbx-groupe`, des deux côtés
+- **Étant donné** la démo telle quelle, un point par entité (dbx-fr, snow-de, snow-es)
+- **Quand** j'ouvre Comparaison
+- **Alors** nordis-de est non comparable (aucun point Databricks), nordis-fr affiche « Point d’accès : dbx-fr » et nordis-es « Point d’accès : snow-es » ; aucune ligne de point d'accès ne porte « · Groupe »
+- Limite : entre deux connexions OAuth, le test attend que le port de retour 127.0.0.1:8020 soit libéré : le serveur le ferme en tâche de fond après le succès, et une connexion lancée aussitôt est refusée (« Une connexion OAuth est déjà en cours »).
+
+### S-0042-03 — Deux points « Groupe » sans point propre : ambiguïté qui les nomme
+Plan 0042, critère 3 ; ADR 0090 · Test : `app/e2e/point-groupe.spec.ts` › `[S-0042-03]`
+- **Étant donné** une copie isolée qui déclare `dbx-groupe-a` et `dbx-groupe-b`, Databricks, sans entité, et aucun point propre
+- **Quand** j'ouvre Comparaison
+- **Alors** nordis-fr et nordis-de sont décochées et inactives ; sous chacune, « Non comparable : … » nomme l'entité, `dbx-groupe-a` et `dbx-groupe-b`, sans code technique, et sert de description accessible à la case ; aucune ligne « Point d’accès » ; « Lancer la comparaison » est inactif ; axe-core ne relève aucune violation sérieuse ou critique
+- **Et** l'aperçu demandé pour nordis-fr et nordis-de répond 422 `ambiguous_access_point`, dont le message nomme les deux points
+
+### S-0042-04 — Aucun point : le message cite le point de l'entité et le point « Groupe »
+Plan 0042, critère 4 ; ADR 0090 · Test : `app/e2e/point-groupe.spec.ts` › `[S-0042-04]`
+- **Étant donné** une copie isolée qui ne déclare que snow-de et snow-es, aucun point Databricks
+- **Quand** j'ouvre Comparaison
+- **Alors** nordis-fr et nordis-de sont décochées et inactives ; sous chacune, « Non comparable : … » nomme l'entité et dit qu'on peut déclarer un point pour cette entité ou un point « Groupe », sans code technique ; nordis-es reste cochée et affiche « Point d’accès : snow-es » ; axe-core ne relève aucune violation sérieuse ou critique
+- **Et** l'aperçu demandé pour nordis-fr et nordis-de répond 422 `no_access_point`, dont le message cite le point « Groupe »
 
 ## Sans test front, et pourquoi
 

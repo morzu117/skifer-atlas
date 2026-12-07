@@ -65,8 +65,8 @@ def test_preview_reports_alerts_without_running_anything(client, local):
     assert [(a["code"], a["entity"], a["nodes"]) for a in preview["alerts"]] == [
         ("undeclared_override", "nordis-de", ["semantics.timezone", "n02"])]
     assert preview["plans"] == [
-        {"entity": "nordis-de", "platform": "databricks", "access_point": None},
-        {"entity": "nordis-fr", "platform": "databricks", "access_point": None}]
+        {"entity": "nordis-de", "platform": "databricks", "access_point": None, "access_point_group": False},
+        {"entity": "nordis-fr", "platform": "databricks", "access_point": None, "access_point_group": False}]
     assert (preview["tolerance"], preview["granularity"]) == (1.5, ["mois_fiscal", "entite"])
 
     path = repo_dir("groupe-nordis") / "kpis" / "revenu-net.yaml"
@@ -92,6 +92,21 @@ def test_preview_lists_missing_access(client):
     assert [p["access_point"] for p in preview["plans"]] == ["dbx-de", "dbx-fr"]
     assert [(m["access_point"], m["code"]) for m in preview["missing_access"]] == [
         ("dbx-fr", "not_connected")]
+
+
+def test_preview_identifies_group_access_point(client):
+    points = [{"id": "dbx-groupe", "platform": "databricks",
+               "host": "https://adb-1.2.azuredatabricks.net", "warehouse_id": "abc",
+               "owner": "claire.m"}]
+    (repo_dir("groupe-nordis") / "access_points.yaml").write_text(
+        yaml.safe_dump({"access_points": points}), encoding="utf-8")
+    preview = client.post(f"{COMPARISONS}/preview", json=BODY).json()
+    assert [(p["access_point"], p["access_point_group"]) for p in preview["plans"]] == [
+        ("dbx-groupe", True), ("dbx-groupe", True)]
+    assert [m["access_point"] for m in preview["missing_access"]] == ["dbx-groupe"]
+    Vault().put("groupe-nordis", "dbx-groupe", Credential(
+        "pat", "dapi-test", host="https://adb-1.2.azuredatabricks.net"))
+    assert client.post(f"{COMPARISONS}/preview", json=BODY).json()["missing_access"] == []
 
 
 def test_divergent_node_is_named_and_matrix_has_domain_labels(client, local):
