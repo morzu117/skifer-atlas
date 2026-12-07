@@ -13,7 +13,7 @@ Shapée le 5 décembre 2026 : plan 0039, ADR 0087.
 Ajout d'une entité shapé le 7 décembre 2026 : plan 0041, ADR 0089. Restent à shaper :
 
 1. **Renommer ou retirer une entité**, avec ce que deviennent ses déclinaisons, ses membres et ses points d'accès.
-2. **Nom lisible d'une entité** (« Nordis Allemagne » pour `nordis-de`) : changement du format d'`atlas.yaml` et des écrans qui affichent une entité.
+2. ~~Nom lisible d'une entité~~ : livré avec la feature 4 (plan 0044).
 
 ## 3. Moins de justifications à ressaisir
 
@@ -25,4 +25,6 @@ Décisions du 7 décembre 2026 :
 
 1. Un point d'accès sans entité (« Groupe ») sert toutes les entités, et le point propre à une entité passe avant lui : plan 0042, ADR 0090.
 2. Modifier (et retirer) un point d'accès depuis l'écran Connexions : plan 0043, ADR 0091.
-3. Le périmètre d'une entité et son nom lisible arrivent ensemble, en un seul changement du format d'`atlas.yaml` : une entité devient un objet `{id, label, perimeter}`, avec compatibilité pour les listes actuelles. Le propriétaire n'a pas d'avis ; c'est la recommandation qui est retenue. Le plan est à écrire.
+3. Le périmètre d'une entité et son nom lisible arrivent ensemble, en un seul changement du format d'`atlas.yaml` : une entité devient un objet `{id, label, perimeter}`, avec compatibilité pour les listes actuelles. Le propriétaire n'a pas d'avis ; c'est la recommandation qui est retenue : plan 0044, ADR 0092.
+
+Feature 4 livrée en 0.2.6.
