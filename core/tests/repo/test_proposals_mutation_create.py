@@ -555,6 +555,7 @@ def test_replacing_access_point_preserves_other_points(client, joined, as_):
     commit_all(work, "Registre existant")
     git(work, "push", "--quiet", "origin", "main")
     replacement = {**point, "warehouse_id": "nouveau"}
+    del replacement["entity"]  # Groupe
     response = client.post("/api/workspaces/groupe-nordis/connections", json={
         "access_point": replacement, "justification": "Changement"})
     assert response.status_code == 201, response.text
@@ -725,3 +726,49 @@ def test_graph_error_rejects_otherwise_valid_document(client, joined, as_):
         "issues": [{"path": "/graph/nodes/0", "node_id": "n01", "code": "branch_not_merged",
                     "message": "La sortie de n01 part vers n02, n99 ; la branche n99 ne rejoint "
                                "pas les autres par une jointure ou une union.", "severity": "error"}]}
+
+
+def test_removal_and_platform_frozen(client, joined, as_):
+    from workspace_helpers import commit_all
+
+    bare, work = joined
+    as_("julien.h")
+    point = {"id": "dbx-fr", "platform": "databricks", "host": "https://adb.example.com",
+             "warehouse_id": "abc123", "entity": "nordis-fr", "owner": "claire.m"}
+    (work / "access_points.yaml").write_text(yaml.safe_dump({"schema_version": 1,
+        "access_points": [point]}), encoding="utf-8")
+    governance_path = work / "governance.yaml"
+    governance = yaml.safe_load(governance_path.read_text(encoding="utf-8"))
+    governance["members"].append({"account": "lecteur.test", "name": "Lecteur",
+                                  "roles": [{"role": "lecteur"}]})
+    governance_path.write_text(yaml.safe_dump(governance, allow_unicode=True), encoding="utf-8")
+    commit_all(work, "Registre")
+    git(work, "push", "--quiet", "origin", "main")
+    path = "/api/workspaces/groupe-nordis/connections"
+    denied = client.post(path, json={"access_point": {"id": "dbx-fr", "platform": "snowflake",
+                                                     "host": "https://nordis.snowflakecomputing.com",
+                                                     "owner": "claire.m"},
+                                     "justification": "Changer"})
+    assert denied.status_code == 422
+    assert denied.json()["detail"]["code"] == "invalid_access_point"
+    assert client.post(f"{path}/absent/removal", json={"justification": "Motif"}).status_code == 404
+    assert client.post(f"{path}/dbx-fr/removal", json={"justification": "  "}).status_code == 422
+    as_("lecteur.test")
+    assert client.post(f"{path}/dbx-fr/removal", json={"justification": "Doublon"}).status_code == 403
+    as_("julien.h")
+    from skifer_atlas.vault import Credential, Vault
+
+    vault = Vault()
+    vault.put("groupe-nordis", "dbx-fr", Credential("pat", "secret"))
+    response = client.post(f"{path}/dbx-fr/removal", json={"justification": "Doublon"})
+    assert response.status_code == 201, response.text
+    detail = client.get("/api/workspaces/groupe-nordis/proposals/1").json()
+    assert detail["block"]["removed"] is True
+    assert yaml.safe_load(git(bare, "show", "prop/access-point-dbx-fr-1:access_points.yaml"))["access_points"] == []
+    assert vault.get("groupe-nordis", "dbx-fr") is not None
+    merged = client.post("/api/workspaces/groupe-nordis/proposals/1/merge")
+    assert merged.status_code == 200, merged.text
+    assert vault.get("groupe-nordis", "dbx-fr") is not None
+    listed = client.get(path)
+    assert listed.status_code == 200 and listed.json() == []
+    assert vault.get("groupe-nordis", "dbx-fr") is None

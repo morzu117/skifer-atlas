@@ -876,12 +876,13 @@ describe("mes connexions : échecs et actions secondaires", () => {
     expect(await screen.findByText("Accès retiré du coffre.")).toHaveClass("tone-ok");
   });
 
-  it("une plateforme retirée par le référent n'offre aucune action", async () => {
+  it("une plateforme retirée par le référent garde les actions de gestion", async () => {
     server([connection({ access_point: "dbx-fr", allowed: false })]);
     render(screenFor());
     const line = await row(/Claire M\./);
     expect(line).toHaveTextContent("Plateforme retirée par le référent");
-    expect(within(line).queryByRole("button")).toBeNull();
+    expect(within(line).queryByRole("button", { name: /Se connecter|Tester|Révoquer/ })).toBeNull();
+    expect(within(line).getByRole("button", { name: "Retirer le point d'accès dbx-fr" })).toBeEnabled();
   });
 
   it("token personnel : Annuler referme le champ ; un refus du coffre est expliqué et le champ vidé", async () => {
@@ -1136,4 +1137,32 @@ describe("BigQuery (plan 0037)", () => {
     await screen.findByText(/Proposition n° 42 ouverte/);
     expect(api.calls.find((c) => c.path === `${API}/connections` && c.method === "POST")?.body).toEqual({ access_point: point, justification: "Pour les analyses" });
   });
+});
+
+it("modifie ou retire un point déclaré avec justification", async () => {
+  const user = userEvent.setup();
+  const declaration = { id: "dbx-fr", platform: "databricks", host: "https://adb-1.azuredatabricks.net", warehouse_id: "abc123", schema: "gold.finance", entity: "nordis-fr", owner: "claire.m", freshness: "Quotidienne · 06:10" };
+  const calls = server([connection({ declaration })], ({ method, path }) => method === "POST" && path.endsWith("/removal") ? { json: { id: 8, title: "Retrait" } } : method === "POST" && path === `${API}/connections` ? { json: { id: 7, title: "Modification" } } : undefined);
+  render(screenFor());
+  await user.click(await screen.findByRole("button", { name: "Modifier le point d'accès dbx-fr" }));
+  expect(screen.getByRole("heading", { name: "Modifier le point d'accès dbx-fr" })).toBeInTheDocument();
+  expect(screen.getByLabelText("Identifiant")).toHaveValue("dbx-fr");
+  expect(screen.getByLabelText("Identifiant")).toHaveAttribute("readonly");
+  expect(screen.getByLabelText(/Plateforme \(autorisées/)).toBeDisabled();
+  await user.type(screen.getByLabelText("Justification"), "Corriger");
+  expect(screen.getByRole("button", { name: "Proposer la modification" })).toBeDisabled();
+  await user.selectOptions(screen.getByLabelText("Entité"), "");
+  expect(screen.getByRole("button", { name: "Proposer la modification" })).toBeEnabled();
+  await user.click(screen.getByRole("button", { name: "Proposer la modification" }));
+  expect(await screen.findByText(/Proposition n° 7 ouverte/)).toBeInTheDocument();
+  const modification = calls.calls.find((call) => call.method === "POST" && call.path === `${API}/connections`);
+  expect(modification).toBeDefined();
+  await user.click(screen.getByRole("button", { name: "Retirer le point d'accès dbx-fr" }));
+  expect(screen.getByRole("complementary", { name: "Retirer le point d'accès dbx-fr ?" })).toBeInTheDocument();
+  expect(screen.getByRole("heading", { name: "Retirer le point d'accès dbx-fr ?" })).toBeInTheDocument();
+  const submit = screen.getByRole("button", { name: "Proposer le retrait" });
+  expect(submit).toBeDisabled();
+  await user.type(screen.getByLabelText("Justification"), "Doublon");
+  await user.click(submit);
+  expect(await screen.findByText(/Proposition n° 8 ouverte/)).toBeInTheDocument();
 });

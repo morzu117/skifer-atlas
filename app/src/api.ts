@@ -324,6 +324,7 @@ export type MyAccess = "connected" | "expired" | "never";
 
 export type Connection = {
   access_point: string;
+  declaration?: AccessPointDraft;
   platform: string;
   host: string;
   schema: string | null;
@@ -807,6 +808,8 @@ export const api = {
     request<Connection>(`${ws(id)}/connections/${encodeURIComponent(accessPoint)}/token`, { method: "PUT", body: JSON.stringify({ token }) }),
   declareAccessPoint: (id: string, accessPoint: AccessPointDraft, justification: string) =>
     request<{ id: number; title: string }>(`${ws(id)}/connections`, post({ access_point: accessPoint, justification })),
+  removeAccessPoint: (id: string, accessPoint: string, justification: string) =>
+    request<{ id: number; title: string }>(`${ws(id)}/connections/${encodeURIComponent(accessPoint)}/removal`, post({ justification })),
   /** Abandonne la connexion en attente : le serveur ferme l'écoute, la page d'autorisation déjà ouverte ne connecte plus rien. */
   cancelAuthorization: (id: string, accessPoint: string) =>
     request<{ cancelled: boolean }>(`${ws(id)}/connections/${encodeURIComponent(accessPoint)}/authorize/cancel`, post({})),

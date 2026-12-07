@@ -485,6 +485,38 @@ describe("propositions", () => {
     expect(server.calls.filter((c) => c.path.startsWith(`${API}/queue`)).length).toBeGreaterThan(1);
   });
 
+  it.each([
+    { nature: "access_points" as const, label: "Point d'accès dbx-fr", link: "Voir les connexions", path: "connexions" },
+    { nature: "governance" as const, label: "Gouvernance de l'espace", link: "Voir l'administration", path: "administration" },
+  ])("fusionne une proposition $nature vers son écran", async ({ nature, label, link, path }) => {
+    const shared = item(8, { title: label, document_id: nature === "governance" ? "governance" : "dbx-fr",
+      document_kind: nature, document_label: label, nature, entity: null, domain: null,
+      base_version: null, version: null, ready_to_merge: true });
+    window.location.hash = "#/w/groupe-nordis/propositions?domain=tous&n=8";
+    proposalServer({ queue: { ...QUEUE, items: [shared] },
+      detail: () => detail(shared, { viewer: { ...VIEWER, can_merge: true, merge_reason: null } }) });
+    render(<Harness />);
+    expect(await screen.findByRole("heading", { level: 2, name: label })).toBeInTheDocument();
+    expect(within(await queueList()).getByText(label)).toBeInTheDocument();
+    expect(selection()).not.toHaveTextContent("nouveau document");
+    await userEvent.click(await screen.findByRole("button", { name: "Fusionner" }));
+    expect(await screen.findByText(`${label} est fusionnée sur la branche principale.`)).toBeInTheDocument();
+    expect(within(selection()).getByRole("link", { name: link })).toHaveAttribute("href", `#/w/groupe-nordis/${path}`);
+    expect(selection()).not.toHaveTextContent("vnull");
+    expect(within(selection()).queryByRole("link", { name: "Voir la fiche" })).not.toBeInTheDocument();
+  });
+
+  it.each(["access_points", "governance"] as const)("ne propose pas de fiche pour une proposition %s déjà fusionnée", async (nature) => {
+    const shared = item(8, { title: "Changement d'espace", document_kind: nature, nature,
+      entity: null, domain: null, state: "merged", base_version: null, version: null });
+    window.location.hash = "#/w/groupe-nordis/propositions?status=merged&domain=tous&n=8";
+    proposalServer({ queue: { ...QUEUE, items: [shared] } });
+    render(<Harness />);
+    await screen.findByRole("heading", { level: 2, name: "Changement d'espace" });
+    expect(within(selection()).queryByRole("link", { name: "Voir la fiche" })).not.toBeInTheDocument();
+    expect(selection()).not.toHaveTextContent("vnull");
+  });
+
   it("[S-0014-08] refus de fusion : ce qui s'est passé et quoi faire, jamais la sortie de git", async () => {
     window.location.hash = "#/w/groupe-nordis/propositions?domain=tous&n=2";
     const raw = "git merge a échoué : CONFLICT (content): Merge conflict in kpis/taux-de-service.yaml";

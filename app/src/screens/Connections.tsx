@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent, type RefObject } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent, type RefObject } from "react";
 import {
   api,
   ApiError,
@@ -404,6 +404,7 @@ function testMessage(result: ConnectionTest): { text: string; tone: "ok" | "bad"
 
 export function Connections({ ws, heading }: { ws: Workspace; heading: RefObject<HTMLHeadingElement> }) {
   const [revision, setRevision] = useState(0);
+  const [selected, setSelected] = useState<{ mode: "edit" | "remove"; connection: Connection } | null>(null);
   const list = useLoad(() => api.connections(ws.id), [ws.id, revision], true);
   const listAnswered = useRef(false);
   if (list.kind !== "loading") listAnswered.current = true;
@@ -414,6 +415,7 @@ export function Connections({ ws, heading }: { ws: Workspace; heading: RefObject
   const reload = () => setRevision((n) => n + 1);
 
   const openPanel = () => {
+    setSelected(null);
     panel.current?.scrollIntoView?.({ block: "nearest" });
     panel.current?.querySelector<HTMLElement>("select, input")?.focus();
   };
@@ -470,7 +472,7 @@ export function Connections({ ws, heading }: { ws: Workspace; heading: RefObject
                 </thead>
                 <tbody>
                   {list.value.map((c) => (
-                    <Row key={`${ws.id}/${c.access_point}`} ws={ws} connection={c} onChanged={reload} />
+                    <Row key={`${ws.id}/${c.access_point}`} ws={ws} connection={c} onChanged={reload} onSelect={(mode) => setSelected({ mode, connection: c })} />
                   ))}
                 </tbody>
               </table>
@@ -488,8 +490,12 @@ export function Connections({ ws, heading }: { ws: Workspace; heading: RefObject
           </aside>
         )}
         {canDeclare && canChoosePlatform && !listAnswered.current && <p role="status">Chargement du formulaire…</p>}
-        {canDeclare && canChoosePlatform && listAnswered.current && (
+        {canDeclare && selected?.mode === "remove" && <RemovalPanel ws={ws} connection={selected.connection} onCancel={() => setSelected(null)} />}
+        {canDeclare && (canChoosePlatform || selected?.mode === "edit") && listAnswered.current && selected?.mode !== "remove" && (
           <NewAccessPoint
+            key={selected?.connection.access_point ?? "new"}
+            editing={selected?.connection ?? null}
+            onCancel={() => setSelected(null)}
             panelRef={panel}
             ws={ws}
             platforms={platforms.kind === "ready" ? platforms.value : []}
@@ -588,7 +594,7 @@ function GitHubAccess({ ws }: { ws: Workspace }) {
   );
 }
 
-function Row({ ws, connection: c, onChanged }: { ws: Workspace; connection: Connection; onChanged: () => void }) {
+function Row({ ws, connection: c, onChanged, onSelect }: { ws: Workspace; connection: Connection; onChanged: () => void; onSelect: (mode: "edit" | "remove") => void }) {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ text: string; tone: "ok" | "bad" } | null>(null);
   const [loginOpen, setLoginOpen] = useState(false);
@@ -749,7 +755,10 @@ function Row({ ws, connection: c, onChanged }: { ws: Workspace; connection: Conn
         )}
       </td>
       <td>
-        <div className="connections-actions">{actions}</div>
+        <div className="connections-actions">{actions}{ws.role !== "lecteur" && c.platform !== "rest" && <>
+          <button type="button" className="btn btn-neutral btn-sm" aria-label={`Modifier le point d'accès ${c.access_point}`} onClick={() => onSelect("edit")}>Modifier</button>
+          <button type="button" className="btn btn-danger btn-sm" aria-label={`Retirer le point d'accès ${c.access_point}`} onClick={() => onSelect("remove")}>Retirer</button>
+        </>}</div>
         {message && (
           <span className={`connections-message tone-${message.tone}`} role="status">
             {message.text}
@@ -829,12 +838,16 @@ export function toAccessPoint(draft: Draft, owner: string): AccessPointDraft {
 
 function NewAccessPoint({
   panelRef,
+  editing,
+  onCancel,
   ws,
   platforms,
   taken,
   onDeclared,
 }: {
   panelRef: RefObject<HTMLElement>;
+  editing: Connection | null;
+  onCancel: () => void;
   ws: Workspace;
   platforms: Platform[];
   taken: string[];
@@ -843,10 +856,17 @@ function NewAccessPoint({
   const first = platforms.find((p) => p.supported)?.id ?? platforms[0]?.id ?? "";
   // Par défaut, la première entité dont le point d'accès n'est pas encore déclaré.
   const [free] = useState(() => ws.entities.find((e) => !taken.includes(suggestedId(first, e))));
-  const [draft, setDraft] = useState<Draft>(EMPTY_DRAFT);
+  const original = editing?.declaration;
+  const [draft, setDraft] = useState<Draft>(() => original ? {
+    ...EMPTY_DRAFT, platform: original.platform, id: original.id, host: original.host,
+    warehouse: original.warehouse_id ?? original.http_path ?? original.warehouse ?? "",
+    schema: original.schema ?? "", entity: original.entity ?? "", freshness: original.freshness ?? "",
+    role: original.role ?? "", auth: original.auth ?? "sso", account: original.account ?? "",
+    project: original.project ?? "", location: original.location ?? "", oauth_client_id: original.oauth_client_id ?? "",
+  } : EMPTY_DRAFT);
   const [keyStored, setKeyStored] = useState(false);
-  const [entityTouched, setEntityTouched] = useState(false);
-  const [idTouched, setIdTouched] = useState(false);
+  const [entityTouched, setEntityTouched] = useState(!!editing);
+  const [idTouched, setIdTouched] = useState(!!editing);
   const [test, setTest] = useState<{ text: string; tone: "ok" | "bad" } | null>(null);
   const [failure, setFailure] = useState<Explained | null>(null);
   const [justification, setJustification] = useState("");
@@ -856,7 +876,12 @@ function NewAccessPoint({
   const platform = draft.platform || first;
   const entity = entityTouched ? draft.entity : (free ?? ws.entities[0] ?? "");
   const id = idTouched ? draft.id : suggestedId(platform, entity);
-  const point = toAccessPoint({ ...draft, platform, entity, id }, ws.account);
+  const editable = toAccessPoint({ ...draft, platform, entity, id }, original?.owner ?? ws.account);
+  const preserved = { ...original };
+  for (const key of ["entity", "schema", "freshness", "warehouse_id", "http_path", "warehouse", "role", "auth", "account", "project", "location", "oauth_client_id"] as const) delete preserved[key];
+  const point = { ...preserved, ...editable, ...(original?.platform === "bigquery" ? { host: original.host } : {}) };
+  const initialPoint = useRef(JSON.stringify(point, Object.keys(point).sort()));
+  const unchanged = !!original && JSON.stringify(point, Object.keys(point).sort()) === initialPoint.current;
   const supported = platforms.find((p) => p.id === platform)?.supported ?? false;
   const explainDraft = (reason: unknown): Explained => platform !== "bigquery" && reason instanceof ApiError && reason.code === "invalid_access_point"
     ? { title: "L'opération a échoué", text: reason.message } : explain(reason);
@@ -938,14 +963,16 @@ function NewAccessPoint({
   return (
     <aside ref={panelRef} className="card connections-panel" aria-labelledby="new-access-point">
       <h2 id="new-access-point" className="section-label">
-        Nouveau point d'accès
+        {editing ? `Modifier le point d'accès ${editing.access_point}` : "Nouveau point d'accès"}
       </h2>
+      {editing && <button type="button" className="btn btn-neutral" onClick={onCancel}>Annuler</button>}
       <form className="form connections-form" onSubmit={(event) => void declare(event)}>
         {/* Verrouillés dès le lancement et le temps de la connexion : le serveur autorise le point tel qu'il était au
             lancement, un champ modifié ferait suivre une autre connexion que celle en cours. */}
         <fieldset className="connections-fields" disabled={oauth.starting || oauth.flow.kind === "waiting"}>
           <Field label="Plateforme (autorisées par le référent)" id="ap-platform">
-            <Select value={platform} onChange={set("platform")}>
+            <Select value={platform} onChange={set("platform")} disabled={!!editing}>
+              {editing && !platforms.some((p) => p.id === platform) && <option value={platform}>{platformLabel(platform)}</option>}
               {platforms.map((p) => (
                 <option key={p.id} value={p.id} disabled={!p.supported}>
                   {p.label}
@@ -961,12 +988,13 @@ function NewAccessPoint({
                   {e}
                 </option>
               ))}
-              <option value="">Tout le groupe</option>
+              <option value="">Groupe</option>
             </Select>
           </Field>
           <Field label="Identifiant" id="ap-id" hint="Nom du point d'accès dans access_points.yaml.">
             <input
               className="mono"
+              readOnly={!!editing}
               value={id}
               onChange={(event) => {
                 setIdTouched(true);
@@ -1018,7 +1046,7 @@ function NewAccessPoint({
           </Field>
         </fieldset>
 
-        {google ? (
+        {!editing && <>{google ? (
           <GoogleSecret id="ap-google-secret" disabled={!supported || !googleReady || oauth.flow.kind === "waiting" || oauth.starting} onSubmit={(secret) => void oauth.connect(undefined, secret)} />
         ) : snowflake ? (
           <SnowflakeLogin
@@ -1087,12 +1115,13 @@ function NewAccessPoint({
           L'authentification passe par le flux natif de la plateforme. Le token obtenu est rangé dans votre coffre local, sous l'espace {ws.name}.
         </p>
 
+        </>}
         <div className="field">
           <label htmlFor="ap-justification">Justification</label>
           <textarea id="ap-justification" rows={2} value={justification} onChange={(event) => setJustification(event.target.value)} />
         </div>
-        <button type="submit" className="btn btn-neutral" disabled={busy || !justification.trim() || (google && !googleReady)}>
-          Proposer le point d'accès
+        <button type="submit" className="btn btn-neutral" disabled={busy || !justification.trim() || (google && !googleReady) || unchanged}>
+          {editing ? "Proposer la modification" : "Proposer le point d'accès"}
         </button>
         <p className="field-hint">La déclaration passe par une proposition sur access_points.yaml, validée par un référent d'espace.</p>
         {declared && (
@@ -1119,4 +1148,32 @@ function NewAccessPoint({
       )}
     </aside>
   );
+}
+
+function RemovalPanel({ ws, connection, onCancel }: { ws: Workspace; connection: Connection; onCancel: () => void }) {
+  const titleId = useId();
+  const [justification, setJustification] = useState("");
+  const [result, setResult] = useState<{ id: number; title: string } | null>(null);
+  const [failure, setFailure] = useState<Explained | null>(null);
+  const [busy, setBusy] = useState(false);
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    if (!justification.trim()) return;
+    setBusy(true); setFailure(null);
+    try { setResult(await api.removeAccessPoint(ws.id, connection.access_point, justification.trim())); }
+    catch (error) { setFailure(explain(error)); }
+    finally { setBusy(false); }
+  }
+  return <aside className="card connections-panel" aria-labelledby={titleId}>
+    <h2 id={titleId}>Retirer le point d'accès {connection.access_point} ?</h2>
+    <p>Une proposition retire ce point d'accès. Les tokens rangés sur ce poste seront effacés une fois la proposition fusionnée.</p>
+    <form className="form connections-form" onSubmit={(event) => void submit(event)}>
+      <label htmlFor="removal-justification">Justification</label>
+      <textarea id="removal-justification" value={justification} onChange={(event) => setJustification(event.target.value)} />
+      <button className="btn btn-danger" type="submit" disabled={busy || !justification.trim() || !!result}>Proposer le retrait</button>
+      <button className="btn btn-neutral" type="button" onClick={onCancel}>Annuler</button>
+      {failure && <Banner tone="bad" title={failure.title}>{failure.text}</Banner>}
+      {result && <p className="tone-ok" role="status">Proposition n° {result.id} ouverte. <a href={href.view(ws.id, "propositions", { n: String(result.id), status: "open", domain: "tous" })}>Voir la proposition</a></p>}
+    </form>
+  </aside>;
 }

@@ -340,6 +340,9 @@ def create_access_point_proposal(workspace_id: str, access_point: dict,
         raise RepoError("invalid_access_points", f"{ACCESS_POINTS_FILE} de la branche "
                         "principale est invalide.", _issues(issues))
     point_id = access_point.get("id") if isinstance(access_point, dict) else None
+    existing = registry.get(point_id) if isinstance(point_id, str) else None
+    if existing is not None and access_point.get("platform") != existing.platform:
+        raise RepoError("invalid_access_point", "La plateforme d’un point d’accès existant ne peut pas changer.")
     points = [p.model_dump(mode="json", by_alias=True, exclude_none=True)
               for p in registry.access_points if p.id != point_id]
     raw = {"schema_version": 1, "access_points": [*points, access_point]}
@@ -361,6 +364,34 @@ def create_access_point_proposal(workspace_id: str, access_point: dict,
         "replaced": replaced, "warnings": [],
     }
     return _open_pull(context, f"access-point-{point.id}", commit, title, justification, block)
+
+
+def remove_access_point_proposal(workspace_id: str, point_id: str, justification: str) -> dict:
+    context = open_context(workspace_id, sync=True)
+    context.require("contributeur")
+    current = context.show(ACCESS_POINTS_FILE) or ""
+    registry, issues = parse_access_points(current, None)
+    if registry is None:
+        raise RepoError("invalid_access_points", f"{ACCESS_POINTS_FILE} de la branche principale est invalide.", _issues(issues))
+    point = registry.get(point_id)
+    if point is None:
+        raise RepoError("not_found", "Point d'accès inconnu.")
+    raw = {"schema_version": 1, "access_points": [
+        p.model_dump(mode="json", by_alias=True, exclude_none=True)
+        for p in registry.access_points if p.id != point_id]}
+    proposed, issues = validate_access_points(raw, context.governance)
+    if proposed is None:
+        raise RepoError("invalid_access_points", "Le registre est invalide.", _issues(issues))
+    title = f"Retrait du point d'accès {point_id}"
+    commit = commit_files(context.repo, context.base, {ACCESS_POINTS_FILE: dump_access_points(proposed)},
+                          f"{title}\n\n{justification.strip()}")
+    block = {"schema_version": 1,
+             "target": {"kind": "access_points", "id": point_id, "path": ACCESS_POINTS_FILE,
+                        "entity": point.entity, "kpi_id": None},
+             "nature": "access_points", "domain": None, "base_version": None, "version": None,
+             "base_digest": _digest(current), "mention": None, "diff": None,
+             "removed": True, "warnings": []}
+    return _open_pull(context, f"access-point-{point_id}", commit, title, justification, block)
 
 
 def _digest(text: str) -> str:

@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Connexions personnelles</title>
+<link rel="stylesheet" href="../tokens.css">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap">
 <style>
 body{margin:0;background:#F3F7F6;color:#14302F;font-family:Inter,system-ui,sans-serif}
@@ -96,6 +97,10 @@ a{color:#1C4F4D}a:hover{color:#297E76}
             </tr>
           </tbody>
         </table>
+        <div style="padding: var(--atlas-space-3);">
+          <button type="button" aria-label="Modifier le point d'accès dbx-fr">Modifier</button>
+          <button type="button" aria-label="Retirer le point d'accès dbx-fr">Retirer</button>
+        </div>
       </div>
 
       <aside style="flex: 1 1 300px; max-width: 340px; display: flex; flex-direction: column; gap: 14px; padding: 20px; background: #FFFFFF; border: 1px solid #D6E3E0; border-radius: 12px; box-sizing: border-box;">
@@ -115,6 +120,19 @@ a{color:#1C4F4D}a:hover{color:#297E76}
         <button style="display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; border-radius: 8px; border: 0; background: #1C4F4D; color: #FFFFFF; font-weight: 600; font-size: 14px; font-family: inherit; cursor: pointer;">S'authentifier avec OAuth</button>
         <button style="display: inline-flex; align-items: center; justify-content: center; min-height: 44px; border-radius: 8px; border: 1px solid #D6E3E0; background: #FFFFFF; color: #14302F; font-weight: 600; font-size: 14px; font-family: inherit; cursor: pointer;">Tester la connexion</button>
         <p style="margin: 0; font-size: 12px; color: #5B7470; line-height: 1.4;">L'authentification passe par le flux natif de la plateforme. Le token obtenu est rangé dans votre coffre local, sous l'espace Groupe Nordis.</p>
+      </aside>
+      <aside aria-label="Exemples des panneaux de gestion">
+        <h2>Modifier le point d'accès dbx-fr</h2>
+        <label>Plateforme <input value="Databricks" readonly></label>
+        <label>Identifiant <input value="dbx-fr" readonly></label>
+        <label>Entité <select><option>Groupe</option><option>Nordis France</option></select></label>
+        <label>Justification <textarea required></textarea></label>
+        <button type="button">Proposer la modification</button>
+        <h2>Retirer le point d'accès dbx-de ?</h2>
+        <p>Une proposition retire ce point d'accès. Les tokens rangés sur ce poste seront effacés une fois la proposition fusionnée.</p>
+        <label>Justification <textarea required></textarea></label>
+        <button type="button">Proposer le retrait</button>
+        <p>Proposition n° 8 ouverte. <a href="10.4-propositions.html">Voir la proposition</a></p>
       </aside>
     </div>
   </main>

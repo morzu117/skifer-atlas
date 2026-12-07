@@ -73,7 +73,8 @@ test("[S-UI-106-02] le panneau ne propose que les plateformes autorisées ; l'id
   await expect(id).toHaveValue("dbx-de");
   await entity.selectOption("nordis-es");
   await expect(id).toHaveValue("dbx-es");
-  await entity.selectOption({ label: "Tout le groupe" });
+  // Un point sans entité s'affiche « Groupe » (ADR 0090 ; plan 0043 : l'entité propose « Groupe »).
+  await entity.selectOption({ label: "Groupe" });
   await expect(id).toHaveValue("dbx-groupe");
   await expect(form.getByRole("textbox", { name: "SQL warehouse" })).toBeVisible();
   await expect(form.getByRole("textbox", { name: "Hôte" })).toHaveAttribute("placeholder", "adb-xxxx.azuredatabricks.net");
@@ -162,7 +163,7 @@ test("[S-UI-106-06] panneau Snowflake : SSO puis test du brouillon, puis paire d
   await open(page, request);
   const form = panel(page);
   await form.getByRole("combobox", { name: /^Plateforme/ }).selectOption({ label: "Snowflake" });
-  await form.getByRole("combobox", { name: "Entité" }).selectOption({ label: "Tout le groupe" });
+  await form.getByRole("combobox", { name: "Entité" }).selectOption({ label: "Groupe" });
   await expect(form.getByRole("textbox", { name: "Identifiant", exact: true })).toHaveValue("snow-groupe");
   await form.getByRole("textbox", { name: "Hôte" }).fill(FAKE_SNOWFLAKE);
   await form.getByRole("textbox", { name: "Compte" }).fill("nordis-groupe");
@@ -288,7 +289,10 @@ a.write_text(yaml.safe_dump(p,allow_unicode=True,sort_keys=False))`, ws.work);
   const fabric = row(page, "mkt_gold");
   await expect(fabric).toContainText("Microsoft Fabric");
   await expect(fabric).toContainText("Bientôt dans Atlas");
-  await expect(fabric.getByRole("button")).toHaveCount(0);
+  // Aucune action de connexion ; seulement « Modifier » et « Retirer », comme tout point déclaré hors REST (plan 0043).
+  await expect(fabric.getByRole("button")).toHaveText(["Modifier", "Retirer"]);
+  await expect(fabric.getByRole("button", { name: "Modifier le point d'accès fab-groupe", exact: true })).toBeVisible();
+  await expect(fabric.getByRole("button", { name: "Retirer le point d'accès fab-groupe", exact: true })).toBeVisible();
   const option = panel(page).getByRole("combobox", { name: /^Plateforme/ }).getByRole("option", { name: "Microsoft Fabric (bientôt)" });
   await expect(option).toHaveCount(1);
   await expect(option).toBeDisabled();
