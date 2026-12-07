@@ -245,7 +245,7 @@ export type ComparisonRequest = {
 
 export type ComparisonPreview = {
   alerts: ComparisonAlert[];
-  plans: { entity: string; platform: string; access_point: string | null; access_point_group: boolean }[];
+  plans: { entity: string; platform: string; access_point: string | null; access_point_group: boolean; perimeter?: string[] }[];
   tolerance: number;
   granularity: string[];
   missing_access: MissingAccess[];
@@ -277,6 +277,7 @@ export type ComparisonResult = {
   /** Sources du canonique gardées telles quelles (from scratch, plan 0029) ; absent d'une
    * réponse d'avant ce plan. */
   common_sources?: CommonSource[];
+  perimeter?: string[];
   cells: ComparisonCell[];
 };
 
@@ -414,7 +415,10 @@ export type Governance = {
   tolerance: { percent: number } | null;
 };
 
+export type EntityDetails = { id: string; label?: string; perimeter?: string[] };
+
 export type AdminState = {
+  entity_details?: EntityDetails[];
   entities?: string[];
   governance: Governance;
   base_digest: string;
@@ -828,8 +832,8 @@ export const api = {
   forgetDraftCredential: (id: string, accessPoint: string) =>
     request<{ removed: boolean }>(`${ws(id)}/access-point-draft/credentials/${encodeURIComponent(accessPoint)}`, { method: "DELETE" }),
   admin: (id: string) => request<AdminState>(`${ws(id)}/admin`),
-  saveGovernance: (id: string, governance: Governance, baseDigest: string, entitiesAdded: string[] = []) =>
-    request<AdminSaved>(`${ws(id)}/admin/governance`, post({ governance, base_digest: baseDigest, entities_added: entitiesAdded })),
+  saveGovernance: (id: string, governance: Governance, baseDigest: string, entitiesAdded: string[] = [], entitiesChanged: EntityDetails[] = []) =>
+    request<AdminSaved>(`${ws(id)}/admin/governance`, post({ governance, base_digest: baseDigest, entities_added: entitiesAdded, entities_changed: entitiesChanged })),
   autoSync: (id: string, force = false) => request<{ status: string; commit?: string; advanced?: boolean }>(`${ws(id)}/sync/auto${force ? "?force=true" : ""}`, post({})),
   sync: (id: string) => request<SyncResult>(`${ws(id)}/sync`, post({})),
 };

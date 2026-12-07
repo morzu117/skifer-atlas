@@ -779,3 +779,32 @@ def test_setup_kpi_sortant_d_une_jointure_sans_scope(space, monkeypatch):
     assert result["scopes"] == []
     assert [v["entity"] for v in result["variants"]] == ["nordis-fr"]
     assert result["variants"][0]["unavailable"]
+
+
+def test_entity_perimeter_filters_both_sides_and_is_saved(space, db, tmp_path):
+    edit_yaml(space / "atlas.yaml", lambda meta: meta.update(entities=[
+        "nordis-fr", {"id": "nordis-de", "perimeter": ["entite:equals:DE"]}, "nordis-es"]))
+    data = tmp_path / "data"
+    shutil.copytree(DATA / "nordis-de", data)
+    table = data / "gold.finance.fact_facturation.csv"
+    rows = table.read_text(encoding="utf-8")
+    table.write_text(rows + rows.splitlines()[1].replace(",DE,", ",FR,") + "\n", encoding="utf-8")
+    prepared, found = compare(space, db, runner=LocalRunner(data), scope_id=None,
+                              scope={"perimeter": ["entite:in:FR,DE"],
+                                     "granularity": ["mois_fiscal", "entite"]})
+    assert prepared.plans[0].perimeter == ["entite:equals:DE"]
+    assert found["results"][0]["perimeter"] == ["entite:in:FR,DE", "entite:equals:DE"]
+    cells = found["results"][0]["cells"]
+    assert cells
+    assert all(cell["dims"]["entite"] == "DE" for cell in cells)
+    assert all(cell["canonical_value"] is not None and cell["variant_value"] is not None
+               for cell in cells)
+
+
+def test_entity_perimeter_unavailable_names_entity(space):
+    edit_yaml(space / "atlas.yaml", lambda meta: meta.update(entities=[
+        {"id": "nordis-de", "perimeter": ["inconnu:equals:DE"]}]))
+    with pytest.raises(RepoError) as caught:
+        prepare_in(space, request(), None, True)
+    assert "Périmètre de l'entité nordis-de" in str(caught.value)
+    assert caught.value.details[0]["code"] == "scope_dimension_unavailable"

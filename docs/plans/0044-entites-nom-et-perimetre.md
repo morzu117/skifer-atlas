@@ -63,10 +63,16 @@ Un point = une PR, fusionnée sur une CI verte avant d'ouvrir la suivante.
 ## Tests
 - pytest : modèle (deux formes, refus) ; écriture (identifiants seuls inchangés, forme objet) ; périmètre en comparaison (deux côtés, ET avec le scope, erreur nommée, REST) ; Administration (validation, justification).
 - Vitest : section Entités (Modifier, champs, validation) ; affichage du nom (point 2).
-- Playwright (agent Claude distinct) : critères 2 à 6 par le vrai geste, scénarios S-0044-xx. Le critère 3 se vérifie avec le serveur de comparaison chiffrée (8793), sur des données qui ont des lignes FR et DE.
+- Playwright (agent Claude distinct) : critères 2 à 6 par le vrai geste, scénarios S-0044-xx. Le critère 3 se vérifie avec le serveur de comparaison locale DuckDB (8799, `ATLAS_COMPARE_DATA`), dont les données de nordis-de mêlent des lignes DE et AT ; le cas FR et DE est couvert par pytest.
 
 ## Dépendances
 0009, 0012 (scope et comparaison), 0041, 0042 ; ADR 0012, 0089, 0090, 0092.
 
 ## Estimation
 **M** (point 1) et **S** (point 2).
+
+## Mise en œuvre
+
+7 décembre 2026 — point 1. `WorkspaceMeta` lit les deux formes et fournit les identifiants aux consommateurs existants ; le registre conserve aussi les noms. L'Administration envoie les ajouts et modifications dans la proposition de gouvernance. L'écriture remplace uniquement les entrées concernées d'`atlas.yaml`, sans réécrire le reste.
+
+La comparaison ajoute le périmètre de l'entité au scope de chaque déclinaison, avant compilation des deux côtés. L'aperçu le présente et la synthèse enregistrée conserve le périmètre effectif, avec une migration additive de `results.summaries`. Les tests ciblés couvrent notamment les lignes FR et DE en DuckDB, le conflit REST et la validation de l'Administration. L'affichage du nom dans les autres écrans reste au point 2.

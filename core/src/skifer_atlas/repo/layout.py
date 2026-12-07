@@ -20,9 +20,10 @@ from pathlib import Path
 from typing import Literal
 
 import yaml
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from ..governance.model import Governance, parse_governance
+from ..model.nodes import ConditionText
 from ..paths import WORKSPACE_ID_PATTERN
 from .git import RepoError
 
@@ -30,6 +31,14 @@ META_FILE = "atlas.yaml"
 GOVERNANCE_FILE = "governance.yaml"
 FOLDERS = {"concept": "concepts", "kpi": "kpis", "variant": "variants"}
 SLUG = r"^[a-z0-9][a-z0-9-]{1,63}\Z"
+
+
+class EntityMeta(BaseModel):
+    model_config = ConfigDict(extra="forbid", regex_engine="python-re")
+
+    id: str = Field(pattern=SLUG)
+    label: str | None = Field(default=None, min_length=1)
+    perimeter: list[ConditionText] | None = None
 
 
 class WorkspaceMeta(BaseModel):
@@ -41,8 +50,27 @@ class WorkspaceMeta(BaseModel):
     id: str = Field(pattern=WORKSPACE_ID_PATTERN)
     name: str = Field(min_length=1)
     sector: str = ""
-    entities: list[str] = Field(default_factory=list)
+    entities: list[str | EntityMeta] = Field(default_factory=list)
     main_branch: str = Field(default="main", pattern=r"^[A-Za-z0-9._/-]+$")
+
+    @model_validator(mode="after")
+    def validate_entities(self):
+        import re
+
+        seen = set()
+        for entity in self.entity_details:
+            if not re.fullmatch(SLUG, entity.id) or entity.id in seen:
+                raise ValueError(f"Entité invalide ou dupliquée : « {entity.id } ».")
+            seen.add(entity.id)
+        return self
+
+    @property
+    def entity_details(self) -> list[EntityMeta]:
+        return [EntityMeta(id=e) if isinstance(e, str) else e for e in self.entities]
+
+    @property
+    def entity_ids(self) -> list[str]:
+        return [e.id for e in self.entity_details]
 
 
 @dataclass(frozen=True)
@@ -74,7 +102,7 @@ def read_meta(root: Path) -> WorkspaceMeta:
         raise
     except (OSError, ValueError) as error:
         raise RepoError("invalid_workspace", "« atlas.yaml » absent ou invalide dans "
-                        "le dépôt de cet espace.") from error
+                        f"le dépôt de cet espace : {error}") from error
 
 
 def read_governance(root: Path) -> Governance | None:

@@ -375,6 +375,7 @@ function LaunchForm({ ws, setup, onFinished }: { ws: Workspace; setup: Compariso
                 {v.entity}
                 <span className="muted launch-platform"> · {platformLabel(v.platform)}</span>
               </label>
+              {Boolean(plan?.perimeter?.length) && <p className="muted">Périmètre : {plan?.perimeter?.join(", ")}</p>}
               {plan?.access_point && <p className="muted">Point d’accès : {plan.access_point}{plan.access_point_group && " · Groupe"}</p>}
               {v.unavailable && (
                 <p id={reason} className="launch-reason">

@@ -20,7 +20,7 @@ from ..index import ensure_index
 from ..index.build import Analysis, analyze
 from ..model.resolve import resolve
 from ..repo.git import RepoError, clone_lock
-from ..repo.layout import read_governance, require_local_repo
+from ..repo.layout import read_governance, read_meta, require_local_repo
 from ..workspaces import get_workspace, index_path, repo_dir
 from . import orchestrate, store
 from .orchestrate import CompareRequest, LocalRunner, Prepared, Runner, VariantPlan
@@ -45,9 +45,10 @@ def prepare_in(root: Path, request: CompareRequest, workspace_id: str | None,
     analysis = analysis if analysis is not None else analyze(root)
     governance = read_governance(root)
     tolerance = governance.tolerance_percent if governance else DEFAULT_TOLERANCE
+    perimeters = {e.id: e.perimeter or [] for e in read_meta(root).entity_details}
     if local:
         return orchestrate.prepare(analysis, load_calendars(root / "calendars"),
-                                   tolerance, request, lambda *_: None, lambda _: "duckdb")
+                                   tolerance, request, lambda *_: None, lambda _: "duckdb", perimeters)
     points = connections.registry(workspace_id)
 
     def choose(entity: str, platform: str, wanted: str | None) -> str:
@@ -86,7 +87,7 @@ def prepare_in(root: Path, request: CompareRequest, workspace_id: str | None,
         return platform
 
     prepared = orchestrate.prepare(analysis, load_calendars(root / "calendars"), tolerance,
-                                    request, choose, dialect)
+                                    request, choose, dialect, perimeters)
     rest_plans = [p for p in prepared.plans
                   if connections.access_point(workspace_id, p.access_point).platform == "rest"]
     if rest_plans:
@@ -263,6 +264,7 @@ def preview_comparison(workspace_id: str, request: CompareRequest) -> dict:
     return {
         "alerts": prepared.alerts(),
         "plans": [{"entity": p.entity, "platform": p.platform, "access_point": p.access_point,
+                   "perimeter": p.perimeter,
                    "access_point_group": (connections.access_point(workspace_id, p.access_point).entity is None
                                           if p.access_point else False)}
                   for p in prepared.plans],

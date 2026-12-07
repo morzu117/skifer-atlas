@@ -148,7 +148,7 @@ def create_workspace(meta: WorkspaceMeta, creator: str | None = None) -> Workspa
             # clone orphelin, qui ferait refuser toute nouvelle création du même identifiant.
             return add_workspace(Workspace(
                 id=meta.id, name=meta.name, sector=meta.sector, account=account,
-                entities=meta.entities, **_profile(governance, account),
+                entities=meta.entity_ids, entity_labels={e.id: e.label for e in meta.entity_details if e.label}, **_profile(governance, account),
             ))
         except BaseException:
             if created:
@@ -208,7 +208,7 @@ def join_workspace(remote_url: str, github_flow: str | None = None) -> Workspace
             account = _host_account(remote_url, meta.main_branch, meta.id)
             joined = add_workspace(Workspace(
                 id=meta.id, name=meta.name, sector=meta.sector, git_remote=remote_url,
-                account=account, entities=meta.entities, synced_at=_now(),
+                account=account, entities=meta.entity_ids, entity_labels={e.id: e.label for e in meta.entity_details if e.label}, synced_at=_now(),
                 **_profile(governance, account),
             ))
         except BaseException:
@@ -764,7 +764,8 @@ def _sync(workspace_id: str, *, automatic: bool = False) -> dict:
     meta = _valid_meta(repo)
     account = workspace.account or _host_account(workspace.git_remote, branch, workspace_id)
     update_workspace(workspace.model_copy(update={
-        "name": meta.name, "sector": meta.sector, "entities": meta.entities,
+        "name": meta.name, "sector": meta.sector, "entities": meta.entity_ids,
+        "entity_labels": {e.id: e.label for e in meta.entity_details if e.label},
         "account": account, **({} if automatic else {"synced_at": _now()}),
         **_profile(read_governance(repo), account),
     }))

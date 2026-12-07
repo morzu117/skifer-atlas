@@ -84,7 +84,7 @@ class PreviewRequest(BaseModel):
 def post_check(ws: str, body: CheckRequest) -> dict:
     repo, analysis, calendars = _context(ws)
     return editor.check(body.document, analysis.library, calendars, body.node_id,
-                        read_meta(repo).entities, body.document_id)
+                        read_meta(repo).entity_ids, body.document_id)
 
 
 @router.post("/parse")

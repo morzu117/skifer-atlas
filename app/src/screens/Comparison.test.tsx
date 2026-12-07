@@ -172,12 +172,13 @@ describe("seuils de la matrice", () => {
 describe("comparaison", () => {
   it("affiche le point retenu et la portée Groupe par déclinaison", async () => {
     comparisonServer(({ path }) => path === `${API}/preview` ? { json: { ...PREVIEW, plans: [
-      { entity: "nordis-de", platform: "databricks", access_point: "dbx-groupe", access_point_group: true },
+      { entity: "nordis-de", platform: "databricks", access_point: "dbx-groupe", access_point_group: true, perimeter: ["entite:equals:DE"] },
       { entity: "nordis-fr", platform: "databricks", access_point: "dbx-fr", access_point_group: false },
     ] } } : undefined);
     render(<Harness />);
     expect(await screen.findByText("Point d’accès : dbx-groupe · Groupe")).toBeInTheDocument();
     expect(screen.getByText("Point d’accès : dbx-fr")).toBeInTheDocument();
+    expect(screen.getByText("Périmètre : entite:equals:DE")).toBeInTheDocument();
   });
 
   it.each([
