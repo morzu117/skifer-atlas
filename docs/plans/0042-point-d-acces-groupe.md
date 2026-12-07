@@ -1,6 +1,4 @@
-# Plan 0042 — Un point d'accès « Groupe » pour toutes les entités (brouillon)
-
-> Brouillon du 7 décembre 2026, préparé avant les réponses du propriétaire aux questions 1 à 5 de la feature 4. Ne pas lancer avant validation.
+# Plan 0042 — Un point d'accès « Groupe » pour toutes les entités
 
 ## Objectif
 Dans un entrepôt unifié, déclarer une seule fois le point d'accès et s'y connecter une seule fois pour toutes les entités, au lieu d'un point par entité (`dbx-fr`, `dbx-de`… identiques).
@@ -19,7 +17,10 @@ Feature 4 de `docs/features-a-shaper.md`, étape 1. Le format le permet déjà :
 - une liste explicite d'entités par point d'accès ;
 - la modification d'un point d'accès existant depuis l'écran (question 3, en attente).
 
-## Spécification (selon les recommandations, à confirmer)
+## Décisions (7 décembre 2026)
+Lancé selon les recommandations des questions 1 et 2 de la feature 4, le propriétaire ayant demandé de poursuivre. Les questions 3 (modifier un point d'accès) et 4 (périmètre et nom lisible) restent ouvertes. Décision : ADR 0090.
+
+## Spécification
 - Pour une déclinaison de l'entité E sur la plateforme P, l'ordre de choix est le suivant :
   1. le point désigné dans la requête (`access_points`), comme aujourd'hui ;
   2. sinon, l'unique point de P dont l'entité est E ;
