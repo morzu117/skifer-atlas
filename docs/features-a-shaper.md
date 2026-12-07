@@ -21,23 +21,8 @@ Shapée le 7 décembre 2026 : plan 0040, ADR 0088.
 
 ## 4. Entrepôt unifié : une connexion pour plusieurs entités, et le filtre de chaque entité
 
-**Problème.** Dans un entrepôt unifié, toutes les entités lisent la même table (`gold.finance.fact_facturation`, colonne `entite`). Pour comparer `nordis-de`, il faut aujourd'hui redéclarer le même point d'accès Databricks (même hôte, entrepôt, schéma) avec `entity: nordis-de`, et s'y reconnecter. Rien ne dit non plus quelles lignes appartiennent à nordis-de.
+Décisions du 7 décembre 2026 :
 
-**État actuel.**
-- Un point d'accès porte une seule entité (`access_points.yaml`). La comparaison choisit le point d'accès par entité et par plateforme (`compare/service.py::choose`) : `no_access_point` s'il n'y en a pas, `ambiguous_access_point` s'il y en a plusieurs.
-- Le token OAuth est rangé au coffre par point d'accès : un second point d'accès demande une seconde connexion.
-- Le filtrage existe, mais il appartient au scope et non à l'entité. Un scope déclaré avec le KPI peut porter un `perimeter` (`entite:in:DE`), appliqué aux deux côtés de la comparaison par le `binding` des sources (`compile/scope.py`). Il vaut pour toutes les déclinaisons cochées, et l'écran de lancement ne permet pas de le saisir.
-- Sans périmètre, la déclinaison DE est calculée sur toutes les lignes. Ce n'est pas faux : la comparaison mesure l'écart de logique entre le canonique et la déclinaison, sur les mêmes lignes des deux côtés, et non les chiffres réels de l'entité. Les cellules `entite = FR` de la comparaison DE mesurent le même écart de règle, appliqué à d'autres lignes.
-
-**Priorité.** La connexion partagée est le vrai irritant : redéclarer et reconnecter le même entrepôt pour chaque entité. Le périmètre d'entité est secondaire. Il réduirait le volume lu et rendrait les cellules lisibles comme les chiffres de l'entité. Il ferait aussi ressortir les écarts qui ne se voient que sur les données de l'entité (valeurs nulles, statuts propres à DE).
-
-**Piste.** Ne pas mettre le filtre dans la déclinaison : il apparaîtrait comme un écart de logique, alors que c'est un périmètre. Le déclarer une fois, sur l'entité :
-- un point d'accès peut servir plusieurs entités (liste `entities`, ou `groupe` pour toutes), avec une seule connexion ;
-- chaque entité déclare son périmètre : une condition sur un attribut de concept, par exemple `nordis-de → entite:equals:DE`. La comparaison l'applique automatiquement, des deux côtés, à cette entité seulement.
-
-**Questions à trancher.**
-1. **Où vit le périmètre d'entité ?** Dans `atlas.yaml` (avec la liste des entités, feature 2), ou dans `access_points.yaml` (lié au point d'accès) ? Recommandation : `atlas.yaml`. Le périmètre décrit l'entité et ne change pas avec la plateforme.
-2. **Entité sans périmètre.** Dans un entrepôt propre à l'entité (une base par filiale), pas de filtre. Le périmètre est donc facultatif.
-3. **Cumul avec le scope.** Le périmètre d'entité s'ajoute-t-il (ET) au `perimeter` du scope choisi au lancement ? Recommandation : oui.
-4. **Sécurité de l'entrepôt.** Si l'entrepôt applique déjà des filtres de lignes par utilisateur (row filters Unity Catalog), le périmètre d'Atlas fait doublon sans gêner. Faut-il le signaler ?
-5. **Point d'accès partagé.** Une liste d'entités, ou une entité facultative qui veut dire « toutes » ? Et que devient `ambiguous_access_point` ?
+1. Un point d'accès sans entité (« Groupe ») sert toutes les entités, et le point propre à une entité passe avant lui : plan 0042, ADR 0090.
+2. Modifier (et retirer) un point d'accès depuis l'écran Connexions : plan 0043, ADR 0091.
+3. Le périmètre d'une entité et son nom lisible arrivent ensemble, en un seul changement du format d'`atlas.yaml` : une entité devient un objet `{id, label, perimeter}`, avec compatibilité pour les listes actuelles. Le propriétaire n'a pas d'avis ; c'est la recommandation qui est retenue. Le plan est à écrire.
