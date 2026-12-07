@@ -71,8 +71,8 @@ const SETUP: ComparisonSetup = {
 const PREVIEW: ComparisonPreview = {
   alerts: [{ code: "cardinality_bypass", entity: "nordis-de", nodes: ["n04"], message: "La jointure n04 contourne le contrôle de cardinalité." }],
   plans: [
-    { entity: "nordis-de", platform: "databricks", access_point: "dbx-de" },
-    { entity: "nordis-fr", platform: "databricks", access_point: "dbx-fr" },
+    { entity: "nordis-de", platform: "databricks", access_point: "dbx-de", access_point_group: false },
+    { entity: "nordis-fr", platform: "databricks", access_point: "dbx-fr", access_point_group: false },
   ],
   tolerance: 1.5,
   granularity: ["mois_fiscal", "entite"],
@@ -170,6 +170,16 @@ describe("seuils de la matrice", () => {
 });
 
 describe("comparaison", () => {
+  it("affiche le point retenu et la portée Groupe par déclinaison", async () => {
+    comparisonServer(({ path }) => path === `${API}/preview` ? { json: { ...PREVIEW, plans: [
+      { entity: "nordis-de", platform: "databricks", access_point: "dbx-groupe", access_point_group: true },
+      { entity: "nordis-fr", platform: "databricks", access_point: "dbx-fr", access_point_group: false },
+    ] } } : undefined);
+    render(<Harness />);
+    expect(await screen.findByText("Point d’accès : dbx-groupe · Groupe")).toBeInTheDocument();
+    expect(screen.getByText("Point d’accès : dbx-fr")).toBeInTheDocument();
+  });
+
   it.each([
     ["result_too_large: Le résultat dépasse la limite de lignes.", "Le résultat dépasse la limite de lignes", "Restreignez la période ou les entités"],
     ["code_inconnu: Détail du serveur.", "La comparaison a échoué", "Détail du serveur."],

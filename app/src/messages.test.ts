@@ -3,6 +3,11 @@ import { ApiError } from "./api";
 import { explain, explainComparisonError } from "./messages";
 
 describe("explain", () => {
+  it.each(["no_access_point", "ambiguous_access_point"])("conserve le détail du choix de point : %s", (code) => {
+    const detail = "Entité ou Groupe : point-un, point-deux.";
+    expect(explain(new ApiError(422, code, detail)).text).toBe(detail);
+  });
+
   it("explique comment libérer le dossier d'un espace retiré", () => {
     expect(explain(new ApiError(409, "workspace_folder_locked", "Le dossier local d'un ancien espace « essai » est encore utilisé par un autre programme : fermez-le, puis réessayez."))).toEqual({
       title: "Dossier local encore utilisé",

@@ -46,3 +46,9 @@ Lancé selon les recommandations des questions 1 et 2 de la feature 4, le propri
 
 ## Estimation
 **S**.
+
+## Mise en œuvre
+
+- La préparation choisit le point désigné, puis le point propre à l’entité, puis le point Groupe de la plateforme ; les ambiguïtés et absences restent explicites. La même règle s’applique aux sources REST compilées en DuckDB.
+- L’aperçu indique le point retenu et sa portée Groupe ; le panneau l’affiche pour chaque déclinaison. Le contrôle d’accès reste dédupliqué par point.
+- Les tests couvrent les quatre critères, la désignation explicite, l’exécution sur les points retenus et l’affichage. La recette Playwright reste à la charge de l’agent distinct prévu au plan.
