@@ -1,4 +1,3 @@
-import { connect } from "node:net";
 import { expect, type APIRequestContext, type Locator, type Page } from "@playwright/test";
 import { FAKE_DATABRICKS, seriousViolations } from "./demo";
 import { AUTH_API, isolatedDemo, python, relay, test } from "./isolation";
@@ -45,14 +44,6 @@ async function configure(request: APIRequestContext, data = {}) {
 }
 const statements = async (request: APIRequestContext) =>
   ((await (await request.get(`${FAKE_DATABRICKS}/__test__/state`)).json()) as { statements: number }).statements;
-
-/** Port du retour OAuth des points d'accès Databricks (playwright.config.ts). */
-const OAUTH_PORT = 8020;
-const listening = (port: number) => new Promise<boolean>((resolve) => {
-  const socket = connect(port, "127.0.0.1");
-  socket.once("connect", () => { socket.destroy(); resolve(true); });
-  socket.once("error", () => resolve(false));
-});
 
 const launchRegion = (page: Page) => page.getByRole("region", { name: "Lancement" });
 const launchButton = (page: Page) => page.getByRole("button", { name: /Lancer la comparaison|Relancer/ });
@@ -190,9 +181,6 @@ test("[S-0042-02] Un point propre à nordis-fr et un point « Groupe » : nordis
     await expect(popup.getByText(/Connexion réussie/)).toBeVisible();
     await popup.close();
     await expect(page.getByRole("button", { name: `Se connecter à ${point}` })).toHaveCount(0);
-    // Le retour OAuth (127.0.0.1:8020) se ferme en tâche de fond après le succès : la
-    // connexion suivante attend qu'il soit libéré, comme une personne qui revient à l'écran.
-    await expect.poll(() => listening(OAUTH_PORT)).toBe(false);
   }
   await expect(page.getByText("Connexion requise", { exact: true })).toHaveCount(0);
   const started = page.waitForResponse((r) => r.url().endsWith("/comparisons") && r.request().method() === "POST");

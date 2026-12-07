@@ -3022,7 +3022,7 @@ Plan 0042, critère 2 ; ADR 0090 (« Conséquences ») · Tests : `app/e2e/point
 - **Étant donné** la démo telle quelle, un point par entité (dbx-fr, snow-de, snow-es)
 - **Quand** j'ouvre Comparaison
 - **Alors** nordis-de est non comparable (aucun point Databricks), nordis-fr affiche « Point d’accès : dbx-fr » et nordis-es « Point d’accès : snow-es » ; aucune ligne de point d'accès ne porte « · Groupe »
-- Limite : entre deux connexions OAuth, le test attend que le port de retour 127.0.0.1:8020 soit libéré : le serveur le ferme en tâche de fond après le succès, et une connexion lancée aussitôt est refusée (« Une connexion OAuth est déjà en cours »).
+- Les deux connexions OAuth s'enchaînent sans attente : le port de retour est libéré avant que le flux ne soit déclaré connecté (issue #261).
 
 ### S-0042-03 — Deux points « Groupe » sans point propre : ambiguïté qui les nomme
 Plan 0042, critère 3 ; ADR 0090 · Test : `app/e2e/point-groupe.spec.ts` › `[S-0042-03]`

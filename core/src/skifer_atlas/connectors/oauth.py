@@ -35,6 +35,8 @@ from .http import message_of, request
 DEFAULT_CLIENT_ID = "databricks-cli"
 SCOPES = "all-apis offline_access"
 LISTEN_SECONDS = 300
+PORT_RELEASE_WAIT_SECONDS = 2.0
+SERVER_POLL_INTERVAL_SECONDS = 0.05
 
 
 @dataclass(frozen=True)
@@ -193,6 +195,9 @@ class Flow:
     # Tenu par le retour du navigateur de l'échange du code jusqu'à l'enregistrement : abandonner
     # le flux attend la fin de l'enregistrement en cours, ou l'empêche de commencer.
     lock: threading.Lock = field(default_factory=threading.Lock, repr=False)
+    closing: threading.Event = field(default_factory=threading.Event, repr=False)
+    closed: threading.Event = field(default_factory=threading.Event, repr=False)
+    finish_lock: threading.Lock = field(default_factory=threading.Lock, repr=False)
 
     def abandon(self, error: str) -> None:
         """Arrête le flux (annulé ou remplacé) : l'écoute est fermée et un retour tardif du
@@ -201,17 +206,19 @@ class Flow:
             self.finish("failed", error, wait=True)
 
     def finish(self, status: str, error: str | None = None, wait: bool = False) -> None:
-        """Fixe l'issue du flux et ferme l'écoute ; `wait` attend que le port soit libre."""
-        if self.status == "pending":
-            self.status, self.error = status, error
-            self.client_secret = None
-        server, self.server = self.server, None
-        if server is None:
-            return
-        if wait:
-            _close(server)
-        else:
-            threading.Thread(target=_close, args=(server,), daemon=True).start()
+        """Ferme l'écoute avant de publier l'issue du flux."""
+        with self.finish_lock:
+            if self.status != "pending":
+                return
+            self.closing.set()
+            try:
+                if self.server is not None:
+                    _close(self.server)
+                    self.server = None
+                self.status, self.error = status, error
+                self.client_secret = None
+            finally:
+                self.closed.set()
 
 
 def _close(server: ThreadingHTTPServer) -> None:
@@ -289,9 +296,14 @@ class Flows:
         flow = Flow(key, secrets.token_urlsafe(24), verifier, f"http://localhost:{port}",
                     client_id, endpoints, on_success, client_secret)
         with self._lock:
-            previous = self._by_port.pop(port, None)
+            previous = self._by_port.get(port)
             if previous is not None:
-                previous.abandon("Remplacé par une nouvelle connexion.")
+                if previous.closing.is_set():
+                    if not previous.closed.wait(PORT_RELEASE_WAIT_SECONDS):
+                        raise RepoError("oauth_port_busy", f"Le port {port} est en cours de libération.")
+                elif previous.status == "pending":
+                    previous.abandon("Remplacé par une nouvelle connexion.")
+                del self._by_port[port]
             try:
                 # 127.0.0.1 seulement : le retour ne vient que du navigateur de ce poste.
                 server = ThreadingHTTPServer(("127.0.0.1", port), _handler(flow))
@@ -303,9 +315,15 @@ class Flows:
             flow.server = server
             self._by_port[port] = flow
             self._last[key] = flow
-        threading.Thread(target=server.serve_forever, daemon=True).start()
-        timer = threading.Timer(listen_seconds, flow.finish, args=("expired",
-                                "Délai de connexion dépassé (5 minutes).",))
+            threading.Thread(target=server.serve_forever,
+                             kwargs={"poll_interval": SERVER_POLL_INTERVAL_SECONDS},
+                             daemon=True).start()
+
+        def expire() -> None:
+            with flow.lock:
+                flow.finish("expired", "Délai de connexion dépassé (5 minutes).")
+
+        timer = threading.Timer(listen_seconds, expire)
         timer.daemon = True
         timer.start()
         params = {
