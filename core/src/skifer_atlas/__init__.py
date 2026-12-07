@@ -1,3 +1,3 @@
 """Skifer Atlas — définitions canoniques et déclinaisons des KPI."""
 
-__version__ = "0.2.4"
+__version__ = "0.2.5"
