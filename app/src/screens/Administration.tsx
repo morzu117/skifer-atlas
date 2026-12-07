@@ -20,7 +20,7 @@ import { Field } from "../components/Field";
 import { Icon } from "../components/Icon";
 import { Select } from "../components/Select";
 import { TableWrap } from "../components/TableWrap";
-import { ago, plural, slugify } from "../format";
+import { entityLabel, ago, plural, slugify } from "../format";
 import { explain, type Explained } from "../messages";
 import { href, useLeaveGuard } from "../router";
 
@@ -297,6 +297,11 @@ function Settings({
   const [editing, setEditing] = useState<Editing>(null);
   const [entitiesAdded, setEntitiesAdded] = useState<string[]>(carried?.entitiesAdded ?? []);
   const [entitiesChanged, setEntitiesChanged] = useState<EntityDetails[]>(carried?.entitiesChanged ?? []);
+  const labels = { ...ws.entity_labels };
+  for (const entity of entitiesChanged) {
+    if (entity.label) labels[entity.id] = entity.label;
+    else delete labels[entity.id];
+  }
   const [entityEdit, setEntityEdit] = useState<string | null>(null);
   const [entityName, setEntityLabel] = useState("");
   const [entityPerimeter, setEntityPerimeter] = useState("");
@@ -501,7 +506,7 @@ function Settings({
             {editing?.kind === "member" ? (
               <MemberForm
                 g={draft}
-                ws={{ ...ws, entities: [...entities, ...entitiesAdded] }}
+                ws={{ ...ws, entities: [...entities, ...entitiesAdded], entity_labels: labels }}
                 member={editing.account === null ? null : (draft.members.find((m) => m.account === editing.account) ?? null)}
                 onApply={(next) => {
                   const members = editing.account === null ? [...draft.members, next] : draft.members.map((m) => (m.account === editing.account ? next : m));
@@ -533,7 +538,7 @@ function Settings({
                           <strong>{m.name}</strong>
                           <span className="admin-sub mono">{m.account}</span>
                         </td>
-                        <td>{entityLabel(m.entity)}</td>
+                        <td>{entityLabel({ entity_labels: labels }, m.entity)}</td>
                         <td>{ROLES[mainRole(draft, m)]}</td>
                         <td>{memberDomains(draft, m)}</td>
                         <td>
@@ -693,7 +698,6 @@ const order = (state: AdminState, id: string) => {
   return found < 0 ? state.platforms.length : found;
 };
 
-const entityLabel = (entity: string | null) => (!entity || entity === "groupe" ? "Groupe" : entity);
 
 function replaceDomain(g: Governance, id: string, next: GovernanceDomain): Governance {
   return { ...g, domains: g.domains.map((d) => (d.id === id ? next : d)) };
@@ -1000,7 +1004,7 @@ function MemberForm({
         <Select value={entity} onChange={(e) => setEntity(e.target.value)}>
           {entities.map((e) => (
             <option key={e} value={e}>
-              {entityLabel(e)}
+              {entityLabel(ws, e)}
             </option>
           ))}
         </Select>

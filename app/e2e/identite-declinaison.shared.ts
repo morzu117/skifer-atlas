@@ -71,7 +71,7 @@ export function identityScenarios(): Scenario[] {
     await page.getByLabel(/^Justification/).fill("Règle allemande différente.");
     await page.getByRole("button", { name: "Créer et ouvrir l'éditeur" }).click();
     await expect(page).toHaveURL(/editeur\?from=revenu-net--nordis-de$/);
-    await expect(page.getByRole("heading", { level: 1, name: /revenu-net · nordis-de : v1 · brouillon/ })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1, name: /Revenu net · nordis-de : v1 · brouillon/ })).toBeVisible();
 
     // Copie de la déclinaison française, adaptée : l'identifiant et la version changent, la ligne entity reste.
     const french = readFileSync(join(ws.work, "variants", "revenu-net", "nordis-fr.yaml"), "utf8");

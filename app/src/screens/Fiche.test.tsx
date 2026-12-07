@@ -346,7 +346,7 @@ describe("fiche", () => {
     expect(screen.getByText("commande_id")).toBeInTheDocument();
   });
 
-  it("déclinaison : diff au canonique, nœud divergent entouré (plan 0015, critère 2)", async () => {
+  it.each([[false, "nordis-de"], [true, "Nordis Allemagne"]])("déclinaison : diff au canonique avec nom=%s", async (named, label) => {
     const VARIANT = "/api/workspaces/groupe-nordis/documents/revenu-net--nordis-de";
     window.location.hash = "#/w/groupe-nordis/fiche/revenu-net--nordis-de?diff=canonique&node=n02";
     const variantReport: DiffReport = {
@@ -370,11 +370,11 @@ describe("fiche", () => {
       }
       return undefined;
     });
-    fiche();
+    fiche(workspace(named ? { entity_labels: { "nordis-de": "Nordis Allemagne" } } : {}));
     expect(await screen.findByRole("heading", { level: 2, name: "Écarts au canonique" })).toBeInTheDocument();
     expect(await screen.findByText(/Nœud sélectionné/)).toHaveTextContent("Nœud sélectionné : n02 · Factures validées ou expédiées");
-    const diff = screen.getByRole("region", { name: "Diff de Revenu net — nordis-de au canonique" });
-    const other = within(diff).getByRole("figure", { name: "Graphe : Déclinaison nordis-de v3" });
+    const diff = screen.getByRole("region", { name: `Diff de Revenu net — ${label} au canonique` });
+    const other = within(diff).getByRole("figure", { name: `Graphe : Déclinaison ${label} v3` });
     await waitFor(() => expect(other.querySelectorAll(".graph-card")).toHaveLength(3));
     const selected = other.querySelector(".graph-card.is-selected")!;
     expect(selected).toHaveTextContent("Factures validées ou expédiées");
@@ -712,4 +712,17 @@ describe("fiche : états vides et échecs", () => {
     expect(await screen.findByText("Canonique introuvable.")).toBeInTheDocument();
     expect(screen.queryByRole("figure")).toBeNull();
   });
+});
+
+it("affiche le nom lisible des déclinaisons", async () => {
+  sheetServer(); fiche(workspace({ entity_labels: { "nordis-de": "Nordis Allemagne" } }));
+  expect(await screen.findByRole("link", { name: "Nordis Allemagne" })).toBeInTheDocument();
+  await userEvent.click(screen.getByRole("button", { name: /Déclinaisons/ }));
+  expect(screen.getByRole("link", { name: "Nordis Allemagne" })).toHaveAttribute("href", expect.stringContaining("revenu-net--nordis-de"));
+});
+
+it("affiche le nom dans le titre d’une déclinaison", async () => {
+  sheetServer({ ...SHEET, kind: "variant", label: "Revenu net — nordis-de" });
+  fiche(workspace({ entity_labels: { "nordis-de": "Nordis Allemagne" } }));
+  expect(await screen.findByRole("heading", { level: 1, name: "Revenu net · Nordis Allemagne" })).toBeInTheDocument();
 });

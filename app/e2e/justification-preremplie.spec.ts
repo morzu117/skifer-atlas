@@ -30,7 +30,7 @@ test("[S-0040-01] déclinaison en surcharge : le champ s'ouvre avec la justifica
   ].join("\n"));
   const proposalsBefore = await proposalCount(request, ws);
 
-  await openEditor(page, ws, "revenu-net--nordis-de", /revenu-net · nordis-de : v4 · brouillon/);
+  await openEditor(page, ws, "revenu-net--nordis-de", /Revenu net · nordis-de : v4 · brouillon/);
   const dialog = await openSubmit(page);
   const field = justificationField(dialog);
   await expect(field).toHaveValue(expected);
@@ -60,7 +60,7 @@ test("[S-0040-01] une surcharge dont la justification répète une ligne précé
   const expected = expectedJustification(parseYaml(variantYaml(ws, "nordis-fr")));
   expect(expected).toBe("La France applique la TVA à 20 % et clôture ses mois sur le calendrier civil.\n\n- n03 · déduction des taxes — TVA française à 20 %.");
 
-  await openEditor(page, ws, "revenu-net--nordis-fr", /revenu-net · nordis-fr : v3 · brouillon/);
+  await openEditor(page, ws, "revenu-net--nordis-fr", /Revenu net · nordis-fr : v3 · brouillon/);
   const dialog = await openSubmit(page);
   await expect(justificationField(dialog)).toHaveValue(expected);
 });
@@ -73,7 +73,7 @@ test("[S-0040-02] déclinaison from scratch : le champ contient la seule justifi
   expect(expected).toBe("Le système de facturation espagnol publie directement un montant net par facture clôturée.");
   const proposalsBefore = await proposalCount(request, ws);
 
-  await openEditor(page, ws, "revenu-net--nordis-es", /revenu-net · nordis-es : v2 · brouillon/);
+  await openEditor(page, ws, "revenu-net--nordis-es", /Revenu net · nordis-es : v2 · brouillon/);
   const dialog = await openSubmit(page);
   await expect(justificationField(dialog)).toHaveValue(expected);
   expect(await seriousViolations(page)).toEqual([]);
@@ -91,7 +91,7 @@ test("[S-0040-03] vidé au clavier, le champ bloque la soumission avec « Expliq
   const posts: string[] = [];
   page.on("request", (r) => { if (r.method() === "POST" && r.url() === `${ws.api}/proposals`) posts.push(r.url()); });
 
-  await openEditor(page, ws, "revenu-net--nordis-fr", /revenu-net · nordis-fr : v3 · brouillon/);
+  await openEditor(page, ws, "revenu-net--nordis-fr", /Revenu net · nordis-fr : v3 · brouillon/);
   const dialog = await openSubmit(page);
   const field = justificationField(dialog);
   await expect(field).toHaveValue(expected);
@@ -120,7 +120,7 @@ test("[S-0040-04] un texte non retouché suit la justification d'une surcharge m
   expect(after).not.toBe(before);
   expect(after).toContain("- n03 · déduction des taxes — TVA française à 20 % (taux normal).");
 
-  await openEditor(page, ws, "revenu-net--nordis-fr", /revenu-net · nordis-fr : v3 · brouillon/);
+  await openEditor(page, ws, "revenu-net--nordis-fr", /Revenu net · nordis-fr : v3 · brouillon/);
   let dialog = await openSubmit(page);
   await expect(justificationField(dialog)).toHaveValue(before);
   await closeSubmit(page);

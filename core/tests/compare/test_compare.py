@@ -801,10 +801,39 @@ def test_entity_perimeter_filters_both_sides_and_is_saved(space, db, tmp_path):
                for cell in cells)
 
 
-def test_entity_perimeter_unavailable_names_entity(space):
+@pytest.mark.parametrize(("label", "expected"), [(None, "nordis-de"), ("Nordis Allemagne", "Nordis Allemagne")])
+def test_entity_perimeter_unavailable_names_entity(space, label, expected):
     edit_yaml(space / "atlas.yaml", lambda meta: meta.update(entities=[
-        {"id": "nordis-de", "perimeter": ["inconnu:equals:DE"]}]))
+        {"id": "nordis-de", "label": label, "perimeter": ["inconnu:equals:DE"]}]))
     with pytest.raises(RepoError) as caught:
         prepare_in(space, request(), None, True)
-    assert "Périmètre de l'entité nordis-de" in str(caught.value)
+    assert f"Périmètre de l'entité {expected}" in str(caught.value)
+    assert f"Périmètre de l'entité {expected}" in caught.value.details[0]["message"]
     assert caught.value.details[0]["code"] == "scope_dimension_unavailable"
+
+
+def test_alerts_use_entity_labels_and_keep_identifiers(space):
+    path = space / "variants" / "revenu-net" / "nordis-de.yaml"
+
+    def bypass(data):
+        data["overrides"].append({
+            "node": "n07", "justification": "Doublons connus.",
+            "replace": {"id": "n07", "type": "join", "label": "Date comptable",
+                        "inputs": {"left": "n03", "right": "n06"}, "how": "inner",
+                        "keys": [["date_facture", "date_jour"]], "cardinality": "N:1",
+                        "check": "bypass", "bypass_reason": "Doublons connus."}})
+
+    edit_yaml(path, bypass)
+    original = prepare_in(space, request("nordis-de", "nordis-es"), None, True).alerts()
+    edit_yaml(space / "atlas.yaml", lambda meta: meta.update(entities=[
+        "nordis-fr", {"id": "nordis-de", "label": "Nordis Allemagne"},
+        {"id": "nordis-es", "label": "Nordis Espagne"}]))
+    named = prepare_in(space, request("nordis-de", "nordis-es"), None, True).alerts()
+    assert {a["code"] for a in named} >= {"undeclared_override", "cardinality_bypass", "common_source"}
+    labels = {"nordis-de": "Nordis Allemagne", "nordis-es": "Nordis Espagne"}
+    for before, after in zip(original, named, strict=True):
+        entity = before["entity"]
+        assert after["entity"] == entity
+        assert before["message"].startswith(entity)
+        assert after["message"] == before["message"].replace(entity, labels[entity], 1)
+        assert after["nodes"] == before["nodes"]

@@ -144,11 +144,11 @@ function comparisonServer(extra: Handler = () => undefined) {
   });
 }
 
-function Harness() {
+function Harness({ named = false }: { named?: boolean } = {}) {
   const route = useRoute();
   const heading = useRef<HTMLHeadingElement>(null);
   if (route.name !== "workspace") return null;
-  return <Comparison ws={workspace()} params={route.params} heading={heading} />;
+  return <Comparison ws={workspace(named ? { entity_labels: { "nordis-de": "Nordis Allemagne" } } : {})} params={route.params} heading={heading} />;
 }
 
 const launchButton = () => screen.findByRole("button", { name: /Lancer la comparaison|Relancer/ });
@@ -564,7 +564,7 @@ describe("comparaison", () => {
     expect(screen.queryByText(/Connexion échouée/)).not.toBeInTheDocument();
   });
 
-  it("[S-0015-05] progression par plateforme, Annuler, statut annulée (critère 5)", async () => {
+  it.each([[false, "nordis-de"], [true, "Nordis Allemagne"]])("[S-0015-05] progression avec nom=%s, Annuler, statut annulée", async (named, label) => {
     let cancelled = false;
     const server = comparisonServer(({ method, path }) => {
       if (path === API && method === "POST") return { json: { id: 8, status: "running", alerts: [] } };
@@ -578,11 +578,11 @@ describe("comparaison", () => {
       }
       return undefined;
     });
-    render(<Harness />);
+    render(<Harness named={named} />);
     await screen.findByText("Contrôle de cardinalité contourné");
     await userEvent.click(await launchButton());
 
-    const bar = await screen.findByRole("progressbar", { name: "Databricks · nordis-de, nordis-fr" });
+    const bar = await screen.findByRole("progressbar", { name: `Databricks · ${label}, nordis-fr` });
     await waitFor(() => expect(bar).toHaveAttribute("aria-valuenow", "40"));
     expect(screen.getByText("En cours · 40 %")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Annuler" }));
@@ -824,4 +824,13 @@ it("comparaison : BigQuery avec secret connu ouvre directement l'autorisation", 
   expect(openExternal).toHaveBeenCalledWith("https://accounts.google.com/autoriser");
   expect(screen.queryByLabelText("Secret du client OAuth")).not.toBeInTheDocument();
   expect(server.calls.filter((c) => c.path.endsWith("/connections/bq-de/status"))).toHaveLength(0);
+});
+
+it("affiche le nom dans le lancement, la matrice et le détail", async () => {
+  window.location.hash = "#/w/groupe-nordis/comparaison?id=7&variant=nordis-de";
+  comparisonServer(); render(<Harness named />);
+  expect(await screen.findByRole("columnheader", { name: "Nordis Allemagne" })).toBeInTheDocument();
+  expect(await screen.findByRole("checkbox", { name: /Nordis Allemagne/ })).toBeInTheDocument();
+  expect(await screen.findByRole("columnheader", { name: "Déclinaison Nordis Allemagne" })).toBeInTheDocument();
+  expect(screen.getAllByRole("cell", { name: "DE" }).length).toBeGreaterThan(0);
 });

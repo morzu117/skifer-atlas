@@ -463,7 +463,7 @@ test("[S-0035-04] une filiale veut sa règle : déclinaison nordis-it en surchar
   await page.getByLabel(/^Justification/).fill("Règle italienne différente : les commandes expédiées comptent.");
   await page.getByRole("button", { name: "Créer et ouvrir l'éditeur" }).click();
   await expect(page).toHaveURL(/editeur\?from=revenu-net--nordis-it$/);
-  await expect(page.getByRole("heading", { level: 1, name: /revenu-net · nordis-it : v1 · brouillon/ })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: /Revenu net · nordis-it : v1 · brouillon/ })).toBeVisible();
   await canvasNode(page, "n02").click();
   await props(page).getByRole("button", { name: "Remplacer ce nœud" }).click();
   await expect(props(page).getByText("Hors points déclarés : la validation canonique s'appliquera")).toBeVisible();

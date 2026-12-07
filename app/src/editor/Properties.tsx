@@ -1,3 +1,5 @@
+import { entityLabel } from "../format";
+import type { Workspace } from "../api";
 import { useState } from "react";
 import type { CheckResult, EditorDocument, Vocabulary } from "../api";
 import { Banner } from "../components/Banner";
@@ -28,6 +30,7 @@ const isRaw = (value: unknown): value is Raw => typeof value === "object" && val
 const text = (value: unknown) => (typeof value === "string" ? value : "");
 
 export type PropertiesProps = {
+  ws?: Workspace;
   inert?: boolean;
   standalone?: boolean;
   doc: Raw;
@@ -265,7 +268,7 @@ function NodePanel(props: PropertiesProps & { node: NodeRaw }) {
   );
 }
 
-function DocumentPanel({ doc, mode, dispatch, info, vocabulary, standalone }: PropertiesProps) {
+function DocumentPanel({ doc, mode, dispatch, info, vocabulary, standalone, ws }: PropertiesProps) {
   const set = (path: (string | number)[], value: unknown) => dispatch({ kind: "set_doc", path, value });
   const product = isRaw(doc.data_product) ? doc.data_product : {};
   const semantics = isRaw(doc.semantics) ? doc.semantics : {};
@@ -379,7 +382,7 @@ function DocumentPanel({ doc, mode, dispatch, info, vocabulary, standalone }: Pr
         <>
           <p className="prop-hint">
             Déclinaison de <span className="mono">{text((doc.variant_of as Raw | undefined)?.id)}</span> pour l'entité{" "}
-            <span className="mono">{text(doc.entity)}</span>.
+            <span>{entityLabel(ws ?? {}, text(doc.entity))}</span>.
           </p>
           <TextProp label="Justification de la déclinaison" required multiline value={doc.justification} onChange={(v) => set(["justification"], v)} />
           {mode === "from_scratch" && (

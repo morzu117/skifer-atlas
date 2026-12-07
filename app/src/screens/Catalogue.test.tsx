@@ -478,3 +478,9 @@ describe("catalogue", () => {
     expect(await screen.findByText("Index illisible.")).toBeInTheDocument();
   });
 });
+
+it("affiche le nom lisible dans l’aperçu", async () => {
+  catalogServer(); catalogue(workspace({ entity_labels: { "nordis-de": "Nordis Allemagne" } }));
+  await userEvent.click(within((await screen.findByRole("link", { name: "Revenu net" })).closest("tr")!).getByText("Finance"));
+  expect(await screen.findByText(/Nordis Allemagne/)).toBeInTheDocument();
+});

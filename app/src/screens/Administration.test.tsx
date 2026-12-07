@@ -655,3 +655,10 @@ it("modifie le nom et valide le périmètre d'une entité", async () => {
   await user.click(saveButton());
   await waitFor(() => expect(saves(api.calls)[0].body).toMatchObject({ entities_changed: [{ id: "nordis-de", label: "Nordis Allemagne", perimeter: ["entite:equals:DE"] }] }));
 });
+
+it("affiche le nom dans les membres et leur formulaire", async () => {
+  server(); render(<Administration ws={workspace({ entity_labels: { "nordis-de": "Nordis Allemagne" } })} heading={createRef()} />);
+  expect(await screen.findByRole("cell", { name: "Nordis Allemagne" })).toBeInTheDocument();
+  await userEvent.click(screen.getByRole("button", { name: "Inviter" }));
+  expect(screen.getByRole("option", { name: "Nordis Allemagne" })).toHaveValue("nordis-de");
+});

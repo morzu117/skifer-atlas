@@ -97,28 +97,30 @@ class VariantPlan:
     # table, et plateforme de la déclinaison où elles sont lues.
     common: list[dict] = field(default_factory=list)
     perimeter: list[str] = field(default_factory=list)
+    entity_label: str | None = None
 
     def alerts(self) -> list[dict]:
         found = []
+        name = self.entity_label or self.entity
         if self.common:
             names = ", ".join(common_label(c) for c in self.common)
             verb = "n'ont" if len(self.common) > 1 else "n'a"
             found.append({"code": "common_source", "entity": self.entity,
                           "nodes": [c["node"] for c in self.common],
-                          "message": f"{self.entity} : {names} {verb} pas d'équivalent dans la "
+                          "message": f"{name} : {names} {verb} pas d'équivalent dans la "
                                      f"déclinaison ; la table du canonique est lue sur "
                                      f"{self.platform}, des deux côtés."})
         if self.bypass:
             found.append({"code": "cardinality_bypass", "entity": self.entity,
                           "nodes": self.bypass,
-                          "message": f"{self.entity} : contrôle de cardinalité contourné "
+                          "message": f"{name} : contrôle de cardinalité contourné "
                                      f"({', '.join(self.bypass)})."})
         undeclared = [target_of(d) for d in self.differences
                       if d["classification"] == "override_undeclared"]
         if undeclared:
             found.append({"code": "undeclared_override", "entity": self.entity,
                           "nodes": undeclared,
-                          "message": f"{self.entity} surcharge {', '.join(undeclared)} hors des "
+                          "message": f"{name} surcharge {', '.join(undeclared)} hors des "
                                      "points de variation déclarés : l'écart sera signalé."})
         return found
 
@@ -215,7 +217,8 @@ AccessPointChooser = Callable[[str, str, str | None], str | None]
 
 def prepare(analysis: Analysis, calendars: dict, governance_tolerance: float,
             request: CompareRequest, choose: AccessPointChooser, dialect_for: Callable[
-                [str], str], entity_perimeters: dict[str, list[str]] | None = None) -> Prepared:
+                [str], str], entity_perimeters: dict[str, list[str]] | None = None,
+            entity_labels: dict[str, str] | None = None) -> Prepared:
     entry = analysis.entry(request.kpi_id)
     if entry is None or entry.file.kind != "kpi":
         raise RepoError("not_found", f"KPI « {request.kpi_id} » introuvable.")
@@ -237,6 +240,7 @@ def prepare(analysis: Analysis, calendars: dict, governance_tolerance: float,
                                  governance_tolerance) if t is not None)
     plans = []
     for entity in dict.fromkeys(request.variants):
+        entity_name = (entity_labels or {}).get(entity) or entity
         variant_id = f"{kpi.data_product.id}--{entity}"
         found = analysis.entry(variant_id)
         if found is None or found.file.kind != "variant":
@@ -265,8 +269,8 @@ def prepare(analysis: Analysis, calendars: dict, governance_tolerance: float,
             try:
                 perimeter_filters(GraphView(document.graph), entity_scope)
             except CompileError as error:
-                raise RepoError("not_compilable", f"Périmètre de l'entité {entity} : {error.issues[0].message}",
-                                [{**i.to_dict(), "message": f"Périmètre de l'entité {entity} : {i.message}"}
+                raise RepoError("not_compilable", f"Périmètre de l'entité {entity_name} : {error.issues[0].message}",
+                                [{**i.to_dict(), "message": f"Périmètre de l'entité {entity_name} : {i.message}"}
                                  for i in error.issues]) from None
         effective_scope = Scope(scope.period, scope.perimeter + tuple(perimeter), scope.granularity)
         canonical = _side(rebound.document, dialect, effective_scope, analysis, calendars,
@@ -284,7 +288,7 @@ def prepare(analysis: Analysis, calendars: dict, governance_tolerance: float,
             variant_id, entity, variant.data_product.version, variant.mode, platform,
             access_point, canonical, own, differences, divergent,
             sorted(set(canonical.compiled.bypassed) | set(own.compiled.bypassed)),
-            _common(kpi, rebound.common, platform), list(perimeter)))
+            _common(kpi, rebound.common, platform), list(perimeter), entity_name))
     return Prepared(kpi, declared, granularity, tolerance, plans)
 
 

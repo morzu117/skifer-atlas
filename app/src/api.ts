@@ -22,6 +22,7 @@ export type Workspace = {
   role_label: string;
   domains: string[];
   entities: string[];
+  entity_labels?: Record<string, string>;
   /** Référent de l'espace (sans restriction de domaine) : seul à voir l'administration. */
   space_referent?: boolean;
   synced_at?: string;

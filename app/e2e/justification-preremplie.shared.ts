@@ -113,7 +113,7 @@ export function retouchScenarios(): Scenario[] {
     expect(generated).toContain("\n\n- n03 · déduction des taxes — TVA française à 20 %.");
     const proposalsBefore = await proposalCount(request, ws);
 
-    await openEditor(page, ws, "revenu-net--nordis-fr", /revenu-net · nordis-fr : v3 · brouillon/);
+    await openEditor(page, ws, "revenu-net--nordis-fr", /Revenu net · nordis-fr : v3 · brouillon/);
     let dialog = await openSubmit(page);
     const field = justificationField(dialog);
     await expect(field).toHaveValue(generated);
