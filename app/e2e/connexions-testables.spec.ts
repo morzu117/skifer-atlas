@@ -1,6 +1,6 @@
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
-import { expect, type Page, type APIRequestContext } from "@playwright/test";
+import { expect, type Page, type APIRequestContext, type Request } from "@playwright/test";
 import { FAKE_DATABRICKS, FAKE_SNOWFLAKE, SNOWFLAKE_KEY, SNOWFLAKE_PASSPHRASE } from "./demo";
 import { AUTH_API, isolatedDemo, relay, python, git, test } from "./isolation";
 
@@ -41,6 +41,31 @@ test("[S-0008-05] Échec OAuth : champ masqué, vidé avant réponse, token pers
   const ws = await isolatedDemo(request, AUTH_API);
   await relay(page, AUTH_API);
   await configure(request, { refuse_authorize: true });
+  const token = `dapi-factice-${crypto.randomUUID()}`;
+  // Chaque réponse de l'API reçue par la page est lue dès son arrivée, puis vérifiée quand
+  // plus aucune requête de l'API n'est en vol : avant le rechargement, tant que le document
+  // qui l'a reçue existe, et en fin de test, avant que la fixture ferme la page. Lue après,
+  // elle échouerait (« Target page, context or browser has been closed », issue #257). Une
+  // lecture en échec fait échouer le test : aucune réponse n'échappe à la vérification.
+  const isApi = (sent: Request) => sent.url().includes("/api/") && sent.method() !== "OPTIONS";
+  const inFlight = new Set<Request>();
+  const reads: Promise<{ url: string; body?: string; error?: string }>[] = [];
+  page.on("request", sent => { if (isApi(sent)) inFlight.add(sent); });
+  page.on("requestfinished", sent => { inFlight.delete(sent); });
+  page.on("requestfailed", sent => { inFlight.delete(sent); });
+  page.on("response", response => {
+    if (isApi(response.request())) {
+      const url = response.url();
+      reads.push(response.text().then(body => ({ url, body }), (error: Error) => ({ url, error: error.message })));
+    }
+  });
+  async function noTokenInResponses() {
+    await expect.poll(() => inFlight.size, { timeout: 30_000 }).toBe(0);
+    const read = await Promise.all(reads.splice(0));
+    expect(read.length).toBeGreaterThan(0);
+    expect(read.filter(r => r.error !== undefined)).toEqual([]);
+    expect(read.filter(r => r.body!.includes(token)).map(r => r.url)).toEqual([]);
+  }
   await page.goto(`${ws.root}/connexions`);
   await expect(page.getByLabel("Token personnel Databricks")).toHaveCount(0);
   const opened = page.waitForEvent("popup");
@@ -52,15 +77,10 @@ test("[S-0008-05] Échec OAuth : champ masqué, vidé avant réponse, token pers
   const input = page.getByLabel("Token personnel Databricks");
   await expect(input).toHaveAttribute("type", "password");
   await expect(input).toHaveAttribute("autocomplete", "off");
-  const token = `dapi-factice-${crypto.randomUUID()}`;
   await input.fill(token);
   // Retenir la réponse permet de vérifier la valeur avant le démontage du formulaire.
   let release!: () => void;
   const gate = new Promise<void>(resolve => { release = resolve; });
-  const bodies: Promise<string>[] = [];
-  page.on("response", response => {
-    if (response.url().includes("/api/") && response.request().method() !== "OPTIONS") bodies.push(response.text());
-  });
   await page.route(`**/api/workspaces/${ws.id}/connections/dbx-fr/token`, async route => {
     expect(route.request().postDataJSON()).toEqual({ token });
     await gate;
@@ -77,13 +97,14 @@ test("[S-0008-05] Échec OAuth : champ masqué, vidé avant réponse, token pers
     expect(response.ok()).toBe(true);
     expect(await response.text()).not.toContain(token);
   }
+  await noTokenInResponses();
   await page.reload();
   await expect(row(page)).toContainText("token personnel");
   const dom = await page.evaluate(() => [document.documentElement.outerHTML, ...Array.from(document.querySelectorAll("input,textarea"), el => (el as HTMLInputElement).value)].join("\n"));
   expect(dom).not.toContain(token);
   expect(JSON.stringify(await context.storageState({ indexedDB: true }))).not.toContain(token);
   expect(await page.evaluate(() => JSON.stringify(sessionStorage))).not.toContain(token);
-  expect((await Promise.all(bodies)).join("\n")).not.toContain(token);
+  await noTokenInResponses();
 });
 
 test("[S-0008-02] Deux espaces gardent des accès indépendants pour dbx-fr", async ({ page, request }) => {
