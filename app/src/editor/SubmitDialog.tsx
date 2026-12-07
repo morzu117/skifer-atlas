@@ -5,6 +5,7 @@ import { DiffList, DiffSummary } from "../components/DiffList";
 import { Drawer } from "../components/Drawer";
 import { NATURES, plural } from "../format";
 import { explain, type Explained } from "../messages";
+import { draftJustification } from "./draftJustification";
 
 // Soumission (guide 10.3) : récapitulatif de la proposition, nature et validations
 // requises (plan 0006), écarts classés avec la version courante ou le canonique (plan
@@ -20,6 +21,8 @@ export function SubmitDialog({
   proposalNumber,
   onClose,
   onSubmitted,
+  initialJustification,
+  onJustificationChange,
 }: {
   ws: string;
   document: Record<string, unknown>;
@@ -28,9 +31,11 @@ export function SubmitDialog({
   proposalNumber?: number;
   onClose: () => void;
   onSubmitted: (proposal: Proposal) => void;
+  initialJustification?: string;
+  onJustificationChange?: (text: string) => void;
 }) {
   const [load, setLoad] = useState<Load>({ kind: "loading" });
-  const [justification, setJustification] = useState("");
+  const [justification, setJustification] = useState(() => initialJustification ?? (proposalNumber === undefined ? draftJustification(document) : ""));
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<Explained | null>(null);
   const [missing, setMissing] = useState(false);
@@ -123,7 +128,7 @@ export function SubmitDialog({
             value={justification}
             aria-invalid={missing && !justification.trim() ? true : undefined}
             aria-describedby={`${id}-help`}
-            onChange={(event) => setJustification(event.target.value)}
+            onChange={(event) => { setJustification(event.target.value); onJustificationChange?.(event.target.value); }}
           />
           <span id={`${id}-help`} className={missing && !justification.trim() ? "field-error" : "field-hint"}>
             {missing && !justification.trim() ? "Expliquer la modification aux validateurs." : "Lue par les validateurs avec le diff."}

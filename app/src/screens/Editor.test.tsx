@@ -855,6 +855,36 @@ describe("éditeur", () => {
     expect(save).not.toHaveBeenCalled();
   });
 
+  it("régénère la justification non retouchée et conserve ensuite la retouche", async () => {
+    const canonical = { ...structuredClone(DOCUMENT), variation_points: ["n02"] };
+    const info = opened({ mode: "override", kind: "variant", canonical, document: {
+      schema_version: 1, kind: "variant", data_product: { id: "revenu-net--nordis-de", version: 4, owner: "anna.k" },
+      variant_of: { id: "revenu-net", version: 4 }, entity: "nordis-de", mode: "override", justification: "Règle locale.",
+      overrides: [{ node: "n02", replace: { ...canonical.graph.nodes[1], label: "Filtre", nulls: "drop" }, justification: "Ancienne règle." }],
+    } });
+    server(info, (call) => call.path === `${EDITOR}/preview` ? { json: { nature: "new_version", domain: null, required: 1, mention: null, diff: null } } : undefined);
+    const { container } = editor();
+    await screen.findByText("Compilable Databricks, Snowflake");
+    const open = async () => { await userEvent.click(screen.getByRole("button", { name: "Soumettre la proposition" })); return screen.findByRole("dialog", { name: "Soumettre la proposition" }); };
+    let dialog = await open();
+    expect(within(dialog).getByLabelText(/^Justification/)).toHaveValue("Règle locale.\n\n- n02 · Filtre — Ancienne règle.");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Annuler" }));
+    fireEvent.click(container.querySelector('[data-node-id="n02"]')!);
+    fireEvent.change(within(panel()).getByLabelText(/Justification de la surcharge/), { target: { value: "Nouvelle règle." } });
+    await waitFor(() => expect(screen.getByText("Compilable Databricks, Snowflake")).toBeInTheDocument());
+    dialog = await open();
+    const field = within(dialog).getByLabelText(/^Justification/);
+    expect(field).toHaveValue("Règle locale.\n\n- n02 · Filtre — Nouvelle règle.");
+    fireEvent.change(field, { target: { value: "Texte personnel" } });
+    await userEvent.click(within(dialog).getByRole("button", { name: "Annuler" }));
+    dialog = await open();
+    expect(within(dialog).getByLabelText(/^Justification/)).toHaveValue("Texte personnel");
+    fireEvent.change(within(dialog).getByLabelText(/^Justification/), { target: { value: "" } });
+    await within(dialog).findByText("Nouvelle version");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Soumettre" }));
+    expect(within(dialog).getByText("Expliquer la modification aux validateurs.")).toBeInTheDocument();
+  });
+
   it("mode surcharge : seuls les nœuds se remplacent, hors points déclarés signalés (critère 7)", async () => {
     const canonical = { ...structuredClone(DOCUMENT), variation_points: ["n01"] };
     server(

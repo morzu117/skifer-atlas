@@ -42,6 +42,22 @@ function dialog(previewReply: Parameters<typeof fakeServer>[0] extends (c: never
 afterEach(() => vi.unstubAllGlobals());
 
 describe("SubmitDialog", () => {
+  it("pré-remplit et soumet exactement la justification d'une déclinaison", async () => {
+    const document = { kind: "variant", justification: "Règle locale.", overrides: [{ node: "n03", replace: { label: "Taxes" }, justification: "TVA à 15 %." }] };
+    const { calls } = fakeServer((call) => call.path.endsWith("/editor/preview") ? { json: preview() } : call.path.endsWith("/proposals") ? { json: { id: 12 } } : undefined);
+    render(<SubmitDialog ws="groupe-nordis" document={document} yaml="variant" baseVersion={4} onClose={vi.fn()} onSubmitted={vi.fn()} />);
+    await screen.findByText("Nouvelle version");
+    expect(screen.getByLabelText(/^Justification/)).toHaveValue("Règle locale.\n\n- n03 · Taxes — TVA à 15 %.");
+    await userEvent.click(screen.getByRole("button", { name: "Soumettre" }));
+    await waitFor(() => expect(calls.find((c) => c.path.endsWith("/proposals"))?.body).toMatchObject({ justification: "Règle locale.\n\n- n03 · Taxes — TVA à 15 %." }));
+  });
+
+  it("ouvre une révision vide même pour une déclinaison", () => {
+    fakeServer(() => ({ json: preview() }));
+    render(<SubmitDialog ws="groupe-nordis" document={{ kind: "variant", justification: "Texte" }} yaml="" baseVersion={4} proposalNumber={12} onClose={vi.fn()} onSubmitted={vi.fn()} />);
+    expect(screen.getByLabelText("Note facultative")).toHaveValue("");
+  });
+
   it("présente la nature, le domaine, les validations requises et les écarts", async () => {
     const { calls, panel } = dialog({ json: preview({ mention: "Le référent finance sera notifié." }) });
     expect(within(panel()).getByRole("status")).toHaveTextContent("Préparation du récapitulatif…");
@@ -81,6 +97,7 @@ describe("SubmitDialog", () => {
     const { calls, onSubmitted, panel } = dialog({ json: preview() });
     await within(panel()).findByText("Nouvelle version");
     const field = within(panel()).getByLabelText(/^Justification/);
+    expect(field).toHaveValue("");
     await userEvent.type(field, "   ");
     await userEvent.click(within(panel()).getByRole("button", { name: "Soumettre" }));
     expect(field).toHaveAttribute("aria-invalid", "true");

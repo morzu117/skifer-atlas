@@ -52,3 +52,7 @@ L'Allemagne applique la TVA à 15 % et clôture ses mois sur le calendrier civil
 
 ## Estimation
 **S**.
+
+## Mise en œuvre
+
+**7 décembre 2026** — `app/src/editor/draftJustification.ts` assemble les justifications et déduplique les textes ; `SubmitDialog.tsx` initialise le champ et `screens/Editor.tsx` conserve le texte et sa base pendant la session. Les tests sont dans `draftJustification.test.ts`, `SubmitDialog.test.tsx` et `screens/Editor.test.tsx`. La section 10.3 du guide décrit le comportement. Les révisions gardent un champ vide ; aucune donnée supplémentaire n'est enregistrée dans le brouillon.
