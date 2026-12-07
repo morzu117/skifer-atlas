@@ -228,7 +228,7 @@ export function Proposals({ ws, params, heading: title, onMerged }: { ws: Worksp
                   >
                     <span className="queue-item-head">
                       <span className="queue-item-title">
-                        {labelOf(item)} · {item.entity ?? `canonique${item.version ? ` v${item.version}` : ""}`}
+                        {labelOf(item)}{item.document_kind === "variant" || item.document_kind === "kpi" || item.document_kind === "concept" ? ` · ${item.entity ?? `canonique${item.version ? ` v${item.version}` : ""}`}` : ""}
                       </span>
                       <span className={`badge ${nature.tone}`}>{nature.label}</span>
                     </span>
@@ -348,22 +348,30 @@ function Detail({
   };
 
   const onMerge = () => {
+    const shared = item.nature === "access_points" || item.nature === "governance";
+    const link = item.nature === "access_points"
+      ? { href: href.view(ws.id, "connexions"), label: "Voir les connexions" }
+      : item.nature === "governance"
+        ? { href: href.view(ws.id, "administration"), label: "Voir l'administration" }
+        : { href: href.document(ws.id, item.document_id), label: "Voir la fiche" };
     void act(() => api.merge(ws.id, item.id), {
       title: `Proposition n° ${item.id} fusionnée`,
-      text: `${labelOf(item)}${item.entity ? ` — ${item.entity}` : ""} passe en v${item.version} sur la branche principale.`,
-      link: { href: href.document(ws.id, item.document_id), label: "Voir la fiche" },
+      text: shared ? `${labelOf(item)} est fusionnée sur la branche principale.`
+        : `${labelOf(item)}${item.entity ? ` — ${item.entity}` : ""} passe en v${item.version} sur la branche principale.`,
+      link,
     }).then((merged) => { if (merged) onMerged?.(); });
   };
 
   const open = shown.state === "open";
-  const fiche = item.base_version !== null || item.state === "merged";
+  const isDocument = item.document_kind === "kpi" || item.document_kind === "concept" || item.document_kind === "variant";
+  const fiche = isDocument && (item.base_version !== null || item.state === "merged");
   return (
     <article className="proposal-body">
       <header className="proposal-head">
         <div className="proposal-title">
           <h2>{heading(item)}</h2>
           <span className="muted">
-            Proposée par {name(item.author)} · {item.base_version === null ? "nouveau document" : `basée sur la v${item.base_version}`}
+            Proposée par {name(item.author)}{isDocument && ` · ${item.base_version === null ? "nouveau document" : `basée sur la v${item.base_version}`}`}
             {item.domain && ` · ${domainLabel(item.domain)}`} · branche Git <span className="mono">{item.branch}</span>
             {fiche && (
               <>

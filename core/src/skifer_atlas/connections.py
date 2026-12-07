@@ -88,6 +88,7 @@ def _store_declared(key: tuple[str, str], store: Callable[[], None],
 class ConnectionRegistry:
     access_points: list[AccessPoint | RestAccessPoint]
     diagnostics: list[dict] = field(default_factory=list)
+    cleanup_safe: bool = False
 
     def get(self, access_point_id: str) -> AccessPoint | RestAccessPoint | None:
         return next((p for p in self.access_points if p.id == access_point_id), None)
@@ -95,8 +96,9 @@ class ConnectionRegistry:
 
 def registry(workspace_id: str) -> ConnectionRegistry:
     path = repo_dir(workspace_id) / FILE
+    present = path.is_file()
     found, issues = parse_access_points(
-        path.read_text(encoding="utf-8") if path.exists() else "", None)
+        path.read_text(encoding="utf-8") if present else "", None)
     if found is None:
         raise RepoError("invalid_access_points", f"{FILE} est invalide.",
                         [i.to_dict() for i in issues])
@@ -117,7 +119,8 @@ def registry(workspace_id: str) -> ConnectionRegistry:
         diagnostics.append({"code": "invalid_rest_access_points", "file": REST_FILE,
                             "issues": conflicts or [i.to_dict() for i in rest_issues]})
         rest_points = []
-    return ConnectionRegistry([*found.access_points, *rest_points], diagnostics)
+    return ConnectionRegistry([*found.access_points, *rest_points], diagnostics,
+                              cleanup_safe=present and not issues and not diagnostics)
 
 
 def _allowed(workspace_id: str) -> set[str]:
@@ -161,6 +164,7 @@ def _summary(workspace_id: str, point: AccessPoint, credential: Credential | Non
     login = logins.get(workspace_id, point.id) if point.platform == "snowflake" else None
     found = {"access_point": point.id, "platform": point.platform, "host": point.host,
              "schema": getattr(point, "schema_", None), "entity": point.entity, "owner": point.owner,
+             "declaration": point.model_dump(mode="json", by_alias=True, exclude_none=True),
              "owner_name": (names or {}).get(point.owner), "freshness": point.freshness,
              "allowed": point.platform in allowed,
              "supported": point.platform in SUPPORTED_PLATFORMS,
@@ -186,12 +190,35 @@ def _summary(workspace_id: str, point: AccessPoint, credential: Credential | Non
 
 def list_connections(workspace_id: str, vault: Vault | None = None) -> list[dict]:
     """Points d'accès de l'espace et mon accès à chacun, sans appel réseau."""
-    points = registry(workspace_id).access_points
+    registered = registry(workspace_id)
+    points = registered.access_points
     legacy = [p for p in points if p.platform != "rest"]
+    declared = {p.id for p in points}
+    # Le trousseau ne s'énumère pas : cet index sans secret conserve les points vus.
+    from .connectors import known_connections
+
     mine = {}
-    if legacy:
+    try:
         vault = vault or Vault()
-        mine = vault.list_my_connections(workspace_id, [p.id for p in legacy])
+        # Sérialise le nettoyage avec l'enregistrement d'un nouveau brouillon.
+        with _draft_lock:
+            known = set(known_connections.list_for(workspace_id)) | set(logins.list_for(workspace_id))
+            draft_ids = set(drafts.list_for(workspace_id))
+            for orphan in (known - declared - draft_ids) if registered.cleanup_safe else ():
+                credential = vault.get(workspace_id, orphan)
+                if credential is not None and credential.kind == "apikey":
+                    continue
+                vault.delete(workspace_id, orphan)
+                logins.delete(workspace_id, orphan)
+                known_connections.delete(workspace_id, orphan)
+            mine = vault.list_my_connections(workspace_id, [p.id for p in legacy])
+            for point in legacy:
+                known_connections.put(workspace_id, point.id, "")
+                if registered.cleanup_safe and point.id in draft_ids:
+                    drafts.delete(workspace_id, point.id)
+    except RepoError as error:
+        if error.code != "vault_unavailable":
+            raise
     allowed, names = _allowed(workspace_id), _names(workspace_id)
     return [_status(workspace_id, p, vault) if p.platform == "rest" else
             _summary(workspace_id, p, mine.get(p.id), allowed, names) for p in points]

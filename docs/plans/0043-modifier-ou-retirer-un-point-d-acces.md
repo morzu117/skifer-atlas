@@ -63,3 +63,12 @@ Question 3 de la feature 4 : pouvoir modifier un point d'accès depuis l'écran 
 
 ## Estimation
 **S** à **M**.
+
+
+## Mise en œuvre
+
+La déclaration existante refuse un changement de plateforme et le retrait ouvre une proposition de nature `access_points` avec `removed: true`. Le panneau de déclaration sert aussi à modifier un point ; un panneau distinct confirme le retrait. Les deux demandent une justification.
+
+Un index local sans secret conserve les identifiants connus : au chargement, les entrées absentes du registre et de l'index des brouillons sont supprimées localement, sans révocation réseau, uniquement si le registre est présent et validé sans diagnostic. Le retrait d'un espace purge aussi cet index et les entrées du coffre qu'il permet de retrouver. Les anciens tokens que le trousseau ne permet pas d'énumérer et qui n'ont jamais été indexés restent indétectables. Un coffre indisponible n'empêche pas l'affichage des points.
+
+Les tests pytest et Vitest ciblés couvrent ces parcours ; les scénarios Playwright et le critère 5 sont pris en charge séparément avec le plan 0042.

@@ -6,7 +6,7 @@ from fastapi.testclient import TestClient
 from workspace_helpers import atlas_env, remote
 
 from skifer_atlas.api.app import create_app
-from skifer_atlas.connectors import drafts, logins
+from skifer_atlas.connectors import drafts, known_connections, logins
 from skifer_atlas.connectors.logins import Login
 from skifer_atlas.paths import workspace_dir
 from skifer_atlas.repo.git import clone_lock
@@ -53,16 +53,21 @@ def test_removal_cleans_vault_indexes_and_rejoin(atlas_env, remote):
     vault.put(ws.id, GITHUB_ENTRY, Credential("github", "secret" * 1000))
     vault.put(ws.id, "draft-id", Credential("pat", "secret-draft"))
     drafts.put(ws.id, "draft-id", "https://example.com")
+    vault.put(ws.id, "orphan-id", Credential("pat", "secret-orphan"))
+    known_connections.put("other-space", "other-id", "")
     logins.put(ws.id, "draft-id", Login("person"))
     api = client()
     info = api.get(f"/api/workspaces/{ws.id}/removal").json()
-    assert not info["losses"] and set(info["credentials"]) == {GITHUB_ENTRY, "draft-id"}
+    assert not info["losses"] and set(info["credentials"]) == {GITHUB_ENTRY, "draft-id", "orphan-id"}
     assert "secret" not in str(info)
     result = api.delete(f"/api/workspaces/{ws.id}")
     assert result.status_code == 200 and result.json()["removed"]
     assert vault.get(ws.id, GITHUB_ENTRY) is None and vault.get(ws.id, "draft-id") is None
     assert not any(service == SERVICE and name.startswith(f"{ws.id}/")
                    for service, name in _memory._items)
+    assert vault.get(ws.id, "orphan-id") is None
+    assert not known_connections.list_for(ws.id)
+    assert "other-id" in known_connections.list_for("other-space")
     assert not drafts.list_for(ws.id) and logins.get(ws.id, "draft-id") is None
     assert join_workspace(str(bare)).id == ws.id
 

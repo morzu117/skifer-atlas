@@ -201,6 +201,8 @@ Tout nœud porte un libellé et une note facultative (« pourquoi ce nœud »).
 
 - Titre « Mes connexions », sous-titre rappelant que les tokens sont locaux.
 - Tableau : Plateforme (nom + entité · mode d'auth), Schéma (mono), Propriétaire, Fraîcheur, Mon accès (pastille + libellé : Connecté · expire dans n j / session SSO ; Token expiré ; Jamais connecté), actions (Tester / Révoquer ; Reconnecter ; Se connecter).
+- Pour les contributeurs, chaque point déclaré hors REST propose « Modifier » et « Retirer », avec le nom du point dans le nom accessible. Modifier réutilise le panneau de déclaration, pré-rempli, avec identifiant et plateforme figés, entité « Groupe » ou une entité de l'espace, justification obligatoire et bouton « Proposer la modification » inactif sans changement.
+- Retirer ouvre un panneau de confirmation, avec justification obligatoire et bouton danger « Proposer le retrait ». Il explique que les tokens locaux seront effacés après fusion. Les deux panneaux montrent le lien vers la proposition ouverte.
 - Ligne REST : libellé « API REST », aucune action de connexion, renvoi vers `atlas rest-key`, « Retirer la clé » pour une clé au coffre et mention de la variable pour une clé d'environnement ; la saisie de la clé dans l'app vient avec le plan suivant (ADR 0054).
 - Panneau 340 px « Nouveau point d'accès » : plateforme (limitée aux plateformes autorisées), hôte, schéma, entité, « S'authentifier avec OAuth » (primaire, lance le flux natif), « Tester la connexion ».
 - BigQuery demande le secret du client OAuth Google dans un champ masqué, sur le motif de la passphrase Snowflake ; ce champ ne figure pas dans la maquette.

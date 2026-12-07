@@ -9,7 +9,7 @@ from pathlib import Path
 
 from . import connections, sheet
 from .compare import orchestrate
-from .connectors import drafts, logins, oauth, snowflake
+from .connectors import drafts, known_connections, logins, oauth, snowflake
 from .filelock import file_lock, file_lock_if_free
 from .files import remove_tree
 from .githost import device
@@ -74,7 +74,7 @@ def _drafts(folder: Path) -> list[dict]:
 
 def _credentials(ws: str, vault: Vault) -> tuple[list, list[str]]:
     points = connections.registry(ws).access_points
-    ids = {point.id for point in points} | set(drafts.list_for(ws)) | set(logins.list_for(ws)) | {GITHUB_ENTRY}
+    ids = {point.id for point in points} | set(drafts.list_for(ws)) | set(logins.list_for(ws)) | set(known_connections.list_for(ws)) | {GITHUB_ENTRY}
     present = sorted(entry for entry in ids if vault._read(f"{ws}/{entry}") is not None)
     return points, present
 
@@ -166,6 +166,7 @@ def _finish_removal(ws: str, info: dict) -> dict:
         vault.delete(ws, entry)
     logins.delete_workspace(ws)
     drafts.delete_workspace(ws)
+    known_connections.delete_workspace(ws)
     # Les connexions DuckDB sont ouvertes à la demande et fermées par leurs appelants.
     from .api.routes import editor, workspaces
 

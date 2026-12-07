@@ -177,3 +177,99 @@ def test_forgetting_a_draft_invalidates_pending_sso_callback(client, monkeypatch
     assert Vault().get(*key) is None
     assert key not in LIVE
 
+
+def test_orphan_cleanup_preserves_declared_and_indexed_drafts(client, monkeypatch):
+    import yaml
+
+    from skifer_atlas.connectors import logins
+    from skifer_atlas.connectors.logins import Login
+
+    declared = {"id": "dbx-fr", "platform": "databricks", "host": "https://adb.example.com",
+                "warehouse_id": "abc", "owner": "claire.m"}
+    removed = {**declared, "id": "dbx-de"}
+    space("nordis", [declared, removed])
+    vault = Vault()
+    for name in ("dbx-fr", "dbx-de", "draft-de"):
+        vault.put("nordis", name, Credential("pat", "secret"))
+        logins.put("nordis", name, Login("user"))
+    drafts.put("nordis", "draft-de", "https://adb.example.com")
+    monkeypatch.setattr(urllib.request, "urlopen", Mock(side_effect=AssertionError("network")))
+    assert client.get("/api/workspaces/nordis/connections").status_code == 200
+    (repo_dir("nordis") / "access_points.yaml").write_text(yaml.safe_dump(
+        {"schema_version": 1, "access_points": [declared]}), encoding="utf-8")
+    response = client.get("/api/workspaces/nordis/connections")
+    assert response.status_code == 200 and "secret" not in response.text
+    assert vault.get("nordis", "dbx-de") is None
+    assert logins.get("nordis", "dbx-de") is None
+    assert vault.get("nordis", "dbx-fr") and vault.get("nordis", "draft-de")
+    assert logins.get("nordis", "draft-de")
+
+
+def test_list_survives_unavailable_vault(client, monkeypatch):
+    point = {"id": "dbx-fr", "platform": "databricks", "host": "https://adb.example.com",
+             "warehouse_id": "abc", "owner": "claire.m"}
+    space("nordis", [point])
+    monkeypatch.setattr(connections, "Vault", Mock(side_effect=RepoError("vault_unavailable", "Indisponible")))
+    assert client.get("/api/workspaces/nordis/connections").status_code == 200
+
+
+@pytest.mark.parametrize("problem", ["missing", "invalid", "rest_diagnostic", "folder_missing"])
+def test_uncertain_registry_never_deletes_credentials(client, problem):
+    from skifer_atlas.connectors import known_connections
+    from skifer_atlas.files import remove_tree
+
+    point = {"id": "dbx-fr", "platform": "databricks", "host": "https://adb.example.com",
+             "warehouse_id": "abc", "owner": "claire.m"}
+    space("nordis", [point])
+    vault = Vault()
+    vault.put("nordis", "dbx-fr", Credential("pat", "secret"))
+    path = repo_dir("nordis") / "access_points.yaml"
+    if problem == "missing":
+        path.unlink()
+    elif problem == "invalid":
+        path.write_text("access_points: [", encoding="utf-8")
+    elif problem == "rest_diagnostic":
+        path.write_text("schema_version: 1\naccess_points: []\n", encoding="utf-8")
+        path.with_name("rest_access_points.yaml").write_text("[", encoding="utf-8")
+    else:
+        remove_tree(repo_dir("nordis"))
+    response = client.get("/api/workspaces/nordis/connections")
+    expected = {"invalid": 422, "folder_missing": 409}.get(problem, 200)
+    assert response.status_code == expected
+    assert vault.get("nordis", "dbx-fr") is not None
+    assert "dbx-fr" in known_connections.list_for("nordis")
+
+
+def test_cleanup_never_deletes_rest_api_key(client):
+    from skifer_atlas.connectors import known_connections
+
+    space("nordis", [])
+    vault = Vault()
+    vault.put("nordis", "rest-orphan", Credential("apikey", "secret-rest"))
+    # Une entrée connue peut provenir d'un ancien point d'accès du même identifiant.
+    known_connections.put("nordis", "rest-orphan", "")
+    assert client.get("/api/workspaces/nordis/connections").status_code == 200
+    assert vault.get("nordis", "rest-orphan").access_token == "secret-rest"
+
+
+def test_known_connections_only_writes_new_entries(client, monkeypatch):
+    from skifer_atlas.connectors import known_connections
+
+    space("nordis", [])
+    original_write = known_connections._write
+    write = Mock(wraps=original_write)
+    monkeypatch.setattr(known_connections, "_write", write)
+    vault = Vault()
+    vault.put("nordis", "dbx-fr", Credential("pat", "first"))
+    vault.put("nordis", "dbx-fr", Credential("pat", "second"))
+    assert write.call_count == 1
+    # GET sur un point déclaré ne réécrit pas non plus une entrée connue.
+    point = {"id": "dbx-fr", "platform": "databricks", "host": "https://adb.example.com",
+             "warehouse_id": "abc", "owner": "claire.m"}
+    import yaml
+
+    (repo_dir("nordis") / "access_points.yaml").write_text(yaml.safe_dump(
+        {"schema_version": 1, "access_points": [point]}), encoding="utf-8")
+    assert client.get("/api/workspaces/nordis/connections").status_code == 200
+    assert client.get("/api/workspaces/nordis/connections").status_code == 200
+    assert write.call_count == 1

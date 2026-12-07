@@ -66,6 +66,7 @@ La CI [tests.yml](../../.github/workflows/tests.yml) lance les trois niveaux (co
 | 0040 | 5 | 5 | 0 | 0 | 0 |
 | 0041 | 6 | 6 | 0 | 0 | 0 |
 | 0042 | 4 | 4 | 0 | 0 | 0 |
+| 0043 | 5 | 5 | 0 | 0 | 0 |
 | ADR 0040 | 2 | 1 | 0 | 1 | 0 |
 | ADR 0049 | 1 | 1 | 0 | 0 | 0 |
 | ADR 0055 | 1 | 1 | 0 | 0 | 0 |
@@ -74,7 +75,7 @@ La CI [tests.yml](../../.github/workflows/tests.yml) lance les trois niveaux (co
 | ADR 0086 | 4 | 4 | 0 | 0 | 0 |
 | RAF | 11 | 7 | 0 | 4 | 0 |
 | CTA | 16 | 16 | 0 | 0 | 0 |
-| **Total** | **407** | **325** | **13** | **69** | **0** |
+| **Total** | **412** | **330** | **13** | **69** | **0** |
 
 Lecture : « Test front e2e » compte les vérifications citées par un parcours Playwright, « Vitest seulement » celles qui n'ont qu'un test de composant. « Sans test front » regroupe les deux sections finales ; « dont testables » en est la part qui a une surface à l'écran.
 
@@ -3036,6 +3037,65 @@ Plan 0042, critère 4 ; ADR 0090 · Test : `app/e2e/point-groupe.spec.ts` › `[
 - **Quand** j'ouvre Comparaison
 - **Alors** nordis-fr et nordis-de sont décochées et inactives ; sous chacune, « Non comparable : … » nomme l'entité et dit qu'on peut déclarer un point pour cette entité ou un point « Groupe », sans code technique ; nordis-es reste cochée et affiche « Point d’accès : snow-es » ; axe-core ne relève aucune violation sérieuse ou critique
 - **Et** l'aperçu demandé pour nordis-fr et nordis-de répond 422 `no_access_point`, dont le message cite le point « Groupe »
+
+## Plan 0043 — Modifier ou retirer un point d'accès depuis l'écran Connexions
+
+`app/e2e/modifier-point.spec.ts` (Chromium) et `app/e2e/modifier-point.webkit.spec.ts` (WebKit, saisie dans le panneau de modification), gestes communs dans `app/e2e/modifier-point.gestes.ts`. Chaque test a sa copie isolée de Groupe Nordis sur le serveur de julien.h (8793), seul référent de l'espace : il propose, puis fusionne seul depuis l'écran Propositions. Les effets se lisent sur la branche principale du dépôt distant, puis à l'écran. Selon le scénario, `access_points.yaml` est réécrit avant publication avec des copies de dbx-fr (faux Databricks, 8796), avec ou sans entité.
+
+### S-0043-01 — « Modifier » dbx-fr en point « Groupe »
+Plan 0043, critère 1 ; ADR 0091 et 0090 ; guide de style 10.6 · Tests : `app/e2e/modifier-point.spec.ts` › `[S-0043-01]`, `app/e2e/modifier-point.webkit.spec.ts` › `[S-0043-01]`
+- **Étant donné** la démo telle quelle (dbx-fr de nordis-fr, snow-de, snow-es)
+- **Quand** j'ouvre Mes connexions
+- **Alors** chaque ligne a « Modifier » et « Retirer », nommés « Modifier le point d'accès <id> » et « Retirer le point d'accès <id> »
+- **Quand** je clique « Modifier le point d'accès dbx-fr »
+- **Alors** le panneau « Modifier le point d'accès dbx-fr » remplace « Nouveau point d'accès » ; il est pré-rempli avec la déclaration (Databricks, dbx-fr, hôte, SQL warehouse `abc123`, schéma `gold.finance`, fraîcheur, entité nordis-fr) ; la plateforme est inactive et l'identifiant en lecture seule ; l'entité propose « Groupe » et les entités de l'espace ; « Proposer la modification » est inactif ; axe-core ne relève aucune violation sérieuse ou critique
+- **Quand** je choisis « Groupe », tape une justification au clavier et clique « Proposer la modification »
+- **Alors** la déclaration répond 201, le panneau affiche « Proposition n° X ouverte. » et « Voir la proposition » ; une branche est créée sur le distant, main n'a pas bougé et la ligne affiche toujours nordis-fr
+- **Quand** je fusionne la proposition depuis l'écran Propositions
+- **Alors** `access_points.yaml` de main décrit dbx-fr sans `entity`, ses autres champs inchangés, et les autres points restent ; Mes connexions affiche « Groupe · OAuth » sur la ligne dbx-fr
+
+### S-0043-02 — Identifiant et plateforme figés ; rien à proposer sans changement
+Plan 0043, critère 2 ; ADR 0091 · Tests : `app/e2e/modifier-point.spec.ts` › `[S-0043-02]`, `app/e2e/modifier-point.webkit.spec.ts` › `[S-0043-02]`
+- **Étant donné** le panneau « Modifier le point d'accès dbx-fr » et une justification saisie
+- **Alors** « Proposer la modification » est inactif
+- **Quand** je tape au clavier dans « Identifiant »
+- **Alors** il garde `dbx-fr` ; la plateforme reste inactive
+- **Quand** je change la fraîcheur (ou le schéma, sous WebKit), puis la remets à sa valeur ; puis l'entité en « Groupe », puis de nouveau nordis-fr
+- **Alors** le bouton devient actif à chaque changement, puis de nouveau inactif une fois la valeur déclarée retrouvée
+- **Quand** je déclare par l'API `dbx-fr` en Snowflake
+- **Alors** la réponse est 422 `invalid_access_point`, avec un message qui parle de plateforme ; ni branche ni commit sur le distant, dbx-fr inchangé sur main
+
+### S-0043-03 — « Retirer » dbx-de connecté : la ligne disparaît, le token est effacé
+Plan 0043, critère 3 ; ADR 0091 ; guide de style 10.6 · Test : `app/e2e/modifier-point.spec.ts` › `[S-0043-03]`
+- **Étant donné** une copie isolée qui déclare dbx-fr (nordis-fr) et dbx-de (nordis-de), et une connexion OAuth à dbx-de depuis sa ligne (« Connecté · session OAuth »)
+- **Quand** je clique « Retirer le point d'accès dbx-de »
+- **Alors** le panneau « Retirer le point d'accès dbx-de ? » dit « Une proposition retire ce point d'accès. Les tokens rangés sur ce poste seront effacés une fois la proposition fusionnée. » ; « Proposer le retrait » est inactif ; axe-core ne relève aucune violation sérieuse ou critique
+- **Quand** je tape une justification et clique « Proposer le retrait »
+- **Alors** le retrait répond 201 ; « Proposition n° X ouverte. » ; « Voir la proposition » mène à la proposition « Retrait du point d'accès dbx-de »
+- **Et** avant la fusion, main n'a pas bougé et dbx-de reste « Connecté »
+- **Quand** je fusionne la proposition depuis l'écran Propositions, puis recharge Mes connexions
+- **Alors** main ne déclare plus que dbx-fr, inchangé ; le tableau n'a plus de ligne dbx-de
+- **Quand** dbx-de est redéclaré à l'identique (même hôte) par une proposition fusionnée
+- **Alors** son statut est `never` et sa ligne affiche « Jamais connecté » : le token a été effacé au chargement qui a suivi le retrait
+- Limite : le coffre des serveurs e2e est en mémoire ; le trousseau système relève des tests core.
+
+### S-0043-04 — Sans justification, rien ne part
+Plan 0043, critère 4 ; ADR 0091 · Test : `app/e2e/modifier-point.spec.ts` › `[S-0043-04]`
+- **Étant donné** le panneau de modification de dbx-fr, entité passée en « Groupe », puis le panneau de retrait de snow-de
+- **Quand** la justification est vide, puis faite d'espaces, et que je clique le bouton ou presse Entrée dans un champ
+- **Alors** « Proposer la modification » et « Proposer le retrait » restent inactifs, aucune requête de déclaration ni de retrait ne part, aucun « Proposition n° X ouverte »
+- **Et** par l'API, une justification vide ou faite d'espaces répond 422, à la déclaration comme au retrait ; le distant n'a ni branche ni commit de plus
+
+### S-0043-05 — Après le retrait, la comparaison prend le point « Groupe », sinon `no_access_point`
+Plan 0043, critère 5 ; ADR 0091 et 0090 ; guide de style 10.5 · Tests : `app/e2e/modifier-point.spec.ts` › `[S-0043-05]` (deux tests)
+- **Étant donné** une copie isolée qui déclare dbx-fr (nordis-fr), dbx-de (nordis-de) et dbx-groupe (sans entité)
+- **Quand** j'ouvre Comparaison et coche nordis-fr et nordis-de
+- **Alors** nordis-de affiche « Point d’accès : dbx-de »
+- **Quand** je retire dbx-de depuis Mes connexions et fusionne la proposition, puis reviens à Comparaison
+- **Alors** nordis-fr affiche « Point d’accès : dbx-fr » et nordis-de « Point d’accès : dbx-groupe · Groupe » ; l'aperçu de nordis-de répond 200 ; axe-core ne relève aucune violation sérieuse ou critique
+- **Étant donné** la même copie sans dbx-groupe
+- **Quand** je retire dbx-de de la même façon, puis ouvre Comparaison
+- **Alors** nordis-de est décochée et inactive, « Non comparable : … » nomme nordis-de et cite le point « Groupe », sans ligne « Point d’accès » ; nordis-fr garde dbx-fr ; l'aperçu de nordis-de répond 422 `no_access_point`
 
 ## Sans test front, et pourquoi
 

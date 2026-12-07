@@ -183,6 +183,10 @@ class Vault:
                 text = _HEADER + json.dumps({"state": "ready", "count": len(parts),
                                              "sha256": hashlib.sha256(text.encode()).hexdigest()})
             self._write(account, text)
+            if access_point_id != GITHUB_ENTRY and credential.kind != "apikey":
+                from ..connectors import known_connections
+
+                known_connections.put(workspace_id, access_point_id, "")
 
     def delete(self, workspace_id: str, access_point_id: str) -> bool:
         account = _account(workspace_id, access_point_id)

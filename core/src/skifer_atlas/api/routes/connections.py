@@ -15,6 +15,7 @@ from pydantic import AfterValidator, BaseModel, ConfigDict, Field
 
 from ... import connections
 from ...proposals import create_access_point_proposal
+from ...proposals.create import remove_access_point_proposal
 from .common import workspace_or_404
 
 router = APIRouter(prefix="/api/workspaces/{ws}/connections")
@@ -34,9 +35,15 @@ DraftPoint = Annotated[dict, AfterValidator(_bounded_draft_point)]
 
 
 class DeclareRequest(BaseModel):
-    model_config = ConfigDict(extra="forbid")
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
 
     access_point: dict
+    justification: str = Field(min_length=1)
+
+
+class RemovalRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
     justification: str = Field(min_length=1)
 
 
@@ -91,6 +98,11 @@ def declare(ws: str, body: DeclareRequest) -> dict:
     qu'un référent d'espace approuve (ADR 0011)."""
     return create_access_point_proposal(workspace_or_404(ws).id, body.access_point,
                                         body.justification)
+
+
+@router.post("/{ap}/removal", status_code=201)
+def remove(ws: str, ap: str, body: RemovalRequest) -> dict:
+    return remove_access_point_proposal(workspace_or_404(ws).id, ap, body.justification)
 
 
 @router.get("/{ap}/status")
