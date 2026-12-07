@@ -65,10 +65,16 @@ def require_local_repo(root: Path) -> None:
 def read_meta(root: Path) -> WorkspaceMeta:
     require_local_repo(root)
     try:
-        return WorkspaceMeta.model_validate(_load(root / META_FILE))
+        data = _load(root / META_FILE)
+        if data.get("entities", []) is None:
+            data["entities"] = []
+        return WorkspaceMeta.model_validate(data)
     except FileNotFoundError:
         require_local_repo(root)  # disparition entre le contrôle et l'ouverture
         raise
+    except (OSError, ValueError) as error:
+        raise RepoError("invalid_workspace", "« atlas.yaml » absent ou invalide dans "
+                        "le dépôt de cet espace.") from error
 
 
 def read_governance(root: Path) -> Governance | None:

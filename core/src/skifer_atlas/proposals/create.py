@@ -12,6 +12,8 @@ import hashlib
 import re
 from typing import Any
 
+import yaml
+
 from ..connectors.access_points import FILE as ACCESS_POINTS_FILE
 from ..connectors.access_points import (
     AccessPoint,
@@ -34,8 +36,8 @@ from ..model.document import validate_data
 from ..model.identity import identity_issues
 from ..model.io import dump_data, read_yaml
 from ..model.resolve import ResolvedGraph, resolve
-from ..repo.git import RepoError
-from ..repo.layout import GOVERNANCE_FILE, SLUG, document_path, read_meta, variant_path
+from ..repo.git import RepoError, show_bytes
+from ..repo.layout import GOVERNANCE_FILE, META_FILE, SLUG, document_path, read_meta, variant_path
 from .common import (
     Context,
     checkout,
@@ -224,8 +226,46 @@ def owned_documents(analysis: Analysis) -> list[OwnedDocument]:
             for e in analysis.entries if e.file.kind in ("concept", "kpi")]
 
 
+def _append_entities(text: str, added: list[str]) -> str:
+    """Ajoute à la séquence YAML sans reformater le reste du fichier."""
+    added = [item if yaml.safe_load(item) == item else f"'{item}'" for item in added]
+    root = yaml.compose(text)
+    if not isinstance(root, yaml.MappingNode):
+        raise RepoError("invalid_workspace", "« atlas.yaml » doit être un mapping YAML.")
+    node = next((value for key, value in root.value if key.value == "entities"), None)
+    newline = "\r\n" if "\r\n" in text else "\n"
+    if node is None:
+        return text + ("" if not text or text.endswith(("\n", "\r")) else newline) + \
+            "entities:" + newline + "".join(f"- {item}{newline}" for item in added)
+    if isinstance(node, yaml.ScalarNode) and node.tag == "tag:yaml.org,2002:null":
+        start, end = node.start_mark.index, node.end_mark.index
+        if start == end:  # valeur omise : le marqueur précède les espaces après « : »
+            if text[start:start + 1] in (" ", "\t"):
+                start += 1
+                end += 1
+            else:
+                return text[:start] + " [" + ", ".join(added) + "]" + text[end:]
+            suffix = " " if text[end:end + 1] == "#" else ""
+            return text[:start] + "[" + ", ".join(added) + "]" + suffix + text[end:]
+        return text[:start] + "[" + ", ".join(added) + "]" + text[end:]
+    if not isinstance(node, yaml.SequenceNode):
+        raise RepoError("invalid_workspace", "« entities » dans atlas.yaml doit être une liste.")
+    if node.flow_style:
+        index = node.end_mark.index - 1
+        separator = (" " if text[node.start_mark.index:index].rstrip().endswith(",") else ", ") \
+            if node.value else ""
+        return text[:index] + separator + ", ".join(added) + text[index:]
+    last = node.value[-1]
+    end = text.find("\n", last.end_mark.index)
+    index = len(text) if end < 0 else end + 1
+    indent = " " * (last.start_mark.column - 2)
+    prefix = newline if end < 0 else ""
+    return text[:index] + prefix + "".join(f"{indent}- {item}{newline}" for item in added) + text[index:]
+
+
 def create_governance_proposal(workspace_id: str, governance_data: dict,
-                               justification: str, base_digest: str | None = None) -> dict:
+                               justification: str, base_digest: str | None = None,
+                               entities_added: list[str] | None = None) -> dict:
     """Nouvelle gouvernance, avec `CODEOWNERS` régénéré dans le même commit.
 
     `base_digest` : empreinte de `governance.yaml` lue par l'écran d'administration
@@ -242,13 +282,37 @@ def create_governance_proposal(workspace_id: str, governance_data: dict,
     if governance is None:
         raise RepoError("invalid_governance", "La gouvernance proposée est refusée.",
                         _issues(issues))
-    if governance == parse_governance(current)[0]:
+    entities_added = entities_added or []
+    try:
+        meta_text = show_bytes(context.repo, context.base, META_FILE).decode("utf-8")
+        meta = yaml.safe_load(meta_text)
+    except RepoError as error:
+        if error.code != "not_found":
+            raise
+        raise RepoError("invalid_workspace", "« atlas.yaml » est introuvable.") from error
+    except (UnicodeError, yaml.YAMLError) as error:
+        raise RepoError("invalid_workspace", "« atlas.yaml » est illisible ou invalide.") from error
+    if not isinstance(meta, dict):
+        raise RepoError("invalid_workspace", "« atlas.yaml » doit être un mapping YAML.")
+    existing = meta.get("entities")
+    if existing is None:
+        existing = []
+    if not isinstance(existing, list) or not all(isinstance(item, str) for item in existing):
+        raise RepoError("invalid_workspace", "« entities » dans atlas.yaml doit être une liste d'identifiants.")
+    seen = set(existing) | {"groupe"}
+    for entity in entities_added:
+        if not re.fullmatch(SLUG, entity) or entity in seen:
+            raise RepoError("invalid_entity", f"Entité invalide ou déjà présente : « {entity} ».")
+        seen.add(entity)
+    if governance == parse_governance(current)[0] and not entities_added:
         raise RepoError("no_change", "La gouvernance proposée est identique à la gouvernance "
                         "en vigueur.")
     with checkout(context.repo, context.base) as root:
         documents = owned_documents(analyze(root, context.repo))
     files = {GOVERNANCE_FILE: dump_governance(governance),
              CODEOWNERS_PATH: generate(governance, documents)}
+    if entities_added:
+        files[META_FILE] = _append_entities(meta_text, entities_added)
     title = "Gouvernance de l'espace"
     commit = commit_files(context.repo, context.base, files,
                           f"Gouvernance\n\n{justification.strip()}")
@@ -260,6 +324,8 @@ def create_governance_proposal(workspace_id: str, governance_data: dict,
         "base_digest": _digest(current), "mention": None, "diff": None,
         "warnings": _issues([i for i in issues if i.severity != "error"]),
     }
+    if entities_added:
+        block["paths"] = [GOVERNANCE_FILE, META_FILE]
     return _open_pull(context, "governance", commit, title, justification, block)
 
 

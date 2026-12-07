@@ -142,6 +142,7 @@ def admin_state(workspace_id: str) -> dict:
     repo = repo_dir(workspace.id)
     return {
         "governance": governance.model_dump(mode="json"),
+        "entities": read_meta(repo).entities,
         "base_digest": _digest(text),
         "warnings": [d.label for d in governance.domains
                      if not domain_referents(governance, d.id)],
@@ -233,7 +234,8 @@ def _without_redundant_roles(data: dict) -> dict:
     return {**data, "members": members} if "members" in data else data
 
 
-def save_governance(workspace_id: str, data: dict, base_digest: str) -> dict:
+def save_governance(workspace_id: str, data: dict, base_digest: str,
+                    entities_added: list[str] | None = None) -> dict:
     """Crée la proposition « Gouvernance » ; la fusionne aussitôt si aucun autre compte
     n'est habilité à l'approuver (référent seul, ADR 0008)."""
     workspace, governance, _ = _current(workspace_id)
@@ -245,10 +247,11 @@ def save_governance(workspace_id: str, data: dict, base_digest: str) -> dict:
     if proposed is not None:
         _check_removed_domains(workspace.id, governance, proposed)
     changes = describe_changes(governance, proposed) if proposed else []
+    changes += [f"Entité « {entity} » ajoutée." for entity in entities_added or []]
     justification = ("Paramètres modifiés depuis l'administration de l'espace :\n"
                      + "\n".join(f"- {change}" for change in changes)
                      if changes else "Paramètres de l'espace.")
-    created = create_governance_proposal(workspace.id, data, justification, base_digest)
+    created = create_governance_proposal(workspace.id, data, justification, base_digest, entities_added)
     alone = not (space_referents(governance) - {workspace.account})
     if not alone:
         return {**created, "merged": False, "mention": None, "changes": changes}

@@ -218,6 +218,12 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 describe("propositions", () => {
+  it("indique les fichiers d'une proposition de gouvernance", async () => {
+    proposalServer({ detail: (n) => detail(QUEUE.items.find((item) => item.id === n)!, { block: { paths: ["governance.yaml", "atlas.yaml"] } }) });
+    render(<Harness />);
+    expect(await screen.findByText("Fichiers modifiés : governance.yaml, atlas.yaml")).toBeInTheDocument();
+  });
+
   it("file : badges, compteurs et « Mes domaines » par défaut (critères 1 et 2)", async () => {
     proposalServer();
     render(<Harness />);

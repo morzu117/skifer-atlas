@@ -595,3 +595,46 @@ describe("quitter l'Administration avec un brouillon (ADR 0043)", () => {
     expect(clean.defaultPrevented).toBe(false);
   });
 });
+
+describe("entités (plan 0041)", () => {
+  it("valide, ajoute, propose au membre et envoie les entités", async () => {
+    const user = userEvent.setup();
+    const api = server(state({ entities: ["nordis-fr"] }));
+    render(screenFor());
+    const section = within(await screen.findByRole("region", { name: "Entités" }));
+    await user.click(section.getByRole("button", { name: "+ Entité" }));
+    const input = section.getByLabelText("Identifiant de l'entité");
+    await user.type(input, "Nordis");
+    expect(section.getByText(/Utilisez 2 à 64/)).toBeInTheDocument();
+    expect(section.getByRole("button", { name: "Ajouter" })).toBeDisabled();
+    await user.clear(input);
+    await user.type(input, "groupe");
+    expect(section.getByText("Cet identifiant est réservé.")).toBeInTheDocument();
+    await user.clear(input);
+    await user.type(input, "nordis-fr");
+    expect(section.getByText("Cette entité existe déjà.")).toBeInTheDocument();
+    await user.clear(input);
+    await user.type(input, "nordis-uk");
+    await user.click(section.getByRole("button", { name: "Ajouter" }));
+    expect(section.getByText("Nouvelle")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /Inviter/ }));
+    expect(screen.getByRole("option", { name: "nordis-uk" })).toBeInTheDocument();
+    await user.click(within(screen.getByRole("group", { name: /Nouveau membre|Inviter/ })).getByRole("button", { name: "Annuler" }));
+    await user.click(saveButton());
+    await waitFor(() => expect(saves(api.calls)).toHaveLength(1));
+    expect(saves(api.calls)[0].body).toMatchObject({ entities_added: ["nordis-uk"] });
+  });
+
+  it("annule un ajout local", async () => {
+    const user = userEvent.setup();
+    server(state({ entities: ["nordis-fr"] }));
+    render(screenFor());
+    const section = within(await screen.findByRole("region", { name: "Entités" }));
+    await user.click(section.getByRole("button", { name: "+ Entité" }));
+    await user.type(section.getByLabelText("Identifiant de l'entité"), "nordis-uk");
+    await user.click(section.getByRole("button", { name: "Ajouter" }));
+    await user.click(section.getByRole("button", { name: "Annuler" }));
+    expect(section.queryByText("nordis-uk")).toBeNull();
+    expect(saveButton()).toBeDisabled();
+  });
+});

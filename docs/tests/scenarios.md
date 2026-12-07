@@ -64,6 +64,7 @@ La CI [tests.yml](../../.github/workflows/tests.yml) lance les trois niveaux (co
 | 0038 | 7 | 3 | 0 | 4 | 0 |
 | 0039 | 8 | 8 | 0 | 0 | 0 |
 | 0040 | 5 | 5 | 0 | 0 | 0 |
+| 0041 | 6 | 6 | 0 | 0 | 0 |
 | ADR 0040 | 2 | 1 | 0 | 1 | 0 |
 | ADR 0049 | 1 | 1 | 0 | 0 | 0 |
 | ADR 0055 | 1 | 1 | 0 | 0 | 0 |
@@ -72,7 +73,7 @@ La CI [tests.yml](../../.github/workflows/tests.yml) lance les trois niveaux (co
 | ADR 0086 | 4 | 4 | 0 | 0 | 0 |
 | RAF | 11 | 7 | 0 | 4 | 0 |
 | CTA | 16 | 16 | 0 | 0 | 0 |
-| **Total** | **397** | **315** | **13** | **69** | **0** |
+| **Total** | **403** | **321** | **13** | **69** | **0** |
 
 Lecture : « Test front e2e » compte les vérifications citées par un parcours Playwright, « Vitest seulement » celles qui n'ont qu'un test de composant. « Sans test front » regroupe les deux sections finales ; « dont testables » en est la part qui a une surface à l'écran.
 
@@ -2927,6 +2928,69 @@ Plan 0040, critère 5 ; ADR 0088 (« Non concernés ») · Test : `app/e2e/justi
 - **Étant donné** la proposition n° 5 de la démo, déclinaison allemande d'anna.k
 - **Quand** je clique « Modifier ma proposition » dans l'écran Propositions, puis « Envoyer la révision » dans l'éditeur
 - **Alors** le panneau « Envoyer la révision » montre le champ « Note facultative », vide, sans champ « Justification »
+## Plan 0041 — Ajouter une entité depuis l'Administration
+
+`app/e2e/entites.spec.ts` (Chromium) et `app/e2e/entites.webkit.spec.ts` (WebKit) ; gestes communs dans `app/e2e/entites.gestes.ts`. Chaque test a sa copie isolée de Groupe Nordis, rattachée à son dépôt nu local, sur le serveur de julien.h (8795), seul référent de l'espace. L'entité ajoutée est `nordis-it` : `nordis-de` existe déjà dans l'espace de démonstration. L'identifiant se tape au clavier dans « Identifiant de l'entité », après « + Entité ». Le contenu d'`atlas.yaml` est lu à l'octet près sur le dépôt distant (`git show`), avant et après.
+
+### S-0041-01 — Référent seul : l'entité ajoutée est fusionnée en fin de liste, le reste d'atlas.yaml inchangé
+Plan 0041, critère 1 ; ADR 0089 et 0021 ; guide de style 10.7 · Tests : `app/e2e/entites.spec.ts` › `[S-0041-01] [S-0041-05]`, › `[S-0041-01]` (liste compacte), › `[S-0041-01] [S-0041-04]` ; WebKit : `app/e2e/entites.webkit.spec.ts` › `[S-0041-01] [S-0041-04]`
+- **Étant donné** une copie isolée de Groupe Nordis dont julien.h est le seul référent, `atlas.yaml` listant nordis-fr, nordis-de et nordis-es
+- **Quand** j'ouvre l'Administration
+- **Alors** le bandeau « Vous êtes le seul référent de l'espace » s'affiche, la section « Entités » liste les trois entités en mono, et « Enregistrer et fusionner » est inactif
+- **Quand** je clique « + Entité » et tape `nordis-it`
+- **Alors** le champ « Identifiant de l'entité » a pour aide « Minuscules, chiffres et tirets, ex. nordis-de. » ; axe-core ne relève aucune violation sérieuse ou critique
+- **Quand** je clique « Ajouter »
+- **Alors** nordis-it apparaît avec le badge « Nouvelle », et « Enregistrer et fusionner » est actif
+- **Quand** je clique « Enregistrer et fusionner »
+- **Alors** « Paramètres enregistrés : proposition n° <n> fusionnée sans revue. » s'affiche, sans refus « aucune modification » ; relue, la liste montre nordis-it sans badge, et le bouton est inactif ; après rechargement, nordis-it est toujours là
+- **Et** sur `main` du dépôt distant, `atlas.yaml` liste nordis-fr, nordis-de, nordis-es puis nordis-it, et sans la ligne ajoutée le fichier est identique à l'octet près à celui d'avant ; le commit fusionné modifie `atlas.yaml` ; la gouvernance relue est inchangée
+- **Étant donné** un `atlas.yaml` à liste compacte, celui de `examples/espace-nordis/` (`entities: [nordis-fr, nordis-de, nordis-es]`)
+- **Alors** après le même geste, la liste compacte se termine par nordis-it, et sans `, nordis-it` le fichier est identique à l'octet près
+- WebKit (et la même chose sous Chromium) : je tape au clavier `Nordis` (refusé, message sur les minuscules, « Ajouter » inactif), l'efface, tape `nordis it` (refusé), corrige en `nordis-it` à la touche d'effacement (accepté, l'aide revient) ; « Ajouter », badge « Nouvelle », fusion, et `atlas.yaml` comme ci-dessus
+- Limite : la lecture de l'entité par la synchronisation et les listes compactes, CRLF ou vides sont vérifiées aussi par `core/tests/repo/test_admin_entities.py`.
+
+### S-0041-02 — Après la fusion, une déclinaison se crée pour la nouvelle entité
+Plan 0041, critère 2 ; ADR 0089 (« l'entité sert partout ») ; ADR 0086 · Test : `app/e2e/entites.spec.ts` › `[S-0041-02]`
+- **Étant donné** nordis-it ajoutée et fusionnée comme en S-0041-01
+- **Quand**, sans recharger l'app, je clique « Catalogue » puis « Revenu net », l'onglet « Déclinaisons » puis « Créer une déclinaison »
+- **Alors** « Nouvelle déclinaison de revenu-net » propose dans « Entité » « Choisir… » et nordis-it seulement (les trois autres entités ont déjà leur déclinaison)
+- **Quand** je choisis nordis-it, saisis une justification et clique « Créer et ouvrir l'éditeur »
+- **Alors** l'éditeur s'ouvre sur `editeur?from=revenu-net--nordis-it`, titré « revenu-net · nordis-it : v1 · brouillon », et le brouillon est une déclinaison `revenu-net--nordis-it` d'entité nordis-it
+
+### S-0041-03 — Avec un autre référent, la proposition reste ouverte et montre atlas.yaml
+Plan 0041, critère 3 ; ADR 0089 ; ADR 0021 · Test : `app/e2e/entites.spec.ts` › `[S-0041-03] [S-0041-05]`
+- **Étant donné** une copie isolée où Claire M. est aussi référente de tout l'espace, `atlas.yaml` à liste compacte
+- **Quand** j'ajoute nordis-it, seule modification, et que le bouton dit « Enregistrer et créer la proposition »
+- **Alors** l'enregistrement répond « Proposition n° <n> ouverte : elle attend la revue d'un autre référent. », sans refus « aucune modification » ; `main` du distant n'a pas bougé
+- **Quand** je clique « Voir la proposition »
+- **Alors** l'écran Propositions ouvre « Gouvernance de l'espace » (`?n=<n>&status=open&domain=tous`), sa justification contient « Paramètres modifiés depuis l'administration de l'espace : » et « Entité « nordis-it » ajoutée. », et « Fichiers modifiés » cite `atlas.yaml` ; axe-core ne relève aucune violation sérieuse ou critique
+- **Et** la seule branche nouvelle du distant porte un `atlas.yaml` qui finit sa liste par nordis-it, le reste identique à l'octet près, et son diff avec `main` contient `atlas.yaml`
+- Limite : le diff graphique des propositions ne couvre pas la gouvernance (plan 0041, « Mise en œuvre ») : l'écran cite les chemins du bloc de proposition, dont `atlas.yaml`, et le contenu de la branche est lu par git.
+
+### S-0041-04 — Identifiants invalides refusés à la saisie et par l'API
+Plan 0041, critère 4 ; ADR 0089 (« Validation par le serveur ») · Tests : `app/e2e/entites.spec.ts` › `[S-0041-04]`, › `[S-0041-01] [S-0041-04]` ; WebKit : `app/e2e/entites.webkit.spec.ts` › `[S-0041-01] [S-0041-04]`
+- **Quand** je tape au clavier, après « + Entité », `Nordis-IT`, `nordis it`, `nordis-fr` puis `groupe`
+- **Alors** chaque fois le champ est invalide (`aria-invalid`), son message en français parle des minuscules (majuscules, espace), d'une entité déjà présente (`nordis-fr`) ou d'un identifiant réservé (`groupe`) ; « Ajouter » et « Enregistrer et fusionner » sont inactifs ; axe-core ne relève aucune violation sérieuse ou critique
+- **Quand** j'ajoute nordis-it, puis tape à nouveau `nordis-it` dans un nouveau champ
+- **Alors** il est refusé comme déjà présent
+- **Quand** un `POST /admin/governance` part avec la gouvernance en vigueur et `entities_added` valant `[Nordis-IT]`, `[nordis it]`, `[nordis-fr]`, `[groupe]`, `[nordis-it, nordis-it]` ou `[a]`
+- **Alors** chaque fois 422 `invalid_entity`, dont le message nomme l'identifiant fautif ; les refs du distant et les branches du clone local sont inchangées, et la liste des propositions aussi
+
+### S-0041-05 — Une entité seule suffit à créer une proposition
+Plan 0041, critère 5 ; ADR 0089 (« Conséquences ») · Tests : `app/e2e/entites.spec.ts` › `[S-0041-01] [S-0041-05]` (référent seul, fusionnée) et › `[S-0041-03] [S-0041-05]` (deux référents, ouverte)
+- **Étant donné** l'Administration sans autre modification que l'ajout de nordis-it
+- **Alors** le bouton d'enregistrement est actif (« Enregistrer et fusionner » ou « Enregistrer et créer la proposition », ADR 0021), et l'enregistrement répond 201 : proposition fusionnée (S-0041-01) ou ouverte (S-0041-03), jamais « aucune modification »
+
+### S-0041-06 — « Annuler » retire l'entité ; le formulaire d'un membre la propose aussitôt
+Plan 0041, critère 6 et « App » (« tout de suite proposée dans le formulaire d'un membre ») ; guide de style 10.7 · Test : `app/e2e/entites.spec.ts` › `[S-0041-06]`
+- **Quand** j'ajoute nordis-it puis clique son « Annuler »
+- **Alors** elle disparaît de la liste et « Enregistrer et fusionner » redevient inactif
+- **Quand** je tape `nordis-pt` après « + Entité » puis clique « Annuler » du champ
+- **Alors** le champ se ferme, rien n'est ajouté ; quitter vers Propositions ne demande aucune confirmation ; `atlas.yaml` du distant est inchangé
+- **Quand** j'ajoute nordis-it, sans enregistrer, puis clique « Inviter »
+- **Alors** « Entité » du formulaire « Nouveau membre » propose nordis-it
+- **Quand** j'invite Lucia B. (`lucia.b`) dans nordis-it puis clique « Enregistrer et fusionner »
+- **Alors** la proposition est fusionnée : l'API renvoie les entités suivies de nordis-it, et le membre lucia.b a l'entité nordis-it
 
 ## Sans test front, et pourquoi
 

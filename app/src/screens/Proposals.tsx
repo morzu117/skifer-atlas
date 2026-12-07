@@ -465,6 +465,7 @@ function Detail({
             Justification de l'auteur
           </h3>
           <p className="fiche-text">{found?.justification || "—"}</p>
+          {found?.block?.paths && <p>Fichiers modifiés : {found.block.paths.join(", ")}</p>}
         </section>
         <Thread
           detail={found}
