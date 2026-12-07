@@ -6,7 +6,7 @@ import { Banner } from "../components/Banner";
 import { Confirmation } from "../components/Confirmation";
 import { Icon, type IconName } from "../components/Icon";
 import { Select } from "../components/Select";
-import { ago, plural, slugify } from "../format";
+import { entityLabel, ago, plural, slugify } from "../format";
 import { explain, type Explained } from "../messages";
 import { href, replace, type Params } from "../router";
 import { BottomPanel, DIALECTS, type BottomTab, type Dialect } from "../editor/BottomPanel";
@@ -174,7 +174,7 @@ function NewVariant({ ws, kpiId, heading }: { ws: Workspace; kpiId: string; head
             <label htmlFor={ids.entity}>Entité<span className="required"> requise</span></label>
             <Select id={ids.entity} value={entity} aria-invalid={errors.entity ? true : undefined} aria-describedby={errors.entity ? `${ids.entity}-error` : undefined} onChange={(event) => { setEntity(event.target.value); setResume(null); }}>
               <option value="">{loading ? "Chargement des entités…" : "Choisir…"}</option>
-              {available.map((value) => <option key={value} value={value}>{value}</option>)}
+              {available.map((value) => <option key={value} value={value}>{entityLabel(ws, value) === value ? value : `${entityLabel(ws, value)} (${value})`}</option>)}
             </Select>
             {errors.entity && <span id={`${ids.entity}-error`} className="field-error">{errors.entity}</span>}
             {resume && <a href={href.editor(ws.id, { from: resume })}>Reprendre le brouillon</a>}
@@ -881,7 +881,7 @@ function Session({ ws, id, proposalNumber, heading }: { ws: Workspace; id: strin
   }
 
   const product = isRaw(doc.data_product) ? doc.data_product : {};
-  const label = text(doc.label) || (mode !== "canonical" ? `${text((doc.variant_of as Raw | undefined)?.id)} · ${text(doc.entity)}` : id);
+  const label = mode !== "canonical" ? `${text(canonical?.label) || text((doc.variant_of as Raw | undefined)?.id)} · ${entityLabel(ws, text(doc.entity))}` : text(doc.label) || id;
   const version = typeof product.version === "number" ? product.version : null;
   const back = proposalNumber ? { href: href.view(ws.id, "propositions", { n: String(proposalNumber), domain: "tous" }), label: "Proposition" } :
     info.kind === "variant"
@@ -1093,7 +1093,7 @@ function Session({ ws, id, proposalNumber, heading }: { ws: Workspace; id: strin
                   {resumeNotice}
                   {notice && <div className="editor-notice" role="alert">{notice}</div>}
                   <p>Un concept décrit une entité : sa clé et ses attributs. Un graphe est facultatif.</p>
-                  <Properties standalone inert={restarting} doc={doc} mode={mode} canonical={canonical} node={null} nodes={nodes} output={output} check={check} vocabulary={info.vocabulary} kpis={kpis} info={info} dispatch={(op) => dispatch(op)} onDuplicate={duplicate} onRemove={removeNode} />
+                  <Properties ws={ws} standalone inert={restarting} doc={doc} mode={mode} canonical={canonical} node={null} nodes={nodes} output={output} check={check} vocabulary={info.vocabulary} kpis={kpis} info={info} dispatch={(op) => dispatch(op)} onDuplicate={duplicate} onRemove={removeNode} />
                 </div>
               </div>
               <BottomPanel check={check} pending={checking} tab="problems" onTab={setTab} node={null} dialect={dialect} onDialect={setDialect} onGo={goTo} problemsOnly />
@@ -1148,6 +1148,7 @@ function Session({ ws, id, proposalNumber, heading }: { ws: Workspace; id: strin
               />
             </section>
             <Properties
+              ws={ws}
               inert={restarting}
               doc={doc}
               mode={mode}

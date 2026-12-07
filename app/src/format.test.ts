@@ -1,3 +1,4 @@
+import { entityLabel } from "./format";
 import { describe, expect, it } from "vitest";
 import { ago, convergence, initials, longDate, percent, plural, slugify, tolerance, WORKSPACE_ID } from "./format";
 import { href, parse } from "./router";
@@ -106,4 +107,13 @@ describe("routes", () => {
     expect(href.document("groupe-nordis", "revenu-net", { tab: "" })).toBe("#/w/groupe-nordis/fiche/revenu-net");
     expect(href.editor("groupe-nordis", { from: "revenu-net" })).toBe("#/w/groupe-nordis/editeur?from=revenu-net");
   });
+});
+
+
+it("affiche le nom d’une entité ou sa clé et Groupe", () => {
+  const ws = { entity_labels: { "nordis-de": "Nordis Allemagne" } };
+  expect(entityLabel(ws, "nordis-de")).toBe("Nordis Allemagne");
+  expect(entityLabel(ws, "nordis-fr")).toBe("nordis-fr");
+  expect(entityLabel(ws, "groupe")).toBe("Groupe");
+  expect(entityLabel(ws, null)).toBe("Groupe");
 });

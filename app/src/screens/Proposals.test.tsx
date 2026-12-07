@@ -201,11 +201,11 @@ function proposalServer({ queue = QUEUE, detail: detailOf, merge }: Overrides = 
   });
 }
 
-function Harness({ onMerged }: { onMerged?: () => void } = {}) {
+function Harness({ onMerged, named = false }: { onMerged?: () => void; named?: boolean } = {}) {
   const route = useRoute();
   const heading = useRef<HTMLHeadingElement>(null);
   if (route.name !== "workspace") return null;
-  return <Proposals ws={workspace()} params={route.params} heading={heading} onMerged={onMerged} />;
+  return <Proposals ws={workspace(named ? { entity_labels: { "nordis-de": "Nordis Allemagne" } } : {})} params={route.params} heading={heading} onMerged={onMerged} />;
 }
 
 const queueList = () => screen.findByRole("list", { name: "File des propositions" });
@@ -641,4 +641,11 @@ describe("diffMarks", () => {
       otherNotes: { n02: "Divergence critique", n03: "Normal", n09: "À examiner" },
     });
   });
+});
+
+it("affiche le nom dans la file, le filtre et le détail", async () => {
+  proposalServer(); render(<Harness named />);
+  expect(await screen.findByRole("heading", { name: "Surcharge sur Revenu net — Nordis Allemagne" })).toBeInTheDocument();
+  expect(within(await queueList()).getByText("Revenu net · Nordis Allemagne")).toBeInTheDocument();
+  expect(screen.getByRole("option", { name: "Nordis Allemagne" })).toHaveValue("nordis-de");
 });

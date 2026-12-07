@@ -13,7 +13,7 @@ import { Confirmation } from "../components/Confirmation";
 import { Icon } from "../components/Icon";
 import { Select } from "../components/Select";
 import { TableWrap } from "../components/TableWrap";
-import { ago, convergence, KIND_LABELS, percent, STATUS_LABELS } from "../format";
+import { entityLabel, ago, convergence, KIND_LABELS, percent, STATUS_LABELS } from "../format";
 import { explain, type Explained } from "../messages";
 import { href, setParams, type Params } from "../router";
 
@@ -362,7 +362,7 @@ export function Catalogue({
           )}
         </TableWrap>
 
-        {preview && <PreviewPanel ws={ws.id} preview={preview} domainLabel={domainLabel} />}
+        {preview && <PreviewPanel ws={ws} preview={preview} domainLabel={domainLabel} />}
       </div>
     </>
   );
@@ -373,7 +373,7 @@ function PreviewPanel({
   preview,
   domainLabel,
 }: {
-  ws: string;
+  ws: Workspace;
   preview: Preview;
   domainLabel: (value: string | null) => string;
 }) {
@@ -443,7 +443,7 @@ function PreviewPanel({
               {doc.variants.length === 0
                 ? "Aucune"
                 : doc.variants
-                    .map((variant) => (variant.mode === "from_scratch" ? `${variant.entity} (from scratch)` : variant.entity))
+                    .map((variant) => (variant.mode === "from_scratch" ? `${entityLabel(ws, variant.entity)} (from scratch)` : entityLabel(ws, variant.entity)))
                     .join(" · ")}
             </dd>
           </div>
@@ -456,7 +456,7 @@ function PreviewPanel({
               : doc.referenced_by.map((reference, index) => (
                   <span key={reference.id}>
                     {index > 0 && ", "}
-                    <a href={href.document(ws, reference.id)}>{reference.label}</a>
+                    <a href={href.document(ws.id, reference.id)}>{reference.label}</a>
                   </span>
                 ))}
           </dd>
@@ -478,7 +478,7 @@ function PreviewPanel({
           </div>
         )}
       </dl>
-      <a className="btn btn-secondary" href={href.document(ws, doc.id)}>
+      <a className="btn btn-secondary" href={href.document(ws.id, doc.id)}>
         Ouvrir la fiche
       </a>
     </aside>

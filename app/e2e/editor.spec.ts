@@ -60,7 +60,7 @@ test("[S-0032-01] [S-0032-02] créer une déclinaison depuis la fiche, en surcha
   await page.getByLabel(/^Justification/).fill("Règle italienne différente.");
   await page.getByRole("button", { name: "Créer et ouvrir l'éditeur" }).click();
   await expect(page).toHaveURL(/editeur\?from=revenu-net--nordis-it$/);
-  await expect(page.getByRole("heading", { level: 1, name: /revenu-net · nordis-it : v1 · brouillon/ })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: /Revenu net · nordis-it : v1 · brouillon/ })).toBeVisible();
   const override = await (await request.get(`${ws.api}/editor/documents/revenu-net--nordis-it`)).json();
   expect(override.document).toMatchObject({ mode: "override", variant_of: { id: "revenu-net", version: 4 }, overrides: [] });
 
@@ -71,7 +71,7 @@ test("[S-0032-01] [S-0032-02] créer une déclinaison depuis la fiche, en surcha
   await page.getByLabel(/^Justification/).fill("Système local différent.");
   await page.getByRole("button", { name: "Créer et ouvrir l'éditeur" }).click();
   await expect(page).toHaveURL(/editeur\?from=revenu-net--nordis-pt$/);
-  await expect(page.getByRole("heading", { level: 1, name: /revenu-net · nordis-pt : v1 · brouillon/ })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: /Revenu net · nordis-pt : v1 · brouillon/ })).toBeVisible();
   await palette(page).getByRole("button", { name: "Source", exact: true }).click();
   await expect(props(page).getByText("n01", { exact: true })).toBeVisible();
   await expect.poll(async () => {
@@ -100,7 +100,7 @@ test("[S-0032-01] la liste exclut les entités déjà déclinées ; un brouillon
   await page.getByLabel(/^Justification/).fill("Règle italienne différente.");
   await page.getByRole("button", { name: "Créer et ouvrir l'éditeur" }).click();
   await expect(page).toHaveURL(/editeur\?from=revenu-net--nordis-it$/);
-  await expect(page.getByRole("heading", { level: 1, name: /revenu-net · nordis-it : v1 · brouillon/ })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: /Revenu net · nordis-it : v1 · brouillon/ })).toBeVisible();
 
   // Le brouillon local n'est pas encore une déclinaison du dépôt : le formulaire la propose, et refuse le doublon.
   await page.goto(`${ws.root}/fiche/revenu-net?tab=declinaisons`);

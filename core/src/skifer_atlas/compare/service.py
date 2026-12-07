@@ -45,10 +45,12 @@ def prepare_in(root: Path, request: CompareRequest, workspace_id: str | None,
     analysis = analysis if analysis is not None else analyze(root)
     governance = read_governance(root)
     tolerance = governance.tolerance_percent if governance else DEFAULT_TOLERANCE
-    perimeters = {e.id: e.perimeter or [] for e in read_meta(root).entity_details}
+    entities = read_meta(root).entity_details
+    perimeters = {e.id: e.perimeter or [] for e in entities}
+    labels = {e.id: e.label for e in entities if e.label}
     if local:
         return orchestrate.prepare(analysis, load_calendars(root / "calendars"),
-                                   tolerance, request, lambda *_: None, lambda _: "duckdb", perimeters)
+                                   tolerance, request, lambda *_: None, lambda _: "duckdb", perimeters, labels)
     points = connections.registry(workspace_id)
 
     def choose(entity: str, platform: str, wanted: str | None) -> str:
@@ -87,7 +89,7 @@ def prepare_in(root: Path, request: CompareRequest, workspace_id: str | None,
         return platform
 
     prepared = orchestrate.prepare(analysis, load_calendars(root / "calendars"), tolerance,
-                                    request, choose, dialect, perimeters)
+                                    request, choose, dialect, perimeters, labels)
     rest_plans = [p for p in prepared.plans
                   if connections.access_point(workspace_id, p.access_point).platform == "rest"]
     if rest_plans:

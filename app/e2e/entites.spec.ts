@@ -103,7 +103,7 @@ test("[S-0041-02] après la fusion, « Créer une déclinaison » sur la fiche d
   await page.getByLabel(/^Justification/).fill("Règle italienne différente.");
   await page.getByRole("button", { name: "Créer et ouvrir l'éditeur" }).click();
   await expect(page).toHaveURL(new RegExp(`editeur\\?from=revenu-net--${NEW}$`));
-  await expect(page.getByRole("heading", { level: 1, name: new RegExp(`revenu-net · ${NEW} : v1 · brouillon`) })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: new RegExp(`Revenu net · ${NEW} : v1 · brouillon`) })).toBeVisible();
   const draft = await (await request.get(`${ws.api}/editor/documents/revenu-net--${NEW}`)).json();
   expect(draft.document).toMatchObject({ kind: "variant", data_product: { id: `revenu-net--${NEW}` }, entity: NEW, variant_of: { id: "revenu-net" } });
 });

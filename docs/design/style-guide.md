@@ -224,6 +224,7 @@ Tout nœud porte un libellé et une note facultative (« pourquoi ce nœud »).
 - Contrastes 4.5:1 sur tous les textes, y compris les 11 px.
 - Le sens n'est jamais porté par la couleur seule : pastille + libellé, badge + texte.
 - Les tableaux larges défilent horizontalement dans leur conteneur ; rien n'est tronqué.
+- Le nom lisible d’une entité est affiché lorsqu’il existe ; son identifiant reste visible en mono lorsqu’il sert de clé, et sert de repli sans nom.
 - Les identifiants stables des nœuds (`n01`…) sont affichés partout où un nœud est nommé : c'est la clé qui relie le canevas, le YAML, le diff et le détail de comparaison.
 - Les polices sont embarquées dans l'application.
 - La fenêtre minimale est 960 × 640 ; les maquettes sont faites à 1280 × 820.

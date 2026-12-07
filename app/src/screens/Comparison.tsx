@@ -19,7 +19,7 @@ import { Banner, RetryAction } from "../components/Banner";
 import { Select } from "../components/Select";
 import { TableWrap } from "../components/TableWrap";
 import { openExternal } from "../external";
-import { amount, dimension, gap, percent, tolerance } from "../format";
+import { entityLabel, amount, dimension, gap, percent, tolerance } from "../format";
 import { explain, explainComparisonError, type Explained } from "../messages";
 import { href, setParams, type Params } from "../router";
 import { tone } from "../thresholds";
@@ -145,7 +145,7 @@ export function Comparison({ ws, params, heading }: { ws: Workspace; params: Par
               {matrix.error.text}
             </Banner>
           )}
-          {matrix.kind === "ready" && <Matrix wsId={ws.id} rows={rows} params={params} />}
+          {matrix.kind === "ready" && <Matrix ws={ws} rows={rows} params={params} />}
           {params.id && <Detail ws={ws} id={Number(params.id)} variant={params.variant} labels={labels} />}
         </div>
       </div>
@@ -372,7 +372,7 @@ function LaunchForm({ ws, setup, onFinished }: { ws: Workspace; setup: Compariso
                     setEntities(event.target.checked ? [...entities, v.entity] : entities.filter((e) => e !== v.entity))
                   }
                 />
-                {v.entity}
+                {entityLabel(ws, v.entity)}
                 <span className="muted launch-platform"> · {platformLabel(v.platform)}</span>
               </label>
               {Boolean(plan?.perimeter?.length) && <p className="muted">Périmètre : {plan?.perimeter?.join(", ")}</p>}
@@ -470,7 +470,7 @@ function LaunchForm({ ws, setup, onFinished }: { ws: Workspace; setup: Compariso
           )}
         </Banner>
       )}
-      {running && <Progress running={running} onCancel={cancel} />}
+      {running && <Progress ws={ws} running={running} onCancel={cancel} />}
       {done && done.status !== "done" && (
         done.error ? (
           <ComparisonErrorBanner run={done} />
@@ -491,11 +491,11 @@ function LaunchForm({ ws, setup, onFinished }: { ws: Workspace; setup: Compariso
   );
 }
 
-function Progress({ running, onCancel }: { running: Running; onCancel: () => void }) {
+function Progress({ ws, running, onCancel }: { ws: Workspace; running: Running; onCancel: () => void }) {
   return (
     <div className="progress" aria-live="polite">
       {running.progress.map((p) => {
-        const name = `${platformLabel(p.platform)} · ${p.entities.join(", ")}`;
+        const name = `${platformLabel(p.platform)} · ${p.entities.map((entity) => entityLabel(ws, entity)).join(", ")}`;
         const state = p.state === "running" ? `En cours · ${p.percent} %` : (STATES[p.state] ?? p.state);
         return (
           <div key={p.platform} className="progress-item">
@@ -605,7 +605,7 @@ function Authenticate({ ws, missing, onReady, resume }: { ws: Workspace; missing
 
 // --- synthèse ----------------------------------------------------------------------------
 
-function Matrix({ wsId, rows, params }: { wsId: string; rows: MatrixRow[]; params: Params }) {
+function Matrix({ ws, rows, params }: { ws: Workspace; rows: MatrixRow[]; params: Params }) {
   const domain = params.domain || ALL;
   const domains = [...new Map(rows.filter((r) => r.domain).map((r) => [r.domain!, r.domain_label ?? r.domain!])).entries()];
   const shown = rows.filter((r) => r.variants.length > 0 && (domain === ALL || r.domain === domain));
@@ -635,7 +635,7 @@ function Matrix({ wsId, rows, params }: { wsId: string; rows: MatrixRow[]; param
                 <th scope="col">KPI \ Déclinaison</th>
                 {entities.map((e) => (
                   <th key={e} scope="col">
-                    {e}
+                    {entityLabel(ws, e)}
                   </th>
                 ))}
               </tr>
@@ -664,9 +664,9 @@ function Matrix({ wsId, rows, params }: { wsId: string; rows: MatrixRow[]; param
                         <a
                           className="matrix-button"
                           aria-current={current ? "true" : undefined}
-                          href={href.view(wsId, "comparaison", { ...params, id: String(cell.comparison_id), variant: entity })}
+                          href={href.view(ws.id, "comparaison", { ...params, id: String(cell.comparison_id), variant: entity })}
                         >
-                          <span className="sr-only">{`${row.label} × ${entity} :`}</span> <strong>{validation}</strong>{" "}
+                          <span className="sr-only">{`${row.label} × ${entityLabel(ws, entity)} :`}</span> <strong>{validation}</strong>{" "}
                           <span className="sr-only">de validation, écart max</span>{" "}
                           <span className="matrix-gap">
                             {max}
@@ -722,7 +722,7 @@ function Detail({ ws, id, variant, labels }: { ws: Workspace; id: number; varian
       <div className="card-head">
         <h2 id="detail-title" className="section-label">
           Détail · {kpi}
-          {result && ` · ${result.entity}`} · par {dims.map(dimensionLabel).join(" × ")}
+          {result && ` · ${entityLabel(ws, result.entity)}`} · par {dims.map(dimensionLabel).join(" × ")}
         </h2>
         {result?.divergent && (
           <a
@@ -740,7 +740,7 @@ function Detail({ ws, id, variant, labels }: { ws: Workspace; id: number; varian
           <Select aria-label="Déclinaison" className="select-filter" value={result?.entity} onChange={(e) => setParams({ variant: e.target.value }, { push: true })}>
             {found.results.map((r) => (
               <option key={r.entity} value={r.entity}>
-                {r.entity}
+                {entityLabel(ws, r.entity)}
               </option>
             ))}
           </Select>
@@ -772,7 +772,7 @@ function Detail({ ws, id, variant, labels }: { ws: Workspace; id: number; varian
                     </th>
                   ))}
                   <th scope="col">Canonique</th>
-                  <th scope="col">Déclinaison {result.entity}</th>
+                  <th scope="col">Déclinaison {entityLabel(ws, result.entity)}</th>
                   <th scope="col">Écart</th>
                 </tr>
               </thead>
@@ -811,8 +811,8 @@ function Value({ value }: { value: number | null }) {
 
 // --- historique --------------------------------------------------------------------------
 
-function summary(entry: HistoryEntry): string {
-  return entry.results.map((r) => `${r.entity} ${r.validation_pct === null ? "—" : percent(r.validation_pct)}`).join(" · ");
+function summary(ws: Workspace, entry: HistoryEntry): string {
+  return entry.results.map((r) => `${entityLabel(ws, r.entity)} ${r.validation_pct === null ? "—" : percent(r.validation_pct)}`).join(" · ");
 }
 
 function RecentHistory({ ws, labels, revision }: { ws: Workspace; labels: Record<string, string>; revision: number }) {
@@ -832,7 +832,7 @@ function RecentHistory({ ws, labels, revision }: { ws: Workspace; labels: Record
               </a>{" "}
               <span className="muted">
                 {when(entry.started_at)} · {STATUSES[entry.status] ?? entry.status}
-                {entry.results.length > 0 && ` · ${summary(entry)}`}
+                {entry.results.length > 0 && ` · ${summary(ws, entry)}`}
               </span>
             </li>
           ))}
@@ -922,7 +922,7 @@ function FullHistory({ ws, params, labels }: { ws: Workspace; params: Params; la
                   </td>
                   <td>{entry.user_account ?? "—"}</td>
                   <td>{STATUSES[entry.status] ?? entry.status}</td>
-                  <td>{entry.results.length === 0 ? "—" : summary(entry)}</td>
+                  <td>{entry.results.length === 0 ? "—" : summary(ws, entry)}</td>
                 </tr>
               ))}
             </tbody>

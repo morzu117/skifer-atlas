@@ -368,7 +368,7 @@ for (const [suffix, mode] of [["25", "Surcharge du canonique"], ["26", "Graphe i
     await page.getByRole("radio", { name: mode, exact: true }).check();
     await page.getByRole("textbox", { name: /Justification/ }).fill("Adapter les règles françaises.");
     await page.getByRole("button", { name: "Créer et ouvrir l'éditeur" }).click();
-    await expect(page.getByRole("heading", { level: 1, name: /marge-brute.*nordis-fr.*v1.*brouillon/ })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1, name: /Marge brute.*nordis-fr.*v1.*brouillon/ })).toBeVisible();
     const palette = page.getByRole("complementary", { name: "Palette des nœuds" });
     if (mode === "Surcharge du canonique") {
       await expect(palette.getByRole("button", { name: "Source", exact: true })).toBeDisabled();
@@ -378,7 +378,7 @@ for (const [suffix, mode] of [["25", "Surcharge du canonique"], ["26", "Graphe i
       await expect(page.getByText(/1 nœud.*0 arête/)).toBeVisible();
     }
     await page.reload();
-    await expect(page.getByRole("heading", { level: 1, name: /marge-brute.*nordis-fr.*v1.*brouillon/ })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1, name: /Marge brute.*nordis-fr.*v1.*brouillon/ })).toBeVisible();
   }]);
 }
 

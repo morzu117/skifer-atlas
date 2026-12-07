@@ -67,7 +67,7 @@ La CI [tests.yml](../../.github/workflows/tests.yml) lance les trois niveaux (co
 | 0041 | 6 | 6 | 0 | 0 | 0 |
 | 0042 | 4 | 4 | 0 | 0 | 0 |
 | 0043 | 5 | 5 | 0 | 0 | 0 |
-| 0044 | 5 | 5 | 0 | 0 | 0 |
+| 0044 | 6 | 6 | 0 | 0 | 0 |
 | ADR 0040 | 2 | 1 | 0 | 1 | 0 |
 | ADR 0049 | 1 | 1 | 0 | 0 | 0 |
 | ADR 0055 | 1 | 1 | 0 | 0 | 0 |
@@ -76,7 +76,7 @@ La CI [tests.yml](../../.github/workflows/tests.yml) lance les trois niveaux (co
 | ADR 0086 | 4 | 4 | 0 | 0 | 0 |
 | RAF | 11 | 7 | 0 | 4 | 0 |
 | CTA | 16 | 16 | 0 | 0 | 0 |
-| **Total** | **417** | **335** | **13** | **69** | **0** |
+| **Total** | **418** | **336** | **13** | **69** | **0** |
 
 Lecture : « Test front e2e » compte les vérifications citées par un parcours Playwright, « Vitest seulement » celles qui n'ont qu'un test de composant. « Sans test front » regroupe les deux sections finales ; « dont testables » en est la part qui a une surface à l'écran.
 
@@ -3097,9 +3097,9 @@ Plan 0043, critère 5 ; ADR 0091 et 0090 ; guide de style 10.5 · Tests : `app/e
 - **Étant donné** la même copie sans dbx-groupe
 - **Quand** je retire dbx-de de la même façon, puis ouvre Comparaison
 - **Alors** nordis-de est décochée et inactive, « Non comparable : … » nomme nordis-de et cite le point « Groupe », sans ligne « Point d’accès » ; nordis-fr garde dbx-fr ; l'aperçu de nordis-de répond 422 `no_access_point`
-## Plan 0044 — Entités : nom lisible et périmètre (point 1)
+## Plan 0044 — Entités : nom lisible et périmètre (points 1 et 2)
 
-`app/e2e/entites-perimetre.spec.ts` (Chromium) et `app/e2e/entites-perimetre.webkit.spec.ts` (WebKit), gestes communs dans `app/e2e/entites-perimetre.gestes.ts` : chaque test a sa copie isolée de Groupe Nordis, sur le serveur de julien.h (8795), seul référent de l'espace, comme au plan 0041. Le nom et le périmètre se tapent au clavier dans « Nom lisible » et « Périmètre », après « Modifier » sur l'entité ou « + Entité ». `atlas.yaml` est lu à l'octet près sur `main` du dépôt distant (`git show`), avant et après. `app/e2e/comparaison-perimetre.spec.ts` (Chromium) compare sur le serveur principal (8799, anna.k), en local dans DuckDB sur les fichiers de `core/tests/fixtures/compare/revenu-net` : les factures de nordis-de y mêlent `entite = DE` et `entite = AT`. Le périmètre de nordis-de est déclaré dans `atlas.yaml` de la copie isolée avant sa publication. Le critère 6 (nom affiché dans les écrans) relève du point 2 et n'est pas encore couvert.
+`app/e2e/entites-perimetre.spec.ts` (Chromium) et `app/e2e/entites-perimetre.webkit.spec.ts` (WebKit), gestes communs dans `app/e2e/entites-perimetre.gestes.ts` : chaque test a sa copie isolée de Groupe Nordis, sur le serveur de julien.h (8795), seul référent de l'espace, comme au plan 0041. Le nom et le périmètre se tapent au clavier dans « Nom lisible » et « Périmètre », après « Modifier » sur l'entité ou « + Entité ». `atlas.yaml` est lu à l'octet près sur `main` du dépôt distant (`git show`), avant et après. `app/e2e/comparaison-perimetre.spec.ts` (Chromium) compare sur le serveur principal (8799, anna.k), en local dans DuckDB sur les fichiers de `core/tests/fixtures/compare/revenu-net` : les factures de nordis-de y mêlent `entite = DE` et `entite = AT`. Le périmètre de nordis-de est déclaré dans `atlas.yaml` de la copie isolée avant sa publication. Le critère 6 (point 2, nom affiché dans les écrans) est couvert par `app/e2e/entites-nom.spec.ts` (Chromium) : chaque test publie sa copie isolée après avoir donné, dans `atlas.yaml`, le nom « Nordis Allemagne » à nordis-de (`{id: nordis-de, label: Nordis Allemagne}`), nordis-fr et nordis-es restant des identifiants seuls.
 
 ### S-0044-01 — Identifiants seuls : un enregistrement sans entité laisse atlas.yaml à l'octet près
 Plan 0044, critère 1 ; ADR 0092 et 0089 · Tests : `app/e2e/entites-perimetre.spec.ts` › `[S-0044-01]` (liste en bloc, liste compacte)
@@ -3156,6 +3156,25 @@ Plan 0044, critère 5 ; ADR 0092 et 0012 (grammaire des filtres) · Tests : `app
 - **Quand** un `POST /admin/governance` part avec la gouvernance en vigueur et `entities_changed` portant un périmètre mal formé (`entite=DE`, `entite:equal:DE`, `entite:equals:`), une clé inconnue, une entité absente de l'espace (`nordis-xx`), un identifiant invalide (`Nordis-DE`) ou nordis-de deux fois
 - **Alors** chaque fois 422 ; les refs du distant, les branches du clone local, la liste des propositions et `atlas.yaml` de `main` sont inchangés
 - **Et** témoin : la même requête avec `perimeter: [entite:equals:DE]` répond 201, et une seule ligne d'`atlas.yaml` change
+
+### S-0044-06 — Le nom « Nordis Allemagne » s'affiche dans les écrans ; sans nom, l'identifiant
+Plan 0044, critère 6 et « Point 2 » ; ADR 0092 (« Nom lisible ») ; guide de style 6 (nom lisible d'une entité, identifiants stables) et 10.1 à 10.7 · Tests : `app/e2e/entites-nom.spec.ts` › `[S-0044-06]` (douze tests, Chromium)
+- **Étant donné** une copie isolée dont `atlas.yaml` donne à nordis-de le nom « Nordis Allemagne », sur le serveur principal (8799, anna.k) ; l'Administration sur le serveur de julien.h (8795)
+- **Catalogue** : quand je place le focus sur Revenu net, l'aperçu liste les déclinaisons « Nordis Allemagne », nordis-fr et nordis-es, jamais `nordis-de` ; axe-core ne relève aucune violation sérieuse ou critique
+- **Fiche** : « Ouvrir la fiche », la carte Déclinaisons offre le lien « Nordis Allemagne » vers `revenu-net--nordis-de` et le lien nordis-fr ; l'onglet Déclinaisons liste « Nordis Allemagne », nordis-es et nordis-fr ; le lien ouvre la fiche titrée « Revenu net · Nordis Allemagne », titre conservé au rechargement ; la fiche de nordis-fr garde son identifiant dans le titre
+- **Fiche, diff au canonique** : « Comparer au canonique » titre la colonne de la déclinaison « Déclinaison Nordis Allemagne vN », et le nom accessible du diff nomme l'entité
+- **Éditeur** : « Proposer une modification » ouvre l'éditeur titré « Revenu net · Nordis Allemagne : vN · brouillon » ; le panneau Document garde `revenu-net--nordis-de` en mono et dit « Déclinaison de revenu-net pour l'entité Nordis Allemagne. » ; « Éditer en YAML » montre `id: revenu-net--nordis-de` et `entity: nordis-de`, sans le nom
+- **Nouvelle déclinaison** : sur Marge brute, « Créer une déclinaison » propose dans « Entité » « Choisir… », nordis-fr, « Nordis Allemagne (nordis-de) », nordis-es ; le choix vaut `nordis-de`, et le brouillon créé est titré « … · Nordis Allemagne : v1 · brouillon », identifiant `marge-brute--nordis-de`
+- **Propositions** : la file montre « Revenu net · Nordis Allemagne », « Revenu net · nordis-fr », « Revenu net · nordis-es », jamais `nordis-de` ; le filtre Entité propose l'option « Nordis Allemagne » de valeur `nordis-de` ; la choisir ne garde que cette proposition (`entity=nordis-de` dans l'URL, conservé au rechargement), dont le détail est titré « Surcharge sur Revenu net — Nordis Allemagne » et la colonne proposée du diff « Déclinaison Nordis Allemagne vN (proposée) »
+- **Comparaison** : les cases du lancement nomment « Nordis Allemagne », nordis-fr et nordis-es ; après « Lancer la comparaison », la matrice titre la colonne « Nordis Allemagne » et la cellule « Revenu net × Nordis Allemagne » ; son détail est titré « Détail · Revenu net · Nordis Allemagne · par … », le sélecteur Déclinaison montre le nom, la colonne « Déclinaison Nordis Allemagne » ; la colonne Entité des lignes garde les valeurs de dimension (DE, AT), jamais le nom ; le bandeau « Dernières comparaisons » résume « Nordis Allemagne n % »
+- **Comparaison, progression et alertes** : la progression par plateforme (« Databricks · … ») et l'alerte « Surcharge hors des points déclarés » nomment « Nordis Allemagne », pas `nordis-de`
+- **Connexions** : la ligne `FIN_GOLD.PUBLIC` (snow-de) affiche « Nordis Allemagne · … » sous la plateforme, celles de nordis-fr et nordis-es leur identifiant ; « Modifier » sur snow-de sélectionne « Nordis Allemagne » parmi nordis-fr, Nordis Allemagne, nordis-es, Groupe
+- **Administration** : la colonne Entité des membres montre « Nordis Allemagne » pour Anna K., nordis-fr pour Claire M., nordis-es pour Sofia R., « Groupe » pour Julien H. ; la section Entités garde `nordis-de` en mono avec son nom ; « Modifier Anna K. » sélectionne « Nordis Allemagne », et « Inviter » propose l'option « Nordis Allemagne » de valeur `nordis-de`
+- **Parcours** : sur une copie sans nom, « Modifier » nordis-es, nom « Nordis Espagne » tapé, « Appliquer » puis « Enregistrer et fusionner » : la colonne Entité de Sofia R. passe à « Nordis Espagne », puis Mes connexions, par la navigation et après rechargement, affiche « Nordis Espagne · … » pour `VENTAS.GOLD`
+- **Sans nom** : sur une copie sans nom, nordis-de s'affiche par son identifiant dans l'aperçu du catalogue, l'onglet Déclinaisons et le titre de sa fiche, la file et le filtre des propositions, la case de la comparaison, la ligne de snow-de et la colonne Entité des membres
+- Preuve d'échec : `entityLabel` (`app/src/format.ts`) ramené à l'identifiant, dix tests sur douze échouent ; seuls les deux tests « sans nom » restent verts.
+- Défauts ouverts (tests rouges) : la colonne « Déclinaison nordis-de vN » et le nom accessible « Diff de Revenu net — nordis-de au canonique » du diff de la fiche ; la progression « Databricks · nordis-de, nordis-fr » et l'alerte « nordis-de surcharge … » du lancement de la comparaison.
+- WebKit : pas de spec dédiée. Les gestes (clic, focus, choix dans une liste, frappe au clavier) n'ont rien de propre au moteur et sont déjà couverts sous WebKit par les specs des écrans ; le point 2 ne change que le texte affiché.
 
 ## Sans test front, et pourquoi
 

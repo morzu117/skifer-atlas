@@ -1166,3 +1166,8 @@ it("modifie ou retire un point déclaré avec justification", async () => {
   await user.click(submit);
   expect(await screen.findByText(/Proposition n° 8 ouverte/)).toBeInTheDocument();
 });
+
+it("affiche le nom de l’entité du point d’accès", async () => {
+  server(); render(screenFor(workspace({ entity_labels: { "nordis-de": "Nordis Allemagne" } })));
+  expect(await screen.findByText(/Nordis Allemagne ·/)).toBeInTheDocument();
+});

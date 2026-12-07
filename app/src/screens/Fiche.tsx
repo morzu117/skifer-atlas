@@ -18,7 +18,7 @@ import { GraphView } from "../components/GraphView";
 import { Icon } from "../components/Icon";
 import { Select } from "../components/Select";
 import { TableWrap } from "../components/TableWrap";
-import { ago, KIND_LABELS, longDate, percent, plural, STATUS_LABELS, tolerance } from "../format";
+import { entityLabel, ago, KIND_LABELS, longDate, percent, plural, STATUS_LABELS, tolerance } from "../format";
 import { explain, type Explained } from "../messages";
 import { href, navigate, setParams, type Params } from "../router";
 
@@ -174,7 +174,7 @@ function FicheHeader({ ws, doc, heading }: { ws: Workspace; doc: DocumentSheet; 
       <div className="fiche-title">
         <div className="fiche-badges">
           <h1 ref={heading} tabIndex={-1}>
-            {doc.label}
+            {doc.kind === "variant" ? doc.label.replace(/ — ([^ ]+)$/, (_, entity: string) => ` · ${entityLabel(ws, entity)}`) : doc.label}
           </h1>
           <span className={`type type-${doc.kind}`}>{KIND_LABELS[doc.kind] ?? doc.kind}</span>
           {doc.domain && <span className="badge badge-pale">{doc.domain_label ?? doc.domain}</span>}
@@ -294,7 +294,7 @@ function Definition({ ws, doc }: { ws: Workspace; doc: DocumentSheet }) {
               <ul className="card-list">
                 {doc.variants.map((v) => (
                   <li key={v.id}>
-                    <strong><a href={href.document(ws.id, v.id)}>{v.entity}</a></strong>
+                    <strong><a href={href.document(ws.id, v.id)}>{entityLabel(ws, v.entity)}</a></strong>
                     <ModeBadge mode={v.mode} count={v.override_count} />
                   </li>
                 ))}
@@ -336,6 +336,10 @@ function CanonicalDiffView({ ws, doc, node }: { ws: Workspace; doc: DocumentShee
   if (found.kind === "loading") return <Pending>Préparation du diff…</Pending>;
   if (found.kind === "error") return <Failure error={found.error} />;
   const { base, other, report } = found.value;
+  const entity = doc.id.split("--")[1];
+  const name = entity ? entityLabel(ws, entity) : "";
+  const namedOther = entity ? { ...other, label: other.label.replace(`Déclinaison ${entity} `, `Déclinaison ${name} `) } : other;
+  const diffLabel = entity && doc.label.endsWith(` — ${entity}`) ? `${doc.label.slice(0, -entity.length)}${name}` : doc.label;
   const title = node && (other.nodes.find((n) => n.id === node) ?? base.nodes.find((n) => n.id === node))?.title;
   return (
     <>
@@ -345,7 +349,7 @@ function CanonicalDiffView({ ws, doc, node }: { ws: Workspace; doc: DocumentShee
           {title && ` · ${title}`}
         </p>
       )}
-      <DiffColumns base={base} other={other} report={report} label={`Diff de ${doc.label} au canonique`} selected={node} />
+      <DiffColumns base={base} other={namedOther} report={report} label={`Diff de ${diffLabel} au canonique`} selected={node} />
     </>
   );
 }
@@ -413,7 +417,7 @@ function Variants({ ws, doc }: { ws: Workspace; doc: DocumentSheet }) {
             <tbody>
               {doc.variants.map((v) => (
                 <tr key={v.id}>
-                  <th scope="row"><a href={href.document(ws.id, v.id)}>{v.entity}</a></th>
+                  <th scope="row"><a href={href.document(ws.id, v.id)}>{entityLabel(ws, v.entity)}</a></th>
                   <td>
                     <ModeBadge mode={v.mode} count={v.override_count} />
                   </td>
@@ -637,7 +641,7 @@ function ImplementationCard({ ws, doc, implementation }: { ws: Workspace; doc: D
       .then((value) => setResult({ kind: "ready", value }))
       .catch((reason) => setResult({ kind: "error", error: explain(reason) }));
   };
-  const title = `${implementation.entity} · ${PLATFORMS[implementation.platform] ?? implementation.platform}`;
+  const title = `${entityLabel(ws, implementation.entity)} · ${PLATFORMS[implementation.platform] ?? implementation.platform}`;
   return (
     <section className="card implementation" aria-label={title}>
       <div className="panel-head">
@@ -786,7 +790,7 @@ function Runs({ ws, kpi, runs }: { ws: Workspace; kpi: string; runs: ComparisonR
                 {run.results.length === 0
                   ? "—"
                   : run.results
-                      .map((r) => `${r.entity} ${r.validation_pct === null ? "—" : percent(r.validation_pct)}`)
+                      .map((r) => `${entityLabel(ws, r.entity)} ${r.validation_pct === null ? "—" : percent(r.validation_pct)}`)
                       .join(" · ")}
               </td>
             </tr>

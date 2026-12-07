@@ -1400,3 +1400,17 @@ describe("session d'édition : zoom", () => {
     await waitFor(() => expect(value()).toBeLessThan(zoomed));
   });
 });
+
+it("propose le nom et la clé dans le choix d’entité", async () => {
+  window.location.hash = "#/w/groupe-nordis/editeur?variant_of=revenu-net";
+  fakeServer(({ path }) => path === SHEET_PATH ? { json: { kind: "kpi", variants: [] } } : undefined);
+  render(<Harness ws={workspace({ entities: ["nordis-de"], entity_labels: { "nordis-de": "Nordis Allemagne" } })} />);
+  expect(await screen.findByRole("option", { name: "Nordis Allemagne (nordis-de)" })).toHaveValue("nordis-de");
+});
+
+it("affiche le nom dans le titre et les propriétés de la déclinaison", async () => {
+  server(opened({ mode: "override", kind: "variant", canonical: structuredClone(DOCUMENT), document: { schema_version: 1, kind: "variant", data_product: { id: "revenu-net--nordis-de", version: 4 }, variant_of: { id: "revenu-net", version: 4 }, entity: "nordis-de", mode: "override", justification: "x" } }));
+  render(<Harness ws={workspace({ entity_labels: { "nordis-de": "Nordis Allemagne" } })} />);
+  expect(await screen.findByText(/Revenu net · Nordis Allemagne/)).toBeInTheDocument();
+  expect(screen.getByText("Nordis Allemagne")).toBeInTheDocument();
+});

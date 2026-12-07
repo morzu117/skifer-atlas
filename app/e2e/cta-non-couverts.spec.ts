@@ -366,7 +366,7 @@ test("[S-CTA-14] nouvelle déclinaison : revenir à « Surcharge du canonique »
   await page.getByRole("combobox", { name: /Entité/ }).selectOption("nordis-fr");
   await page.getByRole("textbox", { name: /Justification/ }).fill("Adapter les règles françaises.");
   await page.getByRole("button", { name: "Créer et ouvrir l'éditeur" }).click();
-  await expect(page.getByRole("heading", { level: 1, name: /marge-brute.*nordis-fr.*v1.*brouillon/ })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: /Marge brute.*nordis-fr.*v1.*brouillon/ })).toBeVisible();
   // Surcharge : le canonique est affiché, la palette n'ajoute rien.
   await expect(page.getByRole("group", { name: /Graphe de/ })).toBeVisible();
   await expect(palette(page).getByRole("button", { name: "Source", exact: true })).toBeDisabled();

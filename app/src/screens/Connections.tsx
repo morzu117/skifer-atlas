@@ -20,6 +20,7 @@ import { TableWrap } from "../components/TableWrap";
 import { canPickFile, openExternal, pickFile } from "../external";
 import { explain, translated, type Explained } from "../messages";
 import { href } from "../router";
+import { entityLabel } from "../format";
 
 // Mes connexions (guide 10.6, plan 0016) : les points d'accès de l'espace courant et mon
 // accès à chacun ; à droite, un nouveau point d'accès, connecté et testé avant d'être
@@ -736,7 +737,7 @@ function Row({ ws, connection: c, onChanged, onSelect }: { ws: Workspace; connec
       <td>
         <strong>{name}</strong>
         <span className="connections-sub">
-          {c.entity ?? "Groupe"} · {c.platform === "rest" ? AUTHS.apikey : google ? "OAuth Google" : c.auth ? AUTHS[c.auth] : c.supported ? AUTHS[c.auth_mode ?? "oauth"] : "bientôt"}
+          {entityLabel(ws, c.entity)} · {c.platform === "rest" ? AUTHS.apikey : google ? "OAuth Google" : c.auth ? AUTHS[c.auth] : c.supported ? AUTHS[c.auth_mode ?? "oauth"] : "bientôt"}
         </span>
       </td>
       <td className="mono">{c.schema ?? "—"}</td>
@@ -985,7 +986,7 @@ function NewAccessPoint({
             <Select value={entity} onChange={set("entity")}>
               {ws.entities.map((e) => (
                 <option key={e} value={e}>
-                  {e}
+                  {entityLabel(ws, e)}
                 </option>
               ))}
               <option value="">Groupe</option>

@@ -1,3 +1,9 @@
+import type { Workspace } from "./api";
+
+export function entityLabel(ws: Pick<Workspace, "entity_labels">, id: string | null | undefined): string {
+  return !id || id === "groupe" ? "Groupe" : ws.entity_labels?.[id] || id;
+}
+
 /** « Groupe Nordis » → GN ; « Acme » → AC ; « julien.h » → JH. */
 export function initials(name: string): string {
   const words = name.split(/[\s._-]+/).filter(Boolean);

@@ -31,7 +31,7 @@ test("[S-0086-02] nouvelle version d'une déclinaison dont l'entité diverge : s
   });
 
   await page.goto(`${ws.root}/editeur?from=revenu-net--nordis-de`);
-  await expect(page.getByRole("heading", { level: 1, name: /revenu-net · nordis-de : v4 · brouillon/ })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: /Revenu net · nordis-de : v4 · brouillon/ })).toBeVisible();
   await page.getByRole("button", { name: "Éditer en YAML" }).click();
   await expect(yamlView(page)).toContainText("entity: nordis-de");
   await retype(page, yamlView(page), "entity: nordis-de", 2, "fr");
@@ -82,7 +82,7 @@ test("[S-0086-03] une entité absente d'atlas.yaml est signalée dans l'éditeur
   const branchesBefore = branches(ws);
 
   await page.goto(`${ws.root}/editeur?from=revenu-net--nordis-de`);
-  await expect(page.getByRole("heading", { level: 1, name: /revenu-net · nordis-de : v4 · brouillon/ })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: /Revenu net · nordis-de : v4 · brouillon/ })).toBeVisible();
   await page.getByRole("button", { name: "Éditer en YAML" }).click();
   await retype(page, yamlView(page), "entity: nordis-de", 2, "xx");
   await expect(yamlView(page)).toContainText("entity: nordis-xx");

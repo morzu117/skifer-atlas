@@ -14,7 +14,7 @@ import { Banner, RetryAction } from "../components/Banner";
 import { Confirmation } from "../components/Confirmation";
 import { DiffColumns } from "../components/DiffColumns";
 import { Select } from "../components/Select";
-import { ago, initials, NATURES, plural } from "../format";
+import { entityLabel, ago, initials, NATURES, plural } from "../format";
 import { explain, type Explained } from "../messages";
 import { href, setParams, type Params } from "../router";
 
@@ -46,12 +46,12 @@ function labelOf(item: ProposalItem): string {
   return item.document_label;
 }
 
-function heading(item: ProposalItem): string {
+function heading(ws: Workspace, item: ProposalItem): string {
   const label = labelOf(item);
   if (item.document_kind === "variant") {
     return item.nature === "from_scratch"
-      ? `Variante from scratch de ${label} — ${item.entity}`
-      : `Surcharge sur ${label} — ${item.entity}`;
+      ? `Variante from scratch de ${label} — ${entityLabel(ws, item.entity)}`
+      : `Surcharge sur ${label} — ${entityLabel(ws, item.entity)}`;
   }
   if (item.document_kind === "kpi" || item.document_kind === "concept") {
     return item.base_version === null ? `Nouveau document : ${label}` : `Nouvelle version de ${label} (v${item.version})`;
@@ -184,7 +184,7 @@ export function Proposals({ ws, params, heading: title, onMerged }: { ws: Worksp
               <option value={CANONICAL}>Canonique</option>
               {ready?.entities.map((e) => (
                 <option key={e} value={e}>
-                  {e}
+                  {entityLabel(ws, e)}
                 </option>
               ))}
             </Select>
@@ -228,7 +228,7 @@ export function Proposals({ ws, params, heading: title, onMerged }: { ws: Worksp
                   >
                     <span className="queue-item-head">
                       <span className="queue-item-title">
-                        {labelOf(item)}{item.document_kind === "variant" || item.document_kind === "kpi" || item.document_kind === "concept" ? ` · ${item.entity ?? `canonique${item.version ? ` v${item.version}` : ""}`}` : ""}
+                        {labelOf(item)}{item.document_kind === "variant" || item.document_kind === "kpi" || item.document_kind === "concept" ? ` · ${item.entity ? entityLabel(ws, item.entity) : `canonique${item.version ? ` v${item.version}` : ""}`}` : ""}
                       </span>
                       <span className={`badge ${nature.tone}`}>{nature.label}</span>
                     </span>
@@ -357,7 +357,7 @@ function Detail({
     void act(() => api.merge(ws.id, item.id), {
       title: `Proposition n° ${item.id} fusionnée`,
       text: shared ? `${labelOf(item)} est fusionnée sur la branche principale.`
-        : `${labelOf(item)}${item.entity ? ` — ${item.entity}` : ""} passe en v${item.version} sur la branche principale.`,
+        : `${labelOf(item)}${item.entity ? ` — ${entityLabel(ws, item.entity)}` : ""} passe en v${item.version} sur la branche principale.`,
       link,
     }).then((merged) => { if (merged) onMerged?.(); });
   };
@@ -369,7 +369,7 @@ function Detail({
     <article className="proposal-body">
       <header className="proposal-head">
         <div className="proposal-title">
-          <h2>{heading(item)}</h2>
+          <h2>{heading(ws, item)}</h2>
           <span className="muted">
             Proposée par {name(item.author)}{isDocument && ` · ${item.base_version === null ? "nouveau document" : `basée sur la v${item.base_version}`}`}
             {item.domain && ` · ${domainLabel(item.domain)}`} · branche Git <span className="mono">{item.branch}</span>
@@ -458,14 +458,14 @@ function Detail({
           {graphs.value.recurring.map((r) => (
             <span key={r.node}>
               {" "}
-              {and(r.entities)} surchargent tous {r.node} hors des points déclarés : envisager d'ajouter un point de
+              {and(r.entities.map((entity) => entityLabel(ws, entity)))} surchargent tous {r.node} hors des points déclarés : envisager d'ajouter un point de
               variation au canonique.
             </span>
           ))}
         </Banner>
       )}
 
-      <Graphs load={graphs} />
+      <Graphs load={graphs} ws={ws} entity={item.entity} />
 
       <div className="proposal-cards">
         <section className="card proposal-card" aria-labelledby={`${tipId}-why`}>
@@ -486,7 +486,7 @@ function Detail({
   );
 }
 
-function Graphs({ load }: { load: Load<ProposalGraphs> }) {
+function Graphs({ load, ws, entity }: { load: Load<ProposalGraphs>; ws: Workspace; entity: string | null }) {
   if (load.kind === "loading") {
     return (
       <p className="muted" role="status">
@@ -503,7 +503,8 @@ function Graphs({ load }: { load: Load<ProposalGraphs> }) {
   }
   const { base, proposed, report } = load.value;
   if (!proposed) return <p className="muted">Pas de graphe à comparer pour cette proposition.</p>;
-  return <DiffColumns base={base} other={proposed} report={report} label="Diff de la proposition" />;
+  const named = entity ? { ...proposed, label: proposed.label.replace(`Déclinaison ${entity} `, `Déclinaison ${entityLabel(ws, entity)} `) } : proposed;
+  return <DiffColumns base={base} other={named} report={report} label="Diff de la proposition" />;
 }
 
 function ChangesForm({ busy, onCancel, onSend }: { busy: boolean; onCancel: () => void; onSend: (body: string) => void }) {
