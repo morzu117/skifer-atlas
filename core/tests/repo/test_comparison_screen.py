@@ -65,8 +65,10 @@ def test_preview_reports_alerts_without_running_anything(client, local):
     assert [(a["code"], a["entity"], a["nodes"]) for a in preview["alerts"]] == [
         ("undeclared_override", "nordis-de", ["semantics.timezone", "n02"])]
     assert preview["plans"] == [
-        {"entity": "nordis-de", "platform": "databricks", "access_point": None, "access_point_group": False},
-        {"entity": "nordis-fr", "platform": "databricks", "access_point": None, "access_point_group": False}]
+        {"entity": "nordis-de", "platform": "databricks", "access_point": None, "access_point_group": False,
+         "perimeter": []},
+        {"entity": "nordis-fr", "platform": "databricks", "access_point": None, "access_point_group": False,
+         "perimeter": []}]
     assert (preview["tolerance"], preview["granularity"]) == (1.5, ["mois_fiscal", "entite"])
 
     path = repo_dir("groupe-nordis") / "kpis" / "revenu-net.yaml"

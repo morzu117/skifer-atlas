@@ -67,6 +67,7 @@ La CI [tests.yml](../../.github/workflows/tests.yml) lance les trois niveaux (co
 | 0041 | 6 | 6 | 0 | 0 | 0 |
 | 0042 | 4 | 4 | 0 | 0 | 0 |
 | 0043 | 5 | 5 | 0 | 0 | 0 |
+| 0044 | 5 | 5 | 0 | 0 | 0 |
 | ADR 0040 | 2 | 1 | 0 | 1 | 0 |
 | ADR 0049 | 1 | 1 | 0 | 0 | 0 |
 | ADR 0055 | 1 | 1 | 0 | 0 | 0 |
@@ -75,7 +76,7 @@ La CI [tests.yml](../../.github/workflows/tests.yml) lance les trois niveaux (co
 | ADR 0086 | 4 | 4 | 0 | 0 | 0 |
 | RAF | 11 | 7 | 0 | 4 | 0 |
 | CTA | 16 | 16 | 0 | 0 | 0 |
-| **Total** | **412** | **330** | **13** | **69** | **0** |
+| **Total** | **417** | **335** | **13** | **69** | **0** |
 
 Lecture : « Test front e2e » compte les vérifications citées par un parcours Playwright, « Vitest seulement » celles qui n'ont qu'un test de composant. « Sans test front » regroupe les deux sections finales ; « dont testables » en est la part qui a une surface à l'écran.
 
@@ -3096,6 +3097,65 @@ Plan 0043, critère 5 ; ADR 0091 et 0090 ; guide de style 10.5 · Tests : `app/e
 - **Étant donné** la même copie sans dbx-groupe
 - **Quand** je retire dbx-de de la même façon, puis ouvre Comparaison
 - **Alors** nordis-de est décochée et inactive, « Non comparable : … » nomme nordis-de et cite le point « Groupe », sans ligne « Point d’accès » ; nordis-fr garde dbx-fr ; l'aperçu de nordis-de répond 422 `no_access_point`
+## Plan 0044 — Entités : nom lisible et périmètre (point 1)
+
+`app/e2e/entites-perimetre.spec.ts` (Chromium) et `app/e2e/entites-perimetre.webkit.spec.ts` (WebKit), gestes communs dans `app/e2e/entites-perimetre.gestes.ts` : chaque test a sa copie isolée de Groupe Nordis, sur le serveur de julien.h (8795), seul référent de l'espace, comme au plan 0041. Le nom et le périmètre se tapent au clavier dans « Nom lisible » et « Périmètre », après « Modifier » sur l'entité ou « + Entité ». `atlas.yaml` est lu à l'octet près sur `main` du dépôt distant (`git show`), avant et après. `app/e2e/comparaison-perimetre.spec.ts` (Chromium) compare sur le serveur principal (8799, anna.k), en local dans DuckDB sur les fichiers de `core/tests/fixtures/compare/revenu-net` : les factures de nordis-de y mêlent `entite = DE` et `entite = AT`. Le périmètre de nordis-de est déclaré dans `atlas.yaml` de la copie isolée avant sa publication. Le critère 6 (nom affiché dans les écrans) relève du point 2 et n'est pas encore couvert.
+
+### S-0044-01 — Identifiants seuls : un enregistrement sans entité laisse atlas.yaml à l'octet près
+Plan 0044, critère 1 ; ADR 0092 et 0089 · Tests : `app/e2e/entites-perimetre.spec.ts` › `[S-0044-01]` (liste en bloc, liste compacte)
+- **Étant donné** une copie isolée dont `atlas.yaml` liste nordis-fr, nordis-de et nordis-es par leurs seuls identifiants, en bloc (`- nordis-fr`) ou en liste compacte (`entities: [nordis-fr, nordis-de, nordis-es]`, celle de l'exemple)
+- **Alors** l'API de l'Administration renvoie ces trois identifiants, et la section « Entités » les liste en mono, sans nom
+- **Quand** j'ajoute le domaine « Achats » et clique « Enregistrer et fusionner »
+- **Alors** la proposition est fusionnée sans revue ; `main` du distant a avancé, `atlas.yaml` y est identique à l'octet près et le commit fusionné ne le modifie pas
+
+### S-0044-02 — « Modifier » donne un nom et un périmètre à nordis-de, écrits sous forme objet pour elle seule
+Plan 0044, critère 2 et « Administration » ; ADR 0092, 0089 et 0021 ; guide de style 10.7 · Tests : `app/e2e/entites-perimetre.spec.ts` › `[S-0044-02]` (Chromium, liste compacte, « + Entité ») ; WebKit : `app/e2e/entites-perimetre.webkit.spec.ts` › `[S-0044-02] [S-0044-05]`
+- **Étant donné** une copie isolée, `atlas.yaml` en bloc avec les trois identifiants
+- **Quand** je clique « Modifier » sur nordis-de
+- **Alors** les champs « Nom lisible » et « Périmètre » s'ouvrent, vides, sans champ d'identifiant ; l'aide du périmètre dit « Une condition par ligne » et cite `entite:equals:DE` ; « Enregistrer et fusionner » reste inactif tant que le formulaire est ouvert
+- **Quand** je tape au clavier « Nordis Allemagne », puis `entite=DE` dans « Périmètre »
+- **Alors** le périmètre est invalide (`aria-invalid`, message « invalide ») et « Appliquer » inactif
+- **Quand** j'efface `=DE`, tape `:equals:DE` et clique « Appliquer »
+- **Alors** l'aide revient, le formulaire se ferme, nordis-de affiche « Nordis Allemagne » (pas nordis-fr) ; « Enregistrer et fusionner » est actif
+- **Quand** je clique « Enregistrer et fusionner »
+- **Alors** « Paramètres enregistrés : proposition n° <n> fusionnée sans revue. » ; sur `main`, `atlas.yaml` liste nordis-fr, `{id: nordis-de, label: Nordis Allemagne, perimeter: [entite:equals:DE]}` puis nordis-es, et seule la ligne de nordis-de diffère du fichier d'avant ; la justification de la proposition contient « Entité « nordis-de » : nom « Nordis Allemagne », périmètre entite:equals:DE. »
+- **Et** après rechargement, nordis-de affiche toujours son nom, « Modifier » reprend le nom et le périmètre enregistrés ; l'API renvoie les identifiants inchangés et le détail des entités ; axe-core ne relève aucune violation sérieuse ou critique
+- **Étant donné** la liste compacte de l'exemple
+- **Alors** le même geste remplace `nordis-de` par l'objet dans la liste, et le fichier, l'objet ramené à `nordis-de`, est identique à l'octet près
+- **Quand** je clique « + Entité », tape `nordis-it`, « Nordis Italie » et `entite:equals:IT`, puis « Ajouter » et « Enregistrer et fusionner »
+- **Alors** nordis-it porte le badge « Nouvelle » et son nom ; `atlas.yaml` finit par l'objet de nordis-it, les trois identifiants restent tels quels (seule une ligne s'ajoute) ; la justification dit « Entité « nordis-it » ajoutée. » et « Entité « nordis-it » : nom « Nordis Italie », périmètre entite:equals:IT. »
+- WebKit (et la même chose sous Chromium) : le geste complet ci-dessus, de « Modifier » jusqu'à `atlas.yaml` et la justification
+
+### S-0044-03 — Le périmètre de nordis-de restreint sa comparaison aux lignes DE, des deux côtés
+Plan 0044, critère 3 et « Comparaison » ; ADR 0092 et 0012 ; guide de style 10.5 et 10.6 · Tests : `app/e2e/comparaison-perimetre.spec.ts` › `[S-0044-03]` (avec périmètre, contraste sans périmètre)
+- **Étant donné** une copie isolée dont `atlas.yaml` donne à nordis-de le périmètre `entite:equals:DE`
+- **Quand** j'ouvre Comparaison
+- **Alors** le panneau de lancement affiche « Périmètre : entite:equals:DE » sous nordis-de, et aucune ligne « Périmètre » sous nordis-fr ni nordis-es ; axe-core ne relève aucune violation sérieuse ou critique
+- **Quand** je clique « Lancer la comparaison », puis la cellule Revenu net × nordis-de
+- **Alors** chaque ligne du détail a l'entité DE, aucune valeur « absente » ; le résultat enregistré n'a que des cellules `entite = DE`, chacune avec sa valeur canonique et sa valeur de déclinaison (les deux côtés filtrés), et garde le périmètre `entite:equals:DE` ; nordis-fr et nordis-es n'ont pas de périmètre
+- **Étant donné** la même copie sans périmètre (contraste)
+- **Alors** aucune ligne « Périmètre » dans le panneau, et le détail de nordis-de montre des lignes DE et des lignes d'une autre entité (AT)
+- Preuve d'échec : sans le périmètre dans le scope effectif des deux côtés (`effective_scope` remplacé par `scope` dans `compare/orchestrate.py`), le premier test échoue : le détail contient aussi des lignes AT.
+- Limite : les fichiers de démonstration de nordis-de mêlent DE et AT, pas FR. La lecture des lignes FR et DE d'une même table, et le ET avec le périmètre du scope, sont vérifiés par `core/tests/compare/test_compare.py::test_entity_perimeter_filters_both_sides_and_is_saved`.
+
+### S-0044-04 — Un périmètre sur un attribut introuvable nomme l'entité, avant toute exécution
+Plan 0044, critère 4 ; ADR 0092 (« l'erreur du scope, qui nomme l'entité ») · Test : `app/e2e/comparaison-perimetre.spec.ts` › `[S-0044-04]`
+- **Étant donné** une copie isolée dont `atlas.yaml` donne à nordis-de le périmètre `pays:equals:DE`, attribut qu'aucune source ne rattache
+- **Quand** j'ouvre Comparaison
+- **Alors** nordis-de est décochée et inactive ; « Non comparable : Périmètre de l'entité nordis-de : … » cite `pays` et sert de description accessible à la case ; nordis-fr et nordis-es restent comparables ; axe-core ne relève aucune violation sérieuse ou critique
+- **Et** l'aperçu et le lancement demandés pour nordis-de répondent 422, message « Périmètre de l'entité nordis-de : … », premier diagnostic `scope_dimension_unavailable` ou `scope_invalid_perimeter` ; l'historique des comparaisons reste vide
+
+### S-0044-05 — Un périmètre mal formé est refusé à la saisie et par l'API, sans rien écrire
+Plan 0044, critère 5 ; ADR 0092 et 0012 (grammaire des filtres) · Tests : `app/e2e/entites-perimetre.spec.ts` › `[S-0044-05]` ; WebKit : `app/e2e/entites-perimetre.webkit.spec.ts` › `[S-0044-02] [S-0044-05]`
+- **Quand**, après « Modifier » sur nordis-de, je tape dans « Périmètre » `entite=DE`, `entite:equal:DE`, `entite:equals:`, `entite:between:1`, `:equals:DE`, ou `entite:equals:DE` suivi d'une ligne `pays`
+- **Alors** chaque fois le champ est invalide (`aria-invalid`, message « invalide ») ; « Appliquer » et « Enregistrer et fusionner » sont inactifs ; axe-core ne relève aucune violation sérieuse ou critique
+- **Quand** je clique « Annuler »
+- **Alors** le formulaire se ferme et rien n'est à enregistrer
+- **Quand** je clique « + Entité », tape `nordis-it` puis le périmètre `entite=IT`
+- **Alors** le périmètre est invalide et « Ajouter » inactif
+- **Quand** un `POST /admin/governance` part avec la gouvernance en vigueur et `entities_changed` portant un périmètre mal formé (`entite=DE`, `entite:equal:DE`, `entite:equals:`), une clé inconnue, une entité absente de l'espace (`nordis-xx`), un identifiant invalide (`Nordis-DE`) ou nordis-de deux fois
+- **Alors** chaque fois 422 ; les refs du distant, les branches du clone local, la liste des propositions et `atlas.yaml` de `main` sont inchangés
+- **Et** témoin : la même requête avec `perimeter: [entite:equals:DE]` répond 201, et une seule ligne d'`atlas.yaml` change
 
 ## Sans test front, et pourquoi
 

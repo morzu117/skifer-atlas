@@ -81,7 +81,8 @@ function levelError(value: string): string | undefined {
 }
 
 /** Modifications non enregistrées, gardées à travers un rattachement (plan 0033). */
-type Carried = { governance: Governance; entitiesAdded: string[]; levels: { canonical: string; variants: string } };
+type EntityDetails = { id: string; label?: string; perimeter?: string[] };
+type Carried = { entitiesChanged?: EntityDetails[]; governance: Governance; entitiesAdded: string[]; levels: { canonical: string; variants: string } };
 
 /** Le serveur réécrit l'identité du créateur au rattachement : le brouillon suit, sinon
  * l'enregistrement suivant le remettrait sous l'ancien compte. Même règle que le serveur :
@@ -207,7 +208,7 @@ export function Administration({
       {reloading && !reloadError && <p className="muted" role="status">Actualisation des paramètres…</p>}
       {load.kind === "ready" && (
         <Settings
-          key={`${load.state.base_digest}|${load.state.repository.url}|${JSON.stringify(load.state.entities)}`}
+          key={`${load.state.base_digest}|${load.state.repository.url}|${JSON.stringify(load.state.entities)}|${JSON.stringify(load.state.entity_details)}`}
           ws={ws}
           initial={load.state}
           saved={saved}
@@ -295,6 +296,24 @@ function Settings({
   const [repository, setRepository] = useState(initial.repository);
   const [editing, setEditing] = useState<Editing>(null);
   const [entitiesAdded, setEntitiesAdded] = useState<string[]>(carried?.entitiesAdded ?? []);
+  const [entitiesChanged, setEntitiesChanged] = useState<EntityDetails[]>(carried?.entitiesChanged ?? []);
+  const [entityEdit, setEntityEdit] = useState<string | null>(null);
+  const [entityName, setEntityLabel] = useState("");
+  const [entityPerimeter, setEntityPerimeter] = useState("");
+  const lines = entityPerimeter.split("\n").map((line) => line.trim()).filter(Boolean);
+  const validCondition = (line: string) => {
+    const [column, op, ...rest] = line.split(":");
+    const value = rest.join(":").trim();
+    if (!/^[a-zA-Z_][a-zA-Z0-9_]*$/.test(column.trim())) return false;
+    if (["is_null", "is_not_null"].includes(op)) return !value;
+    if (!["equals", "eq", "=", "not_equals", "ne", "!=", "greater_than", "gt", ">", "less_than", "lt", "<", "greater_than_equal", "gte", ">=", "less_than_equal", "lte", "<=", "in", "not_in", "between", "not_between", "contains", "not_contains", "notcontains", "starts_with", "ends_with", "like", "not_like", "notlike"].includes(op) || !value) return false;
+    if (["in", "not_in", "between", "not_between"].includes(op)) {
+      const values = value.split(/[,;]/).map((v) => v.trim());
+      return values.every(Boolean) && (!["between", "not_between"].includes(op) || values.length === 2);
+    }
+    return true;
+  };
+  const perimeterError = lines.some((line) => !validCondition(line)) ? "Condition invalide : utilisez attribut:opérateur:valeur." : undefined;
   const [entityOpen, setEntityOpen] = useState(false);
   const [entityId, setEntityId] = useState("");
   const entities = initial.entities ?? ws.entities;
@@ -310,7 +329,7 @@ function Settings({
     ...draft,
     validators_required: { canonical: Number(levels.canonical), variants: Number(levels.variants) },
   };
-  const dirty = JSON.stringify(proposed) !== JSON.stringify(initial.governance) || entitiesAdded.length > 0;
+  const dirty = JSON.stringify(proposed) !== JSON.stringify(initial.governance) || entitiesAdded.length > 0 || entitiesChanged.length > 0;
   // Quitter l'Administration avec un brouillon que personne n'a enregistré le perdrait : on
   // demande d'abord (ADR 0043). Une fois la proposition créée, le brouillon vit dans le dépôt.
   const [leaving, setLeaving] = useState<string | null>(null);
@@ -323,9 +342,9 @@ function Settings({
   // Instantané soumis à la dernière requête réussie : une modification faite pendant l'attente de
   // la réponse n'est pas dans la proposition créée, et `saved` ne doit pas la couvrir.
   const [savedKey, setSavedKey] = useState<string | null>(null);
-  const proposedKey = JSON.stringify([proposed, entitiesAdded]);
+  const proposedKey = JSON.stringify([proposed, entitiesAdded, entitiesChanged]);
   const current = saved !== null && savedKey === proposedKey;
-  const unsaved = (dirty && !current) || formEdited || (entityOpen && Boolean(entityId));
+  const unsaved = (dirty && !current) || formEdited || ((entityOpen || entityEdit !== null) && Boolean(entityId || entityName || entityPerimeter));
   const leave = useLeaveGuard(unsaved, (to, origin) => {
     leaveOrigin.current = origin;
     setLeaving(to);
@@ -349,6 +368,10 @@ function Settings({
     setLevels({ canonical: String(initial.governance.validators_required.canonical), variants: String(initial.governance.validators_required.variants) });
     setEditing(null);
     setEntitiesAdded([]);
+    setEntitiesChanged([]);
+    setEntityEdit(null);
+    setEntityLabel("");
+    setEntityPerimeter("");
     setEntityOpen(false);
     setEntityId("");
     setFailure(null);
@@ -360,7 +383,7 @@ function Settings({
     setFailure(null);
     try {
       const submitted = proposedKey;
-      const result = await api.saveGovernance(ws.id, proposed, initial.base_digest, entitiesAdded);
+      const result = await api.saveGovernance(ws.id, proposed, initial.base_digest, entitiesAdded, entitiesChanged);
       setSavedKey(submitted);
       setSaved(result);
       if (result.merged) onMerged();
@@ -387,14 +410,27 @@ function Settings({
       )}
       <fieldset className="admin-frozen" disabled={attaching || reloading}>
         <div className="admin-grid">
-          <Section title="Entités" id="admin-entities" action={!entityOpen && editing === null && <button type="button" className="btn btn-secondary btn-sm" onClick={() => setEntityOpen(true)}>+ Entité</button>}>
+          <Section title="Entités" id="admin-entities" action={!entityOpen && entityEdit === null && editing === null && <button type="button" className="btn btn-secondary btn-sm" onClick={() => setEntityOpen(true)}>+ Entité</button>}>
             <ul className="admin-list">
-              {[...entities, ...entitiesAdded].map((entity) => <li key={entity}><code>{entity}</code> {entitiesAdded.includes(entity) && <><span className="badge">Nouvelle</span> <button type="button" className="btn btn-neutral btn-sm" onClick={() => setEntitiesAdded((items) => items.filter((item) => item !== entity))}>Annuler</button></>}</li>)}
+              {[...entities, ...entitiesAdded].map((entity) => {
+                const detail = entitiesChanged.find((item) => item.id === entity) ?? initial.entity_details?.find((item) => item.id === entity);
+                return <li key={entity}><code>{entity}</code>{detail?.label && <> · {detail.label}</>}{entitiesAdded.includes(entity) && <> <span className="badge">Nouvelle</span> <button type="button" className="btn btn-neutral btn-sm" onClick={() => { setEntitiesAdded((items) => items.filter((item) => item !== entity)); setEntitiesChanged((items) => items.filter((item) => item.id !== entity)); }}>Annuler</button></>} <button type="button" className="btn btn-neutral btn-sm" aria-label={`Modifier l'entité ${entity}`} onClick={() => { setEntityEdit(entity); setEntityOpen(false); setEntityLabel(detail?.label ?? ""); setEntityPerimeter((detail?.perimeter ?? []).join("\n")); }}>Modifier</button></li>;
+              })}
             </ul>
-            {entityOpen && <div className="admin-subform">
-              <Field label="Identifiant de l'entité" id="entity-id" hint="Minuscules, chiffres et tirets, ex. nordis-de." error={entityError}><input value={entityId} onChange={(event) => setEntityId(event.target.value)} /></Field>
-              <button type="button" className="btn btn-secondary btn-sm" disabled={!entityId || Boolean(entityError)} onClick={() => { setEntitiesAdded((items) => [...items, entityId]); setEntityId(""); setEntityOpen(false); setSaved(null); }}>Ajouter</button>
-              <button type="button" className="btn btn-neutral btn-sm" onClick={() => { setEntityId(""); setEntityOpen(false); }}>Annuler</button>
+            {(entityOpen || entityEdit !== null) && <div className="admin-subform">
+              {entityOpen && <Field label="Identifiant de l'entité" id="entity-id" hint="Minuscules, chiffres et tirets, ex. nordis-de." error={entityError}><input value={entityId} onChange={(event) => setEntityId(event.target.value)} /></Field>}
+              <Field label="Nom lisible" id="entity-label"><input value={entityName} onChange={(event) => setEntityLabel(event.target.value)} /></Field>
+              <Field label="Périmètre" id="entity-perimeter" hint="Une condition par ligne : attribut:opérateur:valeur, ex. entite:equals:DE. Opérateurs : equals, not_equals, in, not_in, between, not_between, greater_than, less_than, contains, like, is_null…" error={perimeterError}><textarea value={entityPerimeter} onChange={(event) => setEntityPerimeter(event.target.value)} /></Field>
+              <button type="button" className="btn btn-secondary btn-sm" disabled={Boolean(perimeterError) || (entityOpen && (!entityId || Boolean(entityError)))} onClick={() => {
+                const id = entityEdit ?? entityId;
+                if (entityOpen) setEntitiesAdded((items) => [...items, id]);
+                const detail: EntityDetails = { id, ...(entityName.trim() ? { label: entityName.trim() } : {}), ...(lines.length ? { perimeter: lines } : {}) };
+                const original = initial.entity_details?.find((item) => item.id === id) ?? { id };
+                const changed = JSON.stringify(detail) !== JSON.stringify(original);
+                setEntitiesChanged((items) => [...items.filter((item) => item.id !== id), ...(changed ? [detail] : [])]);
+                setEntityId(""); setEntityLabel(""); setEntityPerimeter(""); setEntityEdit(null); setEntityOpen(false); setSaved(null);
+              }}>{entityOpen ? "Ajouter" : "Appliquer"}</button>
+              <button type="button" className="btn btn-neutral btn-sm" onClick={() => { setEntityId(""); setEntityLabel(""); setEntityPerimeter(""); setEntityEdit(null); setEntityOpen(false); }}>Annuler</button>
             </div>}
           </Section>
           <Section title="Domaines métier" id="admin-domains" action={editing === null && <AddButton label="Domaine" onClick={() => setEditing({ kind: "domain", id: null })} />}>
@@ -540,17 +576,17 @@ function Settings({
                   onReset(message, {
                     discarded: reason,
                     carried: dirty && !reason
-                      ? { governance: result.identity_reverted ? renameAccount(draft, result.reverted_account ?? "", ws.account) : draft, levels, entitiesAdded }
+                      ? { governance: result.identity_reverted ? renameAccount(draft, result.reverted_account ?? "", ws.account) : draft, levels, entitiesAdded, entitiesChanged }
                       : null,
                   }, next);
                 }}
-                blocked={editing !== null || entityOpen ? "Validez ou annulez la modification en cours avant de rattacher le dépôt." : undefined}
+                blocked={editing !== null || entityOpen || entityEdit !== null ? "Validez ou annulez la modification en cours avant de rattacher le dépôt." : undefined}
                 onAttached={(next) => {
                   // Le serveur renomme le créateur, sauf si le login GitHub est déjà membre. S'il ne l'était
                   // pas avant et que le brouillon l'a ajouté, rejouer le renommage ou fusionner les rôles
                   // ferait perdre l'administration au créateur : le brouillon n'est pas repris.
                   const conflict = dirty && next.account !== ws.account && !initial.governance.members.some((m) => m.account === next.account) && draft.members.some((m) => m.account === next.account);
-                  onAttached(next, dirty && !conflict ? { governance: draft, levels, entitiesAdded } : null, conflict);
+                  onAttached(next, dirty && !conflict ? { governance: draft, levels, entitiesAdded, entitiesChanged } : null, conflict);
                 }}
                 codeOwners={referents >= 2}
                 onSynced={(next) => {
@@ -643,7 +679,7 @@ function Settings({
         <button
           type="submit"
           className="btn btn-primary"
-          disabled={local || !dirty || busy || attaching || reloading || editing !== null || entityOpen || current || Boolean(levelErrors.canonical || levelErrors.variants)}
+          disabled={local || !dirty || busy || attaching || reloading || editing !== null || entityOpen || entityEdit !== null || current || Boolean(levelErrors.canonical || levelErrors.variants)}
         >
           {alone ? "Enregistrer et fusionner" : "Enregistrer et créer la proposition"}
         </button>

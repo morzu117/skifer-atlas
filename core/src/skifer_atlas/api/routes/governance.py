@@ -28,6 +28,7 @@ class AdminSaveRequest(BaseModel):
     governance: dict
     base_digest: str
     entities_added: list[str] = Field(default_factory=list)
+    entities_changed: list[dict] = Field(default_factory=list)
 
 
 @router.get("/governance")
@@ -63,5 +64,5 @@ def get_admin(ws: str) -> dict:
 @router.post("/admin/governance", status_code=201)
 def post_admin_governance(ws: str, body: AdminSaveRequest) -> dict:
     """Proposition « Gouvernance », fusionnée aussitôt par un référent seul (ADR 0008)."""
-    return save_governance(workspace_or_404(ws).id, body.governance, body.base_digest, body.entities_added)
+    return save_governance(workspace_or_404(ws).id, body.governance, body.base_digest, body.entities_added, body.entities_changed)
 

@@ -26,7 +26,7 @@ import duckdb
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from ..compile import Compiled, CompileError, NotCompilable, Scope, compile_document
-from ..compile.scope import apply_granularity, output_aggregate
+from ..compile.scope import apply_granularity, output_aggregate, perimeter_filters
 from ..connectors.base import MAX_ROWS, QueryResult
 from ..connectors.rest_errors import REST_ERRORS
 from ..diff import DiffContext, diff
@@ -96,6 +96,7 @@ class VariantPlan:
     # Sources du canonique gardées telles quelles (from scratch, ADR 0026) : nœud, libellé,
     # table, et plateforme de la déclinaison où elles sont lues.
     common: list[dict] = field(default_factory=list)
+    perimeter: list[str] = field(default_factory=list)
 
     def alerts(self) -> list[dict]:
         found = []
@@ -214,7 +215,7 @@ AccessPointChooser = Callable[[str, str, str | None], str | None]
 
 def prepare(analysis: Analysis, calendars: dict, governance_tolerance: float,
             request: CompareRequest, choose: AccessPointChooser, dialect_for: Callable[
-                [str], str]) -> Prepared:
+                [str], str], entity_perimeters: dict[str, list[str]] | None = None) -> Prepared:
     entry = analysis.entry(request.kpi_id)
     if entry is None or entry.file.kind != "kpi":
         raise RepoError("not_found", f"KPI « {request.kpi_id} » introuvable.")
@@ -258,9 +259,19 @@ def prepare(analysis: Analysis, calendars: dict, governance_tolerance: float,
         access_point = choose(entity, platform, request.access_points.get(entity))
         dialect = dialect_for(platform)
         rebound = rebind(kpi, resolved, analysis.library)
-        canonical = _side(rebound.document, dialect, scope, analysis, calendars,
+        perimeter = (entity_perimeters or {}).get(entity, [])
+        entity_scope = Scope(scope.period, tuple(perimeter), scope.granularity)
+        for document in (rebound.document, resolved.document):
+            try:
+                perimeter_filters(GraphView(document.graph), entity_scope)
+            except CompileError as error:
+                raise RepoError("not_compilable", f"Périmètre de l'entité {entity} : {error.issues[0].message}",
+                                [{**i.to_dict(), "message": f"Périmètre de l'entité {entity} : {i.message}"}
+                                 for i in error.issues]) from None
+        effective_scope = Scope(scope.period, scope.perimeter + tuple(perimeter), scope.granularity)
+        canonical = _side(rebound.document, dialect, effective_scope, analysis, calendars,
                           rebound.renames, f"Le canonique rebranché sur « {entity} »")
-        own = _side(resolved.document, dialect, scope, analysis, calendars, None,
+        own = _side(resolved.document, dialect, effective_scope, analysis, calendars, None,
                     f"La déclinaison « {entity} »")
         report = diff(ResolvedGraph(kpi), resolved, DiffContext(variant.mode,
                                                                 analysis.library))
@@ -273,7 +284,7 @@ def prepare(analysis: Analysis, calendars: dict, governance_tolerance: float,
             variant_id, entity, variant.data_product.version, variant.mode, platform,
             access_point, canonical, own, differences, divergent,
             sorted(set(canonical.compiled.bypassed) | set(own.compiled.bypassed)),
-            _common(kpi, rebound.common, platform)))
+            _common(kpi, rebound.common, platform), list(perimeter)))
     return Prepared(kpi, declared, granularity, tolerance, plans)
 
 
@@ -467,7 +478,8 @@ def _execute(job: Job, runner: Runner) -> None:
                 "validation_pct": summary.validation_pct, "max_gap_pct": summary.max_gap_pct,
                 "divergent_node": (plan.divergent or {}).get("node_id"),
                 "divergent": plan.divergent, "bypass_nodes": plan.bypass,
-                "differences": plan.differences, "common_sources": plan.common})
+                "differences": plan.differences, "common_sources": plan.common,
+                "perimeter": list(prepared.scope.perimeter or []) + plan.perimeter})
     if job.cancel.is_set():
         status = "cancelled"
     elif len(summaries) == len(prepared.plans):

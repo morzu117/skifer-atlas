@@ -187,3 +187,49 @@ def test_invalid_local_meta_is_reported_by_api(client, joined, as_, blob):
 def test_omitted_entity_value_without_spaces():
     assert _append_entities("entities:\nname: x\n", ["nordis-uk"]) == (
         "entities: [nordis-uk]\nname: x\n")
+
+
+def test_entity_object_edit_and_invalid_perimeter(client, joined, as_):
+    bare, _ = joined
+    as_("julien.h")
+    state = client.get(ADMIN).json()
+    body = {"governance": state["governance"], "base_digest": state["base_digest"],
+            "entities_changed": [{"id": "nordis-de", "label": "Nordis Allemagne",
+                                  "perimeter": ["entite:equals:DE"]}]}
+    before = git(bare, "show", "main:atlas.yaml")
+    bad = {**body, "entities_changed": [{"id": "nordis-de", "perimeter": ["incorrect"]}]}
+    assert client.post(f"{ADMIN}/governance", json=bad).status_code == 422
+    assert git(bare, "show", "main:atlas.yaml") == before
+    result = client.post(f"{ADMIN}/governance", json=body)
+    assert result.status_code == 201, result.text
+    assert "Entité « nordis-de » : nom « Nordis Allemagne », périmètre entite:equals:DE." in result.json()["changes"]
+    after = git(bare, "show", "main:atlas.yaml")
+    assert yaml.safe_load(after)["entities"][1] == body["entities_changed"][0]
+    assert after.replace("{id: nordis-de, label: Nordis Allemagne, perimeter: ['entite:equals:DE']}", "nordis-de") == before
+
+
+def test_entity_metadata_validation_and_yaml_preservation(tmp_path):
+    from skifer_atlas.proposals.create import _change_entities
+    from skifer_atlas.repo.git import RepoError
+    from skifer_atlas.repo.layout import EntityMeta, read_meta
+
+    before = "id: espace\nname: Espace\nentities:\n  - nordis-fr # conservé\n  - nordis-de\nmain_branch: main\n"
+    path = tmp_path / "atlas.yaml"
+    path.write_text(before, encoding="utf-8")
+    assert read_meta(tmp_path).entity_ids == ["nordis-fr", "nordis-de"]
+    after = _change_entities(before, [EntityMeta(id="nordis-de", label="Allemagne")])
+    assert after.replace("{id: nordis-de, label: Allemagne}", "nordis-de") == before
+    path.write_text(after, encoding="utf-8")
+    assert read_meta(tmp_path).entity_details[1].label == "Allemagne"
+    for value in ("[nordis-fr, nordis-fr]", "[{id: nordis-de, extra: x}]",
+                  "[{id: nordis-de, perimeter: [incorrect]}]", "[INVALID]"):
+        path.write_text(f"id: espace\nname: Espace\nentities: {value}\n", encoding="utf-8")
+        with pytest.raises(RepoError) as caught:
+            read_meta(tmp_path)
+        assert caught.value.code == "invalid_workspace"
+
+
+def test_append_after_object_preserves_following_content():
+    before = "entities:\n  - id: nordis-de\n    label: Allemagne\nmain_branch: main\n"
+    after = _append_entities(before, ["nordis-fr"])
+    assert after == before.replace("main_branch:", "  - nordis-fr\nmain_branch:")

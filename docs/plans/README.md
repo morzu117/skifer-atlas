@@ -47,6 +47,7 @@ Statut : plans validés le 30 octobre 2026, développement lancé par le plan 00
 | 0041 | Ajouter une entité depuis l'Administration | section « Entités », ajout par la proposition de gouvernance (atlas.yaml dans le même commit), validation serveur, justification rédigée ; ADR 0089 | 0006, 0017, 0023 | S-M |
 | 0042 | Un point d'accès « Groupe » pour toutes les entités | la comparaison retient, à défaut d'un point propre à l'entité, l'unique point sans entité de la plateforme ; une connexion pour toutes les entités ; ADR 0090 | 0008, 0009, 0015 | S |
 | 0043 | Modifier ou retirer un point d'accès | actions « Modifier » et « Retirer » sur l'écran Connexions, par proposition sur access_points.yaml ; plateforme et identifiant figés ; tokens orphelins effacés ; ADR 0091 | 0008, 0020, 0042 | S-M |
+| 0044 | Entités : nom lisible et périmètre | forme objet {id, label, perimeter} dans atlas.yaml, périmètre d'entité ajouté au scope des deux côtés de la comparaison, saisie dans l'Administration ; puis nom affiché partout ; ADR 0092 | 0012, 0041, 0042 | M + S |
 
 **Chemin critique** : 0001 → 0002 → 0003 → 0005 → 0006 → 0010 → 0011 → 0012 → 0013 → 0014. La branche « chiffrée » 0007 → 0008 → 0009 → 0018 peut avancer en parallèle dès 0002, et l'extraction 0004 dès 0003.
 

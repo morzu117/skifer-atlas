@@ -211,7 +211,7 @@ Tout nœud porte un libellé et une note facultative (« pourquoi ce nœud »).
 ### 10.7 Administration — `screens/10.7-administration.html`
 
 - Réservée au référent. Grille 2 colonnes de sections : Domaines métier (liste avec référent · validateurs · n KPI, « + Domaine », alerte orange si un domaine n'a pas de référent), Validateurs requis (deux champs numériques min 1, surcharges par domaine), Utilisateurs et rôles (tableau Nom / Entité / Rôle / Domaines, « + Inviter »), Dépôt Git (URL mono, branche, dernière synchronisation) et Plateformes autorisées (cases à cocher avec le mode d'auth).
-- Entités : identifiants en mono, « + Entité » ouvre un champ « Identifiant de l’entité » et son aide « Minuscules, chiffres et tirets, ex. nordis-de. ». Validation immédiate ; badge « Nouvelle » et action « Annuler » pour chaque ajout. Les entités ajoutées sont proposées immédiatement dans le formulaire de membre.
+- Entités : identifiants en mono, « + Entité » ouvre un champ « Identifiant de l’entité » et son aide « Minuscules, chiffres et tirets, ex. nordis-de. ». « Modifier » et « + Entité » proposent « Nom lisible » et « Périmètre » (une condition par ligne, ex. `entite:equals:DE`). Validation immédiate ; badge « Nouvelle » et action « Annuler » pour chaque ajout. Les entités ajoutées sont proposées immédiatement dans le formulaire de membre.
 - Boutons Annuler et « Enregistrer et fusionner » (référent seul) ou « Enregistrer et créer la proposition » (ADR 0021) en bas à droite.
 - Aucune information de token nulle part.
 

@@ -37,7 +37,16 @@ from ..model.identity import identity_issues
 from ..model.io import dump_data, read_yaml
 from ..model.resolve import ResolvedGraph, resolve
 from ..repo.git import RepoError, show_bytes
-from ..repo.layout import GOVERNANCE_FILE, META_FILE, SLUG, document_path, read_meta, variant_path
+from ..repo.layout import (
+    GOVERNANCE_FILE,
+    META_FILE,
+    SLUG,
+    EntityMeta,
+    WorkspaceMeta,
+    document_path,
+    read_meta,
+    variant_path,
+)
 from .common import (
     Context,
     checkout,
@@ -185,7 +194,7 @@ def create_proposal(workspace_id: str, document_yaml: str, justification: str,
         raise RepoError("invalid_document", "Le document n'est pas un YAML lisible.",
                         _issues(issues))
     target = _target(raw)
-    identity = identity_issues(raw, read_meta(context.repo).entities)
+    identity = identity_issues(raw, read_meta(context.repo).entity_ids)
     if identity:
         raise RepoError(identity[0].code, identity[0].message, _issues(identity))
     current = current_version(context, target["path"])
@@ -256,16 +265,45 @@ def _append_entities(text: str, added: list[str]) -> str:
             if node.value else ""
         return text[:index] + separator + ", ".join(added) + text[index:]
     last = node.value[-1]
-    end = text.find("\n", last.end_mark.index)
+    end = text.find("\n", max(last.start_mark.index, last.end_mark.index - 1))
     index = len(text) if end < 0 else end + 1
     indent = " " * (last.start_mark.column - 2)
     prefix = newline if end < 0 else ""
     return text[:index] + prefix + "".join(f"{indent}- {item}{newline}" for item in added) + text[index:]
 
 
+def _change_entities(text: str, changes: list[EntityMeta]) -> str:
+    """Remplace seulement les entrées modifiées de la séquence YAML."""
+    root = yaml.compose(text)
+    node = next((v for k, v in root.value if k.value == "entities"), None)
+    replacements = {e.id: e for e in changes}
+    edits = []
+    if isinstance(node, yaml.SequenceNode):
+        for item in node.value:
+            raw = yaml.safe_load(text[item.start_mark.index:item.end_mark.index])
+            entity_id = raw if isinstance(raw, str) else raw.get("id")
+            if entity_id not in replacements:
+                continue
+            entity = replacements[entity_id]
+            value = entity.model_dump(exclude_none=True, exclude_defaults=True)
+            if not value.get("label") and not value.get("perimeter"):
+                value = entity.id
+            rendered = yaml.safe_dump(value, allow_unicode=True, default_flow_style=True,
+                                      sort_keys=False, width=100000).strip()
+            rendered = rendered.removesuffix("\n...")
+            end = item.end_mark.index
+            while end > item.start_mark.index and text[end - 1] in "\r\n ":
+                end -= 1
+            edits.append((item.start_mark.index, end, rendered))
+    for start, end, rendered in reversed(edits):
+        text = text[:start] + rendered + text[end:]
+    return text
+
+
 def create_governance_proposal(workspace_id: str, governance_data: dict,
                                justification: str, base_digest: str | None = None,
-                               entities_added: list[str] | None = None) -> dict:
+                               entities_added: list[str] | None = None,
+                               entities_changed: list[dict] | None = None) -> dict:
     """Nouvelle gouvernance, avec `CODEOWNERS` régénéré dans le même commit.
 
     `base_digest` : empreinte de `governance.yaml` lue par l'écran d'administration
@@ -294,25 +332,40 @@ def create_governance_proposal(workspace_id: str, governance_data: dict,
         raise RepoError("invalid_workspace", "« atlas.yaml » est illisible ou invalide.") from error
     if not isinstance(meta, dict):
         raise RepoError("invalid_workspace", "« atlas.yaml » doit être un mapping YAML.")
-    existing = meta.get("entities")
-    if existing is None:
-        existing = []
-    if not isinstance(existing, list) or not all(isinstance(item, str) for item in existing):
-        raise RepoError("invalid_workspace", "« entities » dans atlas.yaml doit être une liste d'identifiants.")
-    seen = set(existing) | {"groupe"}
+    if meta.get("entities") is None:
+        meta["entities"] = []
+    try:
+        parsed = WorkspaceMeta.model_validate(meta)
+    except ValueError as error:
+        raise RepoError("invalid_workspace", f"« atlas.yaml » invalide : {error}") from error
+    seen = set(parsed.entity_ids) | {"groupe"}
     for entity in entities_added:
         if not re.fullmatch(SLUG, entity) or entity in seen:
             raise RepoError("invalid_entity", f"Entité invalide ou déjà présente : « {entity} ».")
         seen.add(entity)
-    if governance == parse_governance(current)[0] and not entities_added:
+    changed = []
+    changed_ids = set()
+    for raw in entities_changed or []:
+        try:
+            entity = EntityMeta.model_validate(raw)
+        except ValueError as error:
+            raise RepoError("invalid_entity", f"Entité invalide : {raw} : {error}") from error
+        if entity.id not in seen - {"groupe"} or entity.id in changed_ids:
+            raise RepoError("invalid_entity", f"Entité inconnue ou dupliquée : « {entity.id} ».")
+        changed_ids.add(entity.id)
+        changed.append(entity)
+    old = {e.id: e for e in parsed.entity_details}
+    changed = [e for e in changed if e.id not in old or e != old[e.id]]
+    if governance == parse_governance(current)[0] and not entities_added and not changed:
         raise RepoError("no_change", "La gouvernance proposée est identique à la gouvernance "
                         "en vigueur.")
     with checkout(context.repo, context.base) as root:
         documents = owned_documents(analyze(root, context.repo))
     files = {GOVERNANCE_FILE: dump_governance(governance),
              CODEOWNERS_PATH: generate(governance, documents)}
-    if entities_added:
-        files[META_FILE] = _append_entities(meta_text, entities_added)
+    if entities_added or changed:
+        updated = _append_entities(meta_text, entities_added) if entities_added else meta_text
+        files[META_FILE] = _change_entities(updated, changed)
     title = "Gouvernance de l'espace"
     commit = commit_files(context.repo, context.base, files,
                           f"Gouvernance\n\n{justification.strip()}")
@@ -324,7 +377,7 @@ def create_governance_proposal(workspace_id: str, governance_data: dict,
         "base_digest": _digest(current), "mention": None, "diff": None,
         "warnings": _issues([i for i in issues if i.severity != "error"]),
     }
-    if entities_added:
+    if entities_added or changed:
         block["paths"] = [GOVERNANCE_FILE, META_FILE]
     return _open_pull(context, "governance", commit, title, justification, block)
 

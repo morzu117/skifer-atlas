@@ -141,3 +141,43 @@ def test_malformed_file_only_matters_for_rest_plans(space, rest_workspace):
     raw["access_points"][0]["entity"] = "exemple"
     p.write_text(yaml.safe_dump(raw), encoding="utf-8")
     assert service.prepare_in(space, request, "exemple", False).plans[0].access_point == "sql-exemple"
+
+
+def test_entity_perimeter_rest_conflict_before_execution(space):
+    import shutil
+    from copy import deepcopy
+
+    from test_rest_access_points import point, write_points
+
+    shutil.copytree(Path(__file__).parents[1] / "fixtures" / "rest", space, dirs_exist_ok=True)
+    write_points(space, [point(entity="exemple")])
+    (space / "rest_datasets.yaml").write_text(yaml.safe_dump({"datasets": [dataset(
+        columns=[{"name": name, "from": name, "type": kind} for name, kind in
+                 (("trade_date", "date"), ("symbol", "string"), ("close", "double"))])]}), encoding="utf-8")
+    meta_path = space / "atlas.yaml"
+    meta = yaml.safe_load(meta_path.read_text(encoding="utf-8"))
+    meta["entities"] = [{"id": "exemple", "perimeter": ["symbol:equals:EX"]}]
+    meta_path.write_text(yaml.safe_dump(meta), encoding="utf-8")
+    path = space / "kpis/cours-total.yaml"
+    raw = yaml.safe_load(path.read_text(encoding="utf-8"))
+    nodes = raw["graph"]["nodes"]
+    nodes[0].update(concept="titre", binding={"symbol": "symbol"})
+    unbound = deepcopy(nodes[0])
+    unbound["id"] = "n04"
+    del unbound["concept"], unbound["binding"]
+    union = {"id": "n05", "type": "union", "inputs": ["n01", "n04"], "mode": "all",
+             "columns": [{"name": name, "from": {"n01": name, "n04": name}}
+                         for name in ("trade_date", "symbol", "close")]}
+    nodes[1]["inputs"] = ["n05"]
+    raw["graph"]["nodes"] = [nodes[0], unbound, union, *nodes[1:]]
+    path.write_text(yaml.safe_dump(raw), encoding="utf-8")
+    (space / "concepts").mkdir(exist_ok=True)
+    (space / "concepts/titre.yaml").write_text(yaml.safe_dump({
+        "schema_version": 1, "kind": "concept", "data_product": {"id": "titre", "version": 1,
+        "owner": "exemple.owner", "domain": "finance"}, "label": "Titre", "entity": {
+        "key": ["symbol"], "attributes": [{"name": "symbol", "type": "string"}]}}), encoding="utf-8")
+    request = CompareRequest(kpi_id="cours-total", variants=["exemple"], scope={
+        "period": {"from": "2026-01-01", "to": "2026-01-31"}})
+    with pytest.raises(RepoError) as caught:
+        service.prepare_in(space, request, "exemple", False)
+    assert caught.value.code == "rest_perimeter_conflict"

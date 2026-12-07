@@ -638,3 +638,20 @@ describe("entités (plan 0041)", () => {
     expect(saveButton()).toBeDisabled();
   });
 });
+
+it("modifie le nom et valide le périmètre d'une entité", async () => {
+  const api = server(state({ entities: ["nordis-de"], entity_details: [{ id: "nordis-de" }] }));
+  const user = userEvent.setup();
+  render(screenFor());
+  const section = within(await screen.findByRole("region", { name: "Entités" }));
+  await user.click(section.getByRole("button", { name: "Modifier l'entité nordis-de" }));
+  await user.type(section.getByLabelText("Nom lisible"), "Nordis Allemagne");
+  await user.type(section.getByLabelText("Périmètre"), "incorrect");
+  expect(section.getByRole("button", { name: "Appliquer" })).toBeDisabled();
+  await user.clear(section.getByLabelText("Périmètre"));
+  await user.type(section.getByLabelText("Périmètre"), "entite:equals:DE");
+  await user.click(section.getByRole("button", { name: "Appliquer" }));
+  expect(section.getByText("Nordis Allemagne", { exact: false })).toBeInTheDocument();
+  await user.click(saveButton());
+  await waitFor(() => expect(saves(api.calls)[0].body).toMatchObject({ entities_changed: [{ id: "nordis-de", label: "Nordis Allemagne", perimeter: ["entite:equals:DE"] }] }));
+});

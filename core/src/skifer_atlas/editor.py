@@ -538,7 +538,7 @@ def new_variant(repo: Path, analysis: Analysis, folder: Path, kpi_id: str, entit
     entry = analysis.entry(kpi_id)
     if entry is None or not isinstance(entry.document, KpiDocument):
         raise RepoError("not_found", f"KPI « {kpi_id} » introuvable.")
-    if entity not in read_meta(repo).entities:
+    if entity not in read_meta(repo).entity_ids:
         raise RepoError("invalid_entity", f"L'entité « {entity} » n'appartient pas à l'espace.")
     document_id = f"{kpi_id}--{entity}"
     if (analysis.entry(document_id) is not None
