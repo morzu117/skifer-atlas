@@ -14,6 +14,7 @@ import { Canvas, type Tool } from "../editor/Canvas";
 import { Palette } from "../editor/Palette";
 import { Properties } from "../editor/Properties";
 import { SubmitDialog } from "../editor/SubmitDialog";
+import { draftJustification } from "../editor/draftJustification";
 import {
   apply,
   autoLayout,
@@ -372,6 +373,7 @@ function Session({ ws, id, proposalNumber, heading }: { ws: Workspace; id: strin
   const [resumed, setResumed] = useState<{ savedAt: string; base: number | null } | null>(null);
   const [yaml, setYaml] = useState<Yaml | null>(null);
   const [submitting, setSubmitting] = useState<{ document: Raw; yaml: string } | null>(null);
+  const [submissionText, setSubmissionText] = useState<{ text: string; base: string } | null>(null);
   const [submitted, setSubmitted] = useState<Proposal | null>(null);
   const [kpis, setKpis] = useState<{ value: string; label: string }[]>([]);
   const [, setTick] = useState(0);
@@ -790,6 +792,8 @@ function Session({ ws, id, proposalNumber, heading }: { ws: Workspace; id: strin
       setNotice(`Soumission bloquée : ${plural(errors, "erreur")} à corriger (onglet Problèmes).`);
       return;
     }
+    const base = proposalNumber === undefined ? draftJustification(doc) : "";
+    setSubmissionText((previous) => previous && previous.text !== previous.base ? previous : { text: base, base });
     setSubmitting({ document: doc, yaml: check.yaml });
   };
 
@@ -1170,6 +1174,8 @@ function Session({ ws, id, proposalNumber, heading }: { ws: Workspace; id: strin
           yaml={submitting.yaml}
           baseVersion={info.base_version}
           proposalNumber={proposalNumber}
+          initialJustification={submissionText?.text}
+          onJustificationChange={(text) => setSubmissionText((previous) => previous ? { ...previous, text } : null)}
           onClose={() => setSubmitting(null)}
           onSubmitted={onSubmitted}
         />

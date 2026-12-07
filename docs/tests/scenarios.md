@@ -63,6 +63,7 @@ La CI [tests.yml](../../.github/workflows/tests.yml) lance les trois niveaux (co
 | 0037 | 7 | 7 | 0 | 0 | 0 |
 | 0038 | 7 | 3 | 0 | 4 | 0 |
 | 0039 | 8 | 8 | 0 | 0 | 0 |
+| 0040 | 5 | 5 | 0 | 0 | 0 |
 | ADR 0040 | 2 | 1 | 0 | 1 | 0 |
 | ADR 0049 | 1 | 1 | 0 | 0 | 0 |
 | ADR 0055 | 1 | 1 | 0 | 0 | 0 |
@@ -71,7 +72,7 @@ La CI [tests.yml](../../.github/workflows/tests.yml) lance les trois niveaux (co
 | ADR 0086 | 4 | 4 | 0 | 0 | 0 |
 | RAF | 11 | 7 | 0 | 4 | 0 |
 | CTA | 16 | 16 | 0 | 0 | 0 |
-| **Total** | **392** | **310** | **13** | **69** | **0** |
+| **Total** | **397** | **315** | **13** | **69** | **0** |
 
 Lecture : « Test front e2e » compte les vérifications citées par un parcours Playwright, « Vitest seulement » celles qui n'ont qu'un test de composant. « Sans test front » regroupe les deux sections finales ; « dont testables » en est la part qui a une surface à l'écran.
 
@@ -2878,6 +2879,54 @@ Plan 0039, critère 8 · Test : `app/e2e/retrait.spec.ts` › `[S-0039-04] [S-00
 - **Étant donné** le parcours de S-0039-04 (dbx-fr connecté par OAuth au faux Databricks, dont les jetons sont `at-secret-<n>` et `rt-secret-<n>`)
 - **Alors** ni l'aperçu de retrait, ni la réponse du `DELETE`, ni aucune réponse de l'API reçue par la page, ni la page, ni `localStorage` et `sessionStorage` ne contiennent de jeton
 - Limite : l'absence de secret dans les journaux du serveur est vérifiée par `core/tests/repo/test_workspace_removal.py::test_revoke_failure_does_not_expose_secret_or_prevent_removal`.
+
+## Plan 0040 — Justification de soumission pré-remplie
+
+`app/e2e/justification-preremplie.spec.ts` (Chromium) et `app/e2e/justification-preremplie.webkit.spec.ts` (WebKit) ; gestes et oracle communs dans `app/e2e/justification-preremplie.shared.ts`. Chaque test travaille sur une copie isolée de Groupe Nordis, ouverte par anna.k. Le texte attendu est calculé d'après la section « Spécification » du plan 0040 et l'ADR 0088, à partir du YAML de la déclinaison tel que le dépôt isolé le contient : justification de la déclinaison, ligne vide, puis une ligne `- <nœud> · <libellé> — <justification>` par surcharge (`- <nœud> — <justification>` sans libellé). La justification de la proposition est relue au caractère près par l'API (`GET …/proposals/<n>`), dans le message du commit de la branche et dans l'écran Propositions (« Justification de l'auteur »).
+
+### S-0040-01 — Déclinaison en surcharge : champ pré-rempli, soumission sans saisie
+Plan 0040, critère 1 ; ADR 0088 · Test : `app/e2e/justification-preremplie.spec.ts` › `[S-0040-01]` (deux tests)
+- **Étant donné** la déclinaison allemande de Revenu net (n02 et n03 remplacés avec libellé, `semantics.timezone` sans libellé)
+- **Quand** j'ouvre `revenu-net--nordis-de` dans l'éditeur et clique « Soumettre la proposition »
+- **Alors** le champ « Justification » contient exactement « En Allemagne, une commande expédiée est comptabilisée comme revenu avant sa validation comptable. », une ligne vide, puis « - n02 · Factures validées ou expédiées — Règle locale de reconnaissance du revenu à l'expédition. », « - n03 · déduction des taxes — TVA allemande à 19 %. » et « - semantics.timezone — Les journées comptables allemandes se clôturent à l'heure de Berlin. » ; il est modifiable, toujours marqué « requis », avec l'aide « Lue par les validateurs avec le diff. » ; axe-core ne relève aucune violation sérieuse ou critique
+- **Quand** je clique « Soumettre » sans rien taper
+- **Alors** « Proposition n° N créée » s'affiche ; la requête, l'API, le commit et l'écran Propositions portent exactement ce texte
+- **Étant donné** une copie dont la déclinaison française donne à n04 la justification de n03
+- **Alors** le champ ne répète pas la ligne : justification de la déclinaison, ligne vide, « - n03 · déduction des taxes — TVA française à 20 %. » seule
+
+### S-0040-02 — Déclinaison from scratch : la seule justification de la déclinaison
+Plan 0040, critère 2 ; ADR 0088 · Test : `app/e2e/justification-preremplie.spec.ts` › `[S-0040-02]`
+- **Étant donné** la déclinaison espagnole de Revenu net, en mode `from_scratch`, sans surcharge
+- **Quand** j'ouvre `revenu-net--nordis-es` dans l'éditeur et clique « Soumettre la proposition »
+- **Alors** le champ contient exactement « Le système de facturation espagnol publie directement un montant net par facture clôturée. »
+- **Quand** je clique « Soumettre » sans rien taper
+- **Alors** la proposition est créée et porte exactement ce texte (API, commit, écran Propositions)
+
+### S-0040-03 — Vidé, le champ bloque la soumission
+Plan 0040, critère 3 ; ADR 0088 · Test : `app/e2e/justification-preremplie.spec.ts` › `[S-0040-03]`
+- **Étant donné** le panneau « Soumettre la proposition » de `revenu-net--nordis-fr`, pré-rempli
+- **Quand** je sélectionne tout le texte au clavier, l'efface, puis clique « Soumettre »
+- **Alors** « Expliquer la modification aux validateurs. » s'affiche, le champ est `aria-invalid`, le panneau reste ouvert ; aucune requête de création, aucune proposition ni branche ; axe-core ne relève aucune violation sérieuse ou critique
+
+### S-0040-04 — Texte retouché repris, texte non retouché régénéré
+Plan 0040, critère 4 ; ADR 0088 (« Texte retouché ») · Tests : `app/e2e/justification-preremplie.spec.ts` › `[S-0040-04]` (deux tests) ; WebKit : `app/e2e/justification-preremplie.webkit.spec.ts` › `[S-0040-04]`
+- **Étant donné** le panneau de `revenu-net--nordis-fr`, pré-rempli
+- **Quand** je vais en fin de texte au clavier, efface le point final, tape « , revue avec la comptabilité. », clique « Annuler » puis rouvre le panneau
+- **Alors** le champ contient le texte retouché ; axe-core ne relève aucune violation sérieuse ou critique
+- **Quand** je ferme le panneau, change dans la vue YAML la justification de la surcharge n03 en « TVA française à 20 % (taux normal). », reviens au canevas et rouvre le panneau
+- **Alors** le texte retouché est toujours là, tel quel ; soumis sans autre saisie, la proposition porte exactement la retouche (API, commit, écran Propositions)
+- **Étant donné** le même panneau, ouvert puis fermé sans retouche
+- **Quand** je fais la même modification dans la vue YAML, reviens au canevas et rouvre le panneau
+- **Alors** le champ est régénéré : la ligne de n03 devient « - n03 · déduction des taxes — TVA française à 20 % (taux normal). » ; soumise, la proposition porte exactement ce texte
+- WebKit : le premier parcours (retouche au clavier, réouverture, surcharge modifiée, soumission).
+
+### S-0040-05 — KPI, concept et révision : champ vide, comme avant
+Plan 0040, critère 5 ; ADR 0088 (« Non concernés ») · Test : `app/e2e/justification-preremplie.spec.ts` › `[S-0040-05]` (deux tests)
+- **Quand** j'ouvre Revenu net, puis le concept Commande, dans l'éditeur et clique « Soumettre la proposition »
+- **Alors** le champ « Justification » est vide, avec l'aide « Lue par les validateurs avec le diff. »
+- **Étant donné** la proposition n° 5 de la démo, déclinaison allemande d'anna.k
+- **Quand** je clique « Modifier ma proposition » dans l'écran Propositions, puis « Envoyer la révision » dans l'éditeur
+- **Alors** le panneau « Envoyer la révision » montre le champ « Note facultative », vide, sans champ « Justification »
 
 ## Sans test front, et pourquoi
 

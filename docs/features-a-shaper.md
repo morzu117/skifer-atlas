@@ -29,19 +29,7 @@ Shapée le 5 décembre 2026 : plan 0039, ADR 0087.
 
 ## 3. Moins de justifications à ressaisir
 
-**Problème.** Une déclinaison en surcharge demande jusqu'à trois niveaux de justification : celle de la déclinaison (panneau du document), celle de chaque surcharge (`overrides[].justification`, vue YAML), puis celle de la proposition à la soumission. Le champ de soumission arrive vide, alors que tout est déjà écrit. Exemple : « l'Allemagne applique la TVA à 15 % et clôture ses mois sur le calendrier civil », « TVA allemande à 15 % », « Mois civil plutôt que fiscal pour le reporting local », puis un champ vide.
-
-**État actuel.** Le brief exige une justification par surcharge (§ 4) et une justification obligatoire pour une déclinaison (§ 4, from scratch). La justification de la proposition est celle que les validateurs lisent avec le diff (style guide, Propositions). Il existe un précédent : l'Administration ne demande aucune justification, le serveur la rédige à partir de la liste des modifications (ADR 0021).
-
-**Piste.** Pré-remplir le champ « Justification » de la soumission avec ce qui est déjà saisi, en restant modifiable : la justification de la déclinaison, suivie d'une ligne par surcharge (`n03 — TVA allemande à 15 %.`). Pour une nouvelle version de KPI ou de concept sans justification préalable, le champ reste vide.
-
-**Questions à trancher.**
-
-1. **Pré-remplir ou supprimer.** Pré-remplir le champ, modifiable (recommandé) ; ou le retirer quand le document porte déjà ses justifications, comme dans l'Administration ?
-2. **Forme du résumé.** Concaténation simple (justification de la déclinaison, puis une ligne par surcharge), ou résumé rédigé ? Recommandation : concaténation, déterministe et sans service externe.
-3. **Justification par surcharge.** Reste-t-elle obligatoire (brief § 4), ou devient-elle facultative quand la justification de la déclinaison couvre tout ?
-4. **Saisie des surcharges.** Faut-il pouvoir saisir la justification d'une surcharge dans le panneau du nœud, et pas seulement en YAML ?
-5. **Reprise d'un brouillon.** Si l'utilisateur a modifié le texte pré-rempli puis change une surcharge, faut-il régénérer le texte ou garder sa version ?
+Shapée le 7 décembre 2026 : plan 0040, ADR 0088.
 
 ## 4. Entrepôt unifié : une connexion pour plusieurs entités, et le filtre de chaque entité
 
