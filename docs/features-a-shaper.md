@@ -10,22 +10,10 @@ Shapée le 5 décembre 2026 : plan 0039, ADR 0087.
 
 ## 2. Gérer les entités d'un espace
 
-**Problème.** Une fois l'espace créé, on ne peut plus ajouter d'entité depuis l'application (ex. ajouter `nordis-de` à « Nordis France — démonstration Skifer »).
+Ajout d'une entité shapé le 7 décembre 2026 : plan 0041, ADR 0089. Restent à shaper :
 
-**État actuel.** Les entités sont la liste `entities` d'`atlas.yaml`, à la racine du dépôt de l'espace. Elles ne se saisissent qu'au moment de la création (champ « Entités » du formulaire, séparées par des virgules) ou par `--entity` en ligne de commande. Aucun écran ne les modifie ensuite : l'Administration (style guide, section Administration) n'a pas de section Entités, et le formulaire d'un membre ne propose que « Groupe » et les entités existantes. Elles servent à :
-
-- la déclinaison d'un KPI : l'éditeur refuse une entité absente d'`atlas.yaml` (`invalid_entity`) ;
-- l'entité d'un membre, dans l'Administration ;
-- les filtres de la file des propositions et la comparaison.
-
-**Contournement d'ici là.** Modifier `entities` dans `atlas.yaml` sur le dépôt distant, puis cliquer sur « Synchroniser » : la synchronisation relit `atlas.yaml` et met l'espace à jour. Ce changement ne passe par aucune revue.
-
-**Questions à trancher.**
-
-1. **Gestes.** Ajouter seulement, ou aussi renommer et retirer ? Retirer une entité qui a des déclinaisons, des membres ou des points d'accès pose la question de ce qu'ils deviennent.
-2. **Revue.** Une modification de la liste des entités passe-t-elle par une proposition comme le reste de la gouvernance, ou le référent d'annuaire l'écrit-il directement ?
-3. **Emplacement.** Nouvelle section « Entités » de l'Administration, à ajouter au style guide et aux maquettes.
-4. **Forme d'une entité.** Un simple identifiant (`nordis-fr`), ou aussi un libellé lisible (« Nordis France ») ?
+1. **Renommer ou retirer une entité**, avec ce que deviennent ses déclinaisons, ses membres et ses points d'accès.
+2. **Nom lisible d'une entité** (« Nordis Allemagne » pour `nordis-de`) : changement du format d'`atlas.yaml` et des écrans qui affichent une entité.
 
 ## 3. Moins de justifications à ressaisir
 
