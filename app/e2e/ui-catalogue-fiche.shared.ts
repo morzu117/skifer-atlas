@@ -12,6 +12,10 @@ scenarios.push(["[S-UI-101-01] recherche par synonyme, filtre et retour à la li
   await page.goto(`${ws.root}/catalogue`);
   const table = page.getByRole("table", { name: "Concepts et KPI" });
   const search = page.getByRole("searchbox", { name: "Rechercher dans le catalogue" });
+  // Catalogue chargé avant de taper : ce scénario porte sur la recherche et les filtres. La
+  // saisie pendant le chargement est couverte, de façon déterministe, par S-0026-02 et
+  // WorkspaceShell.search-focus.test.tsx (issue #232).
+  await expect(table.getByRole("row")).toHaveCount(8);
   await search.fill("CA net");
   await expect(table.getByRole("link", { name: "Revenu net", exact: true })).toBeVisible();
   await expect(table.getByRole("row")).toHaveCount(2);

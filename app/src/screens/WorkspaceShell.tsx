@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { api, ApiError, UnreachableError, type Workspace } from "../api";
 import { Banner, RetryAction } from "../components/Banner";
 import { Brand } from "../components/Brand";
@@ -200,7 +200,8 @@ export function WorkspaceShell({
   // d'écran ; Tab repart de là.
   const heading = useRef<HTMLHeadingElement>(null);
   const workspaceReady = ws !== null;
-  useEffect(() => {
+  // Avant l'affichage, pour ne pas voler le focus d'une saisie commencée (issue 232).
+  useLayoutEffect(() => {
     if (workspaceReady) heading.current?.focus();
   }, [workspaceReady, wsId, view, doc, replacement, editorReady, editorEntry]);
 

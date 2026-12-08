@@ -77,7 +77,7 @@ La CI [tests.yml](../../.github/workflows/tests.yml) lance les trois niveaux (co
 | ADR 0086 | 4 | 4 | 0 | 0 | 0 |
 | RAF | 11 | 7 | 0 | 4 | 0 |
 | CTA | 16 | 16 | 0 | 0 | 0 |
-| **Total** | **423** | **341** | **13** | **69** | **0** |
+| **Total** | **424** | **342** | **13** | **69** | **0** |
 
 Lecture : « Test front e2e » compte les vérifications citées par un parcours Playwright, « Vitest seulement » celles qui n'ont qu'un test de composant. « Sans test front » regroupe les deux sections finales ; « dont testables » en est la part qui a une surface à l'écran.
 
@@ -843,7 +843,7 @@ Plan 0013, critère 14 · Tests : `app/e2e/editor.spec.ts` › `[S-0013-14]` (de
 - **Alors** le champ `yaml_text` du brouillon contient `label: [ouvert`, et la vue YAML se rouvre avec ce texte inachevé
 - **Quand** (second test, Chromium) je saisis une description et que la page reçoit un vrai évènement `pagehide`, avant le délai d'enregistrement
 - **Alors** une requête `PUT` du brouillon part aussitôt avec la description, et l'API la relit
-- Limite : le test `pagehide` vérifie la requête, pas son option `keepalive`, qu'un test navigateur ne voit pas ; Vitest l'établit (`[S-0013-14] [S-0013-21]`). Le passage à `hidden` (`visibilitychange`) n'est couvert que par Vitest (`[S-0013-14] [S-0013-20] [S-0013-21]`) ; la fermeture de la fenêtre Tauri (`onCloseRequested`, écriture puis `destroy`) l'est en e2e par S-0040-01, avec un pont simulé, et sa partie native par S-0040-02. Le champ `yaml_text` côté serveur : `core/tests/repo/test_editor_api.py::test_draft_keeps_the_unfinished_yaml_text_and_stays_valid_without_it`.
+- Limite : le test `pagehide` vérifie la requête, pas son option `keepalive`, qu'un test navigateur ne voit pas ; Vitest l'établit (`[S-0013-14] [S-0013-21]`). Le passage à `hidden` (`visibilitychange`) n'est couvert que par Vitest (`[S-0013-14] [S-0013-20] [S-0013-21]`) ; la fermeture de la fenêtre Tauri (`onCloseRequested`, écriture puis `destroy`) l'est en e2e par S-ADR-0040-01, avec un pont simulé, et sa partie native par S-ADR-0040-02. Le champ `yaml_text` côté serveur : `core/tests/repo/test_editor_api.py::test_draft_keeps_the_unfinished_yaml_text_and_stays_valid_without_it`.
 
 ### S-0013-15 — « Repartir de la vN » demande confirmation, au clavier
 Plan 0013, critère 15 · Test : `app/e2e/editor.spec.ts` › `[S-0013-15]` ; Vitest : `app/src/screens/Editor.test.tsx` › `[S-0013-15]`
@@ -907,7 +907,7 @@ Plan 0013, critère 20 · Test : `app/src/screens/Editor.test.tsx` › `[S-0013-
 - **Étant donné** l'éditeur sous Tauri (API de fenêtre simulée) et une écriture en attente ou lancée
 - **Quand** la fenêtre demande à se fermer
 - **Alors** la fermeture est d'abord empêchée, la sauvegarde est attendue (au plus deux secondes), puis la fenêtre est détruite une seule fois ; quitter l'écran retire l'écouteur
-- Limite : le délai de deux secondes, l'écriture déjà lancée et le retrait de l'écouteur ne sont vérifiés que par Vitest, sans fenêtre native. Le parcours « modifier, fermer, rouvrir » est en e2e, avec un pont Tauri simulé et le vrai serveur, par S-0040-01 ; le cycle natif de fermeture et de sortie par S-0040-02 (`scripts/smoke-app.sh`). Le départ de page (`pagehide`) du navigateur est vu en e2e par S-0013-14.
+- Limite : le délai de deux secondes, l'écriture déjà lancée et le retrait de l'écouteur ne sont vérifiés que par Vitest, sans fenêtre native. Le parcours « modifier, fermer, rouvrir » est en e2e, avec un pont Tauri simulé et le vrai serveur, par S-ADR-0040-01 ; le cycle natif de fermeture et de sortie par S-ADR-0040-02 (`scripts/smoke-app.sh`). Le départ de page (`pagehide`) du navigateur est vu en e2e par S-0013-14.
 
 ### S-0013-21 — `keepalive` seulement sous 60 Kio
 Plan 0013, critère 21 · Tests : `app/e2e/editor.spec.ts` › `[S-0013-21]` ; Vitest : `app/src/screens/Editor.test.tsx` › `[S-0013-21]` (deux tests : `pagehide` d'un petit brouillon, `visibilitychange` d'un corps de plus de 60 Kio en UTF-8) et sa frontière à 61 439 et 61 440 octets (même fichier, `[S-0013-21]`)
@@ -2429,12 +2429,12 @@ Plan 0035, critère 10 · Test : `app/e2e/bout-en-bout.spec.ts` › `[S-0035-10]
 
 ## Fermeture de la fenêtre Tauri
 
-`app/e2e/fermeture-tauri.spec.ts` : la fermeture de la fenêtre principale sous Tauri (ADR 0040, issue #154), sur une copie isolée de l'espace de démonstration du serveur principal. Sous macOS, Cmd+Q et « Quitter » du Dock aboutissent à cette fermeture ; la partie native est S-0040-02. Le pont Tauri est simulé dans la page (`__TAURI_INTERNALS__`, comme `serveur-tauri.spec.ts`) au niveau où `@tauri-apps/api` l'appelle : `get_server_info`, `plugin:event|listen` de `tauri://close-requested` (callback enregistré par `transformCallback`, que le test rappelle comme la fenêtre native) et `plugin:window|destroy`. Le serveur est le vrai. Un journal dans la page relève, dans l'ordre, l'envoi de chaque `PUT` du brouillon, sa réponse et la destruction.
+`app/e2e/fermeture-tauri.spec.ts` : la fermeture de la fenêtre principale sous Tauri (ADR 0040, issue #154), sur une copie isolée de l'espace de démonstration du serveur principal. Sous macOS, Cmd+Q et « Quitter » du Dock aboutissent à cette fermeture ; la partie native est S-ADR-0040-02. Le pont Tauri est simulé dans la page (`__TAURI_INTERNALS__`, comme `serveur-tauri.spec.ts`) au niveau où `@tauri-apps/api` l'appelle : `get_server_info`, `plugin:event|listen` de `tauri://close-requested` (callback enregistré par `transformCallback`, que le test rappelle comme la fenêtre native) et `plugin:window|destroy`. Le serveur est le vrai. Un journal dans la page relève, dans l'ordre, l'envoi de chaque `PUT` du brouillon, sa réponse et la destruction.
 
 **ADR 0040**
 
-### S-0040-01 — Quitter juste après une modification écrit le brouillon avant de détruire la fenêtre
-ADR 0040 · Tests : `app/e2e/fermeture-tauri.spec.ts` › `[S-0040-01]` (deux tests : avec et sans modification) ; Vitest : `app/src/screens/Editor.test.tsx` › `[S-0013-20]`
+### S-ADR-0040-01 — Quitter juste après une modification écrit le brouillon avant de détruire la fenêtre
+ADR 0040 · Tests : `app/e2e/fermeture-tauri.spec.ts` › `[S-ADR-0040-01]` (deux tests : avec et sans modification) ; Vitest : `app/src/screens/Editor.test.tsx` › `[S-0013-20]`
 - **Étant donné** l'éditeur de Revenu net ouvert sous Tauri (pont simulé), sans brouillon, « Compilable Databricks, Snowflake », un écouteur de `tauri://close-requested` enregistré et l'horloge de la page figée (`page.clock`), si bien que l'enregistrement différé de 800 ms ne peut pas partir
 - **Quand** je saisis un nouveau libellé dans Propriétés
 - **Alors** le titre le reprend et aucune écriture n'est encore partie
@@ -3237,7 +3237,7 @@ Rien, à l'écran, ne montre ces vérifications : elles portent sur un compte r�
 | S-0038-02 | Fichiers identiques à la création | CLI, absente de l’application | `core/tests/repo/test_init.py` |
 | S-0038-03 | Refus des fichiers existants | CLI, absente de l’application | `core/tests/repo/test_init.py` |
 | S-0038-04 | Aucun Git modificateur ou réseau | CLI, absente de l’application | `core/tests/repo/test_init.py` |
-| S-0040-02 | Sous macOS, Cmd+Q, le menu de l’application et « Quitter » du Dock passent par la fermeture de la fenêtre principale et l’application se termine, sans serveur orphelin. Vérifier aussi les raccourcis d’édition, la fermeture normale et la déconnexion ou l’arrêt de macOS sans interruption de session ; en cas de fermeture empêchée, vérifier que macOS est libéré après le délai. | Fenêtre, menus et Apple Events natifs macOS requis ; l’écriture du brouillon à la fermeture est S-0040-01. | `scripts/smoke-app.sh` : pour Cmd-Q (frappe par System Events) puis pour l’Apple Event « Quitter » (même chemin `terminate:` que le Dock), le journal de l’app contient exactement, dans l’ordre et une seule fois, « quitter intercepté », « fermeture demandée », « fenêtre détruite », « sortie confirmée » ; l’app se termine en moins de 4 s et aucun processus serveur ne reste. Restent à vérifier à la main la déconnexion ou l’arrêt de macOS et la libération après le délai de cinq secondes. |
+| S-ADR-0040-02 | Sous macOS, Cmd+Q, le menu de l’application et « Quitter » du Dock passent par la fermeture de la fenêtre principale et l’application se termine, sans serveur orphelin. Vérifier aussi les raccourcis d’édition, la fermeture normale et la déconnexion ou l’arrêt de macOS sans interruption de session ; en cas de fermeture empêchée, vérifier que macOS est libéré après le délai. | Fenêtre, menus et Apple Events natifs macOS requis ; l’écriture du brouillon à la fermeture est S-ADR-0040-01. | `scripts/smoke-app.sh` : pour Cmd-Q (frappe par System Events) puis pour l’Apple Event « Quitter » (même chemin `terminate:` que le Dock), le journal de l’app contient exactement, dans l’ordre et une seule fois, « quitter intercepté », « fermeture demandée », « fenêtre détruite », « sortie confirmée » ; l’app se termine en moins de 4 s et aucun processus serveur ne reste. Restent à vérifier à la main la déconnexion ou l’arrêt de macOS et la libération après le délai de cinq secondes. |
 | S-0001-11 | Le JSON Schema commité correspond au modèle et rend le même verdict que pydantic | Logique serveur sans écran : fichier publié, qu'aucun écran ne lit | `core/tests/model/test_jsonschema.py` |
 | S-0001-12 | `atlas validate` rend 0 ou 1 ; sortie `--format json` conforme | CLI, absente de l'application | `core/tests/model/test_cli.py::test_each_invalid_document_exits_one`, `::test_json_output_lists_errors_in_the_documented_format` |
 | S-0001-13 | `import skifer_atlas.model` ne charge ni `pyspark` ni `fastapi` | Graphe d'import Python, sans effet à l'écran | `core/tests/model/test_imports.py::test_model_does_not_import_spark_or_the_server` |
