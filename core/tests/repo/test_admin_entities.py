@@ -233,3 +233,32 @@ def test_append_after_object_preserves_following_content():
     before = "entities:\n  - id: nordis-de\n    label: Allemagne\nmain_branch: main\n"
     after = _append_entities(before, ["nordis-fr"])
     assert after == before.replace("main_branch:", "  - nordis-fr\nmain_branch:")
+
+
+def test_entity_edit_preserves_another_multiline_object(client, joined, as_):
+    """Plan 0044 : modifier une entrée voisine conserve l'objet en bloc à l'octet près."""
+    import subprocess
+
+    from workspace_helpers import commit_all
+
+    bare, work = joined
+    as_("julien.h")
+    path = work / "atlas.yaml"
+    # La copie de travail peut être en CRLF (core.autocrlf sous Windows) : partir de LF.
+    original = path.read_bytes().replace(b"\r\n", b"\n")
+    before = original.replace(
+        b"entities: [nordis-fr, nordis-de, nordis-es]\n",
+        b"entities:\n  - nordis-fr\n  - id: nordis-it\n    label: Nordis Italie\n"
+        b"    perimeter:\n      - entite:equals:IT\n  - nordis-de\n  - nordis-es\n")
+    assert before != original
+    path.write_bytes(before)
+    commit_all(work, "Entité au format bloc")
+    git(work, "push", "origin", "main")
+    assert client.post("/api/workspaces/groupe-nordis/sync").status_code == 200
+    state = client.get(ADMIN).json()
+    result = client.post(f"{ADMIN}/governance", json={
+        "governance": state["governance"], "base_digest": state["base_digest"],
+        "entities_changed": [{"id": "nordis-de", "label": "Nordis Allemagne"}]})
+    assert result.status_code == 201, result.text
+    after = subprocess.check_output(["git", "show", "main:atlas.yaml"], cwd=bare)
+    assert after == before.replace(b"  - nordis-de\n", b"  - {id: nordis-de, label: Nordis Allemagne}\n")

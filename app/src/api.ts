@@ -418,7 +418,11 @@ export type Governance = {
 
 export type EntityDetails = { id: string; label?: string; perimeter?: string[] };
 
+export type EntityReference = { kind: "variant" | "member" | "access_point" | "proposal"; id: string | number | null; label: string };
+
 export type AdminState = {
+  in_use?: Record<string, EntityReference[]>;
+  proposals_unknown?: boolean;
   entity_details?: EntityDetails[];
   entities?: string[];
   governance: Governance;
@@ -833,8 +837,8 @@ export const api = {
   forgetDraftCredential: (id: string, accessPoint: string) =>
     request<{ removed: boolean }>(`${ws(id)}/access-point-draft/credentials/${encodeURIComponent(accessPoint)}`, { method: "DELETE" }),
   admin: (id: string) => request<AdminState>(`${ws(id)}/admin`),
-  saveGovernance: (id: string, governance: Governance, baseDigest: string, entitiesAdded: string[] = [], entitiesChanged: EntityDetails[] = []) =>
-    request<AdminSaved>(`${ws(id)}/admin/governance`, post({ governance, base_digest: baseDigest, entities_added: entitiesAdded, entities_changed: entitiesChanged })),
+  saveGovernance: (id: string, governance: Governance, baseDigest: string, entitiesAdded: string[] = [], entitiesChanged: EntityDetails[] = [], entitiesRemoved: string[] = []) =>
+    request<AdminSaved>(`${ws(id)}/admin/governance`, post({ governance, base_digest: baseDigest, entities_added: entitiesAdded, entities_changed: entitiesChanged, entities_removed: entitiesRemoved })),
   autoSync: (id: string, force = false) => request<{ status: string; commit?: string; advanced?: boolean }>(`${ws(id)}/sync/auto${force ? "?force=true" : ""}`, post({})),
   sync: (id: string) => request<SyncResult>(`${ws(id)}/sync`, post({})),
 };

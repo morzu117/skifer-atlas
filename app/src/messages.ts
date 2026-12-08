@@ -37,6 +37,7 @@ const KNOWN: Record<string, Explained> = {
     title: "Identifiant et entité ne correspondent pas",
     text: "Corrigez l’identifiant du document ou son entité avant de réessayer.",
   },
+  entity_in_use: { title: "Entité utilisée", text: "Cette entité est encore utilisée et ne peut pas être retirée." },
   stale_base: {
     title: "La version de départ a changé",
     text: "Cette version n’est plus à jour.",

@@ -140,7 +140,14 @@ def admin_state(workspace_id: str) -> dict:
     workspace, governance, text = _current(workspace_id)
     referents = space_referents(governance)
     repo = repo_dir(workspace.id)
+    from .entity_usage import entity_usage
+
+    usage, unknown = entity_usage(repo, governance, workspace.id)
+    for entity in read_meta(repo).entity_ids:
+        usage.setdefault(entity, [])
     return {
+        "in_use": usage,
+        "proposals_unknown": unknown,
         "governance": governance.model_dump(mode="json"),
         "entities": read_meta(repo).entity_ids,
         "entity_details": [e.model_dump(exclude_none=True) for e in read_meta(repo).entity_details],
@@ -237,7 +244,8 @@ def _without_redundant_roles(data: dict) -> dict:
 
 def save_governance(workspace_id: str, data: dict, base_digest: str,
                     entities_added: list[str] | None = None,
-                    entities_changed: list[dict] | None = None) -> dict:
+                    entities_changed: list[dict] | None = None,
+                    entities_removed: list[str] | None = None) -> dict:
     """Crée la proposition « Gouvernance » ; la fusionne aussitôt si aucun autre compte
     n'est habilité à l'approuver (référent seul, ADR 0008)."""
     workspace, governance, _ = _current(workspace_id)
@@ -257,10 +265,11 @@ def save_governance(workspace_id: str, data: dict, base_digest: str,
         if entity.get("perimeter"):
             parts.append(f'périmètre {", ".join(entity["perimeter"])}')
         changes.append(f'Entité « {entity.get("id", "") } » : {", ".join(parts) if parts else "nom et périmètre retirés"}.')
+    changes += [f"Entité « {entity} » retirée." for entity in entities_removed or []]
     justification = ("Paramètres modifiés depuis l'administration de l'espace :\n"
                      + "\n".join(f"- {change}" for change in changes)
                      if changes else "Paramètres de l'espace.")
-    created = create_governance_proposal(workspace.id, data, justification, base_digest, entities_added, entities_changed)
+    created = create_governance_proposal(workspace.id, data, justification, base_digest, entities_added, entities_changed, entities_removed)
     alone = not (space_referents(governance) - {workspace.account})
     if not alone:
         return {**created, "merged": False, "mention": None, "changes": changes}

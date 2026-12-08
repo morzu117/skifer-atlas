@@ -10,10 +10,8 @@ Shapée le 5 décembre 2026 : plan 0039, ADR 0087.
 
 ## 2. Gérer les entités d'un espace
 
-Ajout d'une entité shapé le 7 décembre 2026 : plan 0041, ADR 0089. Restent à shaper :
-
-1. **Renommer ou retirer une entité**, avec ce que deviennent ses déclinaisons, ses membres et ses points d'accès.
-2. ~~Nom lisible d'une entité~~ : livré avec la feature 4 (plan 0044).
+- Ajout : plan 0041, ADR 0089. Nom lisible : plan 0044, ADR 0092. Retrait d'une entité inutilisée : plan 0045, ADR 0093 (décisions du 8 décembre 2026).
+- **Reste à shaper : renommer l'identifiant d'une entité.** Reporté par le propriétaire le 8 décembre 2026. Le nom lisible couvre l'affichage. Un renommage déplacerait les fichiers de déclinaisons, changerait leurs identifiants et romprait le lien avec l'historique local des comparaisons.
 
 ## 3. Moins de justifications à ressaisir
 
