@@ -244,11 +244,13 @@ def test_entity_edit_preserves_another_multiline_object(client, joined, as_):
     bare, work = joined
     as_("julien.h")
     path = work / "atlas.yaml"
-    original = path.read_bytes()
+    # La copie de travail peut être en CRLF (core.autocrlf sous Windows) : partir de LF.
+    original = path.read_bytes().replace(b"\r\n", b"\n")
     before = original.replace(
         b"entities: [nordis-fr, nordis-de, nordis-es]\n",
         b"entities:\n  - nordis-fr\n  - id: nordis-it\n    label: Nordis Italie\n"
         b"    perimeter:\n      - entite:equals:IT\n  - nordis-de\n  - nordis-es\n")
+    assert before != original
     path.write_bytes(before)
     commit_all(work, "Entité au format bloc")
     git(work, "push", "origin", "main")

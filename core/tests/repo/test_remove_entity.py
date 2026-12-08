@@ -229,7 +229,8 @@ def test_admin_multiline_entity_preserves_bytes(client, joined, as_, operation, 
     bare, work = joined
     as_("julien.h")
     path = work / "atlas.yaml"
-    original = path.read_bytes()
+    # La copie de travail peut être en CRLF (core.autocrlf sous Windows) : partir de LF.
+    original = path.read_bytes().replace(b"\r\n", b"\n")
     block = (b"  - id: nordis-it\n    label: Nordis Italie\n"
              b"    perimeter:\n      - entite:equals:IT\n")
     old_list = b"entities: [nordis-fr, nordis-de, nordis-es]\n"
