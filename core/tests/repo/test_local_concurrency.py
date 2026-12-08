@@ -1,9 +1,9 @@
 """Concurrence sur le stockage partagé de l'hébergeur local."""
 
-import json
 import multiprocessing
 import os
 import threading
+import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from types import SimpleNamespace
@@ -25,13 +25,16 @@ def test_lecteur_ne_voit_jamais_ecriture_partielle(tmp_path, monkeypatch):
     observed_truncation = threading.Event()
 
     def read():
+        # Lecture de production (nouvelles tentatives Windows comprises), avec une courte
+        # pause : sous Windows, un fichier ouvert en continu bloquerait tout remplacement.
         while not stop.is_set():
             try:
-                json.loads(path.read_text(encoding="utf-8"))
+                host._load(1)
             except (ValueError, OSError) as exc:
                 invalid.append(exc)
                 observed_truncation.set()
             reading.set()
+            time.sleep(0.001)
 
     def exposed_write(file, text, *args, **kwargs):
         if file != path:
