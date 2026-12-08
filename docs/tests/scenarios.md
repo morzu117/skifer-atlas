@@ -68,6 +68,7 @@ La CI [tests.yml](../../.github/workflows/tests.yml) lance les trois niveaux (co
 | 0042 | 4 | 4 | 0 | 0 | 0 |
 | 0043 | 5 | 5 | 0 | 0 | 0 |
 | 0044 | 6 | 6 | 0 | 0 | 0 |
+| 0045 | 5 | 5 | 0 | 0 | 0 |
 | ADR 0040 | 2 | 1 | 0 | 1 | 0 |
 | ADR 0049 | 1 | 1 | 0 | 0 | 0 |
 | ADR 0055 | 1 | 1 | 0 | 0 | 0 |
@@ -76,7 +77,7 @@ La CI [tests.yml](../../.github/workflows/tests.yml) lance les trois niveaux (co
 | ADR 0086 | 4 | 4 | 0 | 0 | 0 |
 | RAF | 11 | 7 | 0 | 4 | 0 |
 | CTA | 16 | 16 | 0 | 0 | 0 |
-| **Total** | **418** | **336** | **13** | **69** | **0** |
+| **Total** | **423** | **341** | **13** | **69** | **0** |
 
 Lecture : « Test front e2e » compte les vérifications citées par un parcours Playwright, « Vitest seulement » celles qui n'ont qu'un test de composant. « Sans test front » regroupe les deux sections finales ; « dont testables » en est la part qui a une surface à l'écran.
 
@@ -3175,6 +3176,55 @@ Plan 0044, critère 6 et « Point 2 » ; ADR 0092 (« Nom lisible ») ; guide de
 - Preuve d'échec : `entityLabel` (`app/src/format.ts`) ramené à l'identifiant, dix tests sur douze échouent ; seuls les deux tests « sans nom » restent verts.
 - Défauts ouverts (tests rouges) : la colonne « Déclinaison nordis-de vN » et le nom accessible « Diff de Revenu net — nordis-de au canonique » du diff de la fiche ; la progression « Databricks · nordis-de, nordis-fr » et l'alerte « nordis-de surcharge … » du lancement de la comparaison.
 - WebKit : pas de spec dédiée. Les gestes (clic, focus, choix dans une liste, frappe au clavier) n'ont rien de propre au moteur et sont déjà couverts sous WebKit par les specs des écrans ; le point 2 ne change que le texte affiché.
+
+## Plan 0045 — Retirer une entité inutilisée
+
+`app/e2e/retirer-entite.spec.ts` (Chromium) et `app/e2e/retirer-entite.webkit.spec.ts` (WebKit), gestes communs dans `app/e2e/retirer-entite.gestes.ts`. Chaque test a sa copie isolée de Groupe Nordis sur le serveur de julien.h (8795), seul référent de l'espace : « Enregistrer et fusionner » fusionne aussitôt. Selon le scénario, la copie est préparée avant publication : nordis-it ajoutée à `atlas.yaml` (texte retouché à l'octet près, la forme d'avant étant gardée comme fichier attendu), et retenue par une seule référence (déclinaison `variants/revenu-net/nordis-it.yaml`, membre Lucia B., point d'accès dbx-it copié de dbx-fr, ou proposition ouverte créée par l'API). Les effets se lisent sur `main` du dépôt distant. Le critère 5 tourne sur le serveur principal (8799, anna.k), où la comparaison s'exécute en local (ATLAS_COMPARE_DATA).
+
+### S-0045-01 — Une entité inutilisée se retire ; « Annuler » la rétablit
+Plan 0045, critère 1 et « App » ; ADR 0093, 0089, 0092 et 0021 ; guide de style 10.7 · Tests : `app/e2e/retirer-entite.spec.ts` › `[S-0045-01]` (« + Entité » identifiant, « + Entité » avec nom et périmètre, objet en bloc, liste compacte, CRLF, « Annuler », clavier Chromium) ; WebKit : `app/e2e/retirer-entite.webkit.spec.ts` › `[S-0045-01]`
+- **Étant donné** nordis-it ajoutée par « + Entité » (identifiant seul, ou avec « Nordis Italie » et `entite:equals:IT`) puis fusionnée, ou préparée dans `atlas.yaml` : objet en mapping en bloc entre nordis-fr et nordis-de (elle-même objet en bloc), liste compacte au milieu puis en fin, objet compact en fin de fichier CRLF
+- **Alors** « Retirer l'entité nordis-it » est actif, sans description, et l'API de l'Administration ne lui connaît aucune référence
+- **Quand** je clique « Retirer »
+- **Alors** nordis-it est barrée, porte le badge « Retirée » et l'action « Annuler », et « Retirer » disparaît ; axe-core ne relève aucune violation sérieuse ou critique
+- **Quand** je clique « Enregistrer et fusionner »
+- **Alors** « Paramètres enregistrés : proposition n° N fusionnée sans revue. » ; nordis-it disparaît de la liste, y compris après rechargement ; `atlas.yaml` sur `main` est celui d'avant l'ajout, à l'octet près, et figure dans le commit fusionné ; la justification contient « Entité « nordis-it » retirée. »
+- **Annuler** : « Retirer » puis « Annuler » rendent nordis-it non barrée, sans badge, « Retirer » actif ; rien ne reste à enregistrer ; un autre changement (domaine « Achats ») enregistré ensuite laisse `atlas.yaml` à l'octet près et la justification ne dit pas « retirée »
+- **Clavier** (Chromium et WebKit) : focus sur « Retirer l'entité nordis-it » puis Entrée, focus sur « Annuler » puis Entrée, de nouveau « Retirer » au clavier, puis fusion : `atlas.yaml` à l'octet près
+- Défaut ouvert (test rouge) : objet en mapping YAML en bloc (`- id: nordis-it` / `  label: …` / `  perimeter:` …). L'enregistrement répond 500 « Erreur interne du serveur. » : `_change_entities` (`core/src/skifer_atlas/proposals/create.py`), appelé à chaque écriture d'`atlas.yaml`, relit chaque entrée hors de son contexte (`yaml.safe_load` d'une tranche de texte) et lève `ScannerError` sur un mapping en bloc. Les formes identifiant, liste compacte, CRLF et objet compact passent.
+
+### S-0045-02 — Une entité qui a une déclinaison ne se retire pas
+Plan 0045, critère 2 et « App » ; ADR 0093 · Tests : `app/e2e/retirer-entite.spec.ts` › `[S-0045-02]` (nordis-fr de la démo, nordis-it retenue par sa seule déclinaison)
+- **Étant donné** la démo, où nordis-fr, nordis-de et nordis-es ont chacune leur déclinaison de Revenu net
+- **Alors** « Retirer l'entité nordis-fr » est inactif, et sa description accessible, affichée sous la ligne, commence par « Utilisée par : » et cite « déclinaison Revenu net » ; de même pour nordis-de et nordis-es ; axe-core ne relève aucune violation sérieuse ou critique
+- **Et** l'enregistrement par l'API avec `entities_removed: ["nordis-fr"]` répond 409 `entity_in_use`, dont `details` contient `{kind: variant, id: revenu-net--nordis-fr, label: Revenu net}` ; refs du distant, branches du clone, nombre de propositions et `atlas.yaml` sur `main` sont inchangés
+- **Étant donné** nordis-it retenue par sa seule déclinaison (`variants/revenu-net/nordis-it.yaml` sur `main`)
+- **Alors** « Retirer » est inactif, la description dit exactement « Utilisée par : déclinaison Revenu net », un clic forcé ne marque rien ; l'API répond 409 `entity_in_use` avec `details` = `[{kind: variant, id: revenu-net--nordis-it, label: Revenu net}]`, sans rien écrire
+- Preuve d'échec : détection des déclinaisons retirée de `core/src/skifer_atlas/entity_usage.py`, les deux tests échouent (description sans « déclinaison Revenu net » ; bouton actif pour nordis-it).
+
+### S-0045-03 — Même refus pour un membre, un point d'accès et une proposition ouverte
+Plan 0045, critère 3 et « App » ; ADR 0093 · Tests : `app/e2e/retirer-entite.spec.ts` › `[S-0045-03]` (trois tests)
+- **Étant donné** nordis-it retenue par une seule référence : le membre Lucia B. (`lucia.b`), le point d'accès dbx-it, ou la proposition ouverte n° N qui crée sa déclinaison de Revenu net (absente de `main`)
+- **Alors** « Retirer l'entité nordis-it » est inactif et sa description dit exactement « Utilisée par : membre Lucia B. », « Utilisée par : point d'accès dbx-it » ou « Utilisée par : proposition n° N » ; un clic forcé ne marque rien et rien n'est à enregistrer
+- **Et** l'API répond 409 `entity_in_use` avec `details` = `[{kind: member, id: lucia.b, label: Lucia B.}]`, `[{kind: access_point, id: dbx-it, label: dbx-it}]` ou `[{kind: proposal, id: N, label: <titre de la proposition>}]`, sans branche, sans proposition, `atlas.yaml` inchangé
+- Limite : « propositions inaccessibles » (hébergeur injoignable, `proposals_unknown`) n'a pas de test de bout en bout ; le refus est couvert côté core par `core/tests/repo/test_remove_entity.py::test_unreachable_proposals_fail_closed`.
+
+### S-0045-04 — Changer l'entité du dernier membre libère l'entité dans le même enregistrement
+Plan 0045, critère 4 et « App » ; ADR 0093 · Tests : `app/e2e/retirer-entite.spec.ts` › `[S-0045-04]` (Chromium, API) ; WebKit : `app/e2e/retirer-entite.webkit.spec.ts` › `[S-0045-04]`
+- **Étant donné** nordis-it retenue par le seul membre Lucia B. : « Retirer » inactif, « Utilisée par : membre Lucia B. »
+- **Quand** au clavier, « Modifier Lucia B. », focus sur la liste « Entité » (nordis-it), frappe de « nordis-f », puis « Appliquer »
+- **Alors** l'entité vaut nordis-fr, le formulaire se ferme, et « Retirer l'entité nordis-it » se réactive aussitôt, sans description
+- **Quand** « Retirer » au clavier puis « Enregistrer et fusionner »
+- **Alors** la proposition est fusionnée ; `atlas.yaml` sur `main` est celui d'avant nordis-it, à l'octet près ; `governance.yaml` donne nordis-fr à Lucia B. et plus aucun membre à nordis-it ; la justification contient « Entité « nordis-it » retirée. »
+- **Par l'API** : le retrait seul répond 409 `entity_in_use` (membre Lucia B.) sans rien écrire ; la même gouvernance avec Lucia B. sur nordis-fr et `entities_removed: ["nordis-it"]` répond 201, fusionnée, `atlas.yaml` à l'octet près
+
+### S-0045-05 — L'historique local des comparaisons de l'entité retirée reste consultable
+Plan 0045, critère 5 ; ADR 0093 (« Historique local ») ; guide de style 10.5 · Test : `app/e2e/retirer-entite.spec.ts` › `[S-0045-05]`
+- **Étant donné** une copie isolée sur le serveur principal (anna.k), où nordis-es porte le nom « Nordis Espagne » (objet compact), et une comparaison de Revenu net lancée depuis l'écran Comparaison (nordis-es à 75 %)
+- **Et** ce qui retenait nordis-es retiré sur le distant (déclinaison, membre Sofia R., point snow-es), ses propositions ouvertes retirées par julien.h, qui rejoint l'espace sur son serveur (8795)
+- **Quand** julien.h clique « Retirer l'entité nordis-es » puis « Enregistrer et fusionner »
+- **Alors** `atlas.yaml` sur `main` ne liste plus que nordis-fr et nordis-de ; après synchronisation, l'espace d'anna.k ne connaît plus nordis-es, et l'API de l'historique rend toujours les huit cellules de nordis-es pour cette comparaison
+- **Et** à l'écran : l'historique (« Historique des comparaisons ») cite « nordis-es 75 % » ; depuis « Dernières comparaisons », la comparaison n° N s'ouvre ; la matrice ne croise plus que les déclinaisons actuelles, et le choix « nordis-es » dans la liste « Déclinaison » du détail affiche « Détail · Revenu net · nordis-es … », la colonne « Déclinaison nordis-es », huit cellules dont deux hors tolérance, sous l'identifiant, jamais « Nordis Espagne » ; axe-core ne relève aucune violation sérieuse ou critique
 
 ## Sans test front, et pourquoi
 

@@ -60,3 +60,9 @@ Feature 2 de `docs/features-a-shaper.md`, sur le retrait. Décision : ADR 0093.
 
 ## Estimation
 **S** à **M**.
+
+## Mise en œuvre
+
+8 décembre 2026. L'Administration expose les références des entités et signale une liste de propositions inaccessible. Avant la création d'un commit, la proposition de gouvernance vérifie sur la branche principale synchronisée les déclinaisons, les points d'accès, les propositions ouvertes et les membres de la gouvernance proposée ; une vérification des propositions impossible interdit le retrait. Le retrait est inclus dans la justification et modifie uniquement l'entrée concernée d'`atlas.yaml`.
+
+L'interface explique les références, permet de marquer une entité inutilisée comme retirée et d'annuler ce choix, et tient compte immédiatement des changements de membres. L'historique local des comparaisons n'est pas modifié. Les tests ciblés couvrent les références, le refus sans branche, la combinaison avec un changement de membre, les différentes formes YAML et les gestes de l'interface. La recette Playwright reste confiée à l'agent distinct.

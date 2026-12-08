@@ -280,8 +280,8 @@ def _change_entities(text: str, changes: list[EntityMeta]) -> str:
     edits = []
     if isinstance(node, yaml.SequenceNode):
         for item in node.value:
-            raw = yaml.safe_load(text[item.start_mark.index:item.end_mark.index])
-            entity_id = raw if isinstance(raw, str) else raw.get("id")
+            entity_id = (item.value if isinstance(item, yaml.ScalarNode) else
+                         next((v.value for k, v in item.value if k.value == "id"), None))
             if entity_id not in replacements:
                 continue
             entity = replacements[entity_id]
@@ -300,10 +300,49 @@ def _change_entities(text: str, changes: list[EntityMeta]) -> str:
     return text
 
 
+def _remove_entities(text: str, removed: list[str]) -> str:
+    """Retire uniquement les entrées de la séquence et leur séparateur."""
+    for entity in removed:
+        root = yaml.compose(text)
+        node = next((v for k, v in root.value if k.value == "entities"), None)
+        if not isinstance(node, yaml.SequenceNode):
+            continue
+        for index, item in enumerate(node.value):
+            entity_id = (item.value if isinstance(item, yaml.ScalarNode) else
+                         next((v.value for k, v in item.value if k.value == "id"), None))
+            if entity_id != entity:
+                continue
+            if node.flow_style:
+                start, end = item.start_mark.index, item.end_mark.index
+                if len(node.value) > 1 and index < len(node.value) - 1:
+                    end = node.value[index + 1].start_mark.index
+                elif index:
+                    start = node.value[index - 1].end_mark.index
+                text = text[:start] + text[end:]
+            else:
+                start = text.rfind("\n", 0, item.start_mark.index) + 1
+                end = item.end_mark.index
+                if isinstance(item, yaml.MappingNode) and not item.flow_style:
+                    end = text.rfind("\n", 0, end) + 1 if end < len(text) else end
+                elif end and text[end - 1] == "\n":
+                    pass
+                else:
+                    newline = text.find("\n", end)
+                    end = len(text) if newline < 0 else newline + 1
+                text = text[:start] + text[end:]
+                if len(node.value) == 1:
+                    # Une séquence vide doit rester une liste YAML.
+                    colon = text.rfind(":", 0, start)
+                    text = text[:colon + 1] + " []" + text[colon + 1:]
+            break
+    return text
+
+
 def create_governance_proposal(workspace_id: str, governance_data: dict,
                                justification: str, base_digest: str | None = None,
                                entities_added: list[str] | None = None,
-                               entities_changed: list[dict] | None = None) -> dict:
+                               entities_changed: list[dict] | None = None,
+                               entities_removed: list[str] | None = None) -> dict:
     """Nouvelle gouvernance, avec `CODEOWNERS` régénéré dans le même commit.
 
     `base_digest` : empreinte de `governance.yaml` lue par l'écran d'administration
@@ -354,18 +393,33 @@ def create_governance_proposal(workspace_id: str, governance_data: dict,
             raise RepoError("invalid_entity", f"Entité inconnue ou dupliquée : « {entity.id} ».")
         changed_ids.add(entity.id)
         changed.append(entity)
+    removed = entities_removed or []
+    if len(set(removed)) != len(removed) or any(e not in parsed.entity_ids or e in changed_ids for e in removed):
+        raise RepoError("invalid_entity", "Entité à retirer inconnue, dupliquée ou modifiée.")
+    if removed:
+        from ..entity_usage import entity_usage
+
+        with checkout(context.repo, context.base) as root:
+            usage, unknown = entity_usage(root, governance, workspace_id, fresh=True)
+        for entity in removed:
+            refs = usage.get(entity, []) + ([{"kind": "proposal", "id": None,
+                                            "label": "propositions inaccessibles"}] if unknown else [])
+            if refs:
+                raise RepoError("entity_in_use", f"Entité « {entity} » encore utilisée.", refs)
     old = {e.id: e for e in parsed.entity_details}
     changed = [e for e in changed if e.id not in old or e != old[e.id]]
-    if governance == parse_governance(current)[0] and not entities_added and not changed:
+    if governance == parse_governance(current)[0] and not entities_added and not changed and not removed:
         raise RepoError("no_change", "La gouvernance proposée est identique à la gouvernance "
                         "en vigueur.")
     with checkout(context.repo, context.base) as root:
         documents = owned_documents(analyze(root, context.repo))
     files = {GOVERNANCE_FILE: dump_governance(governance),
              CODEOWNERS_PATH: generate(governance, documents)}
-    if entities_added or changed:
+    if entities_added or changed or removed:
         updated = _append_entities(meta_text, entities_added) if entities_added else meta_text
-        files[META_FILE] = _change_entities(updated, changed)
+        if changed:
+            updated = _change_entities(updated, changed)
+        files[META_FILE] = _remove_entities(updated, removed) if removed else updated
     title = "Gouvernance de l'espace"
     commit = commit_files(context.repo, context.base, files,
                           f"Gouvernance\n\n{justification.strip()}")
@@ -377,7 +431,7 @@ def create_governance_proposal(workspace_id: str, governance_data: dict,
         "base_digest": _digest(current), "mention": None, "diff": None,
         "warnings": _issues([i for i in issues if i.severity != "error"]),
     }
-    if entities_added or changed:
+    if entities_added or changed or removed:
         block["paths"] = [GOVERNANCE_FILE, META_FILE]
     return _open_pull(context, "governance", commit, title, justification, block)
 

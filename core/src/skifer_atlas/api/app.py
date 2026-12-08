@@ -63,6 +63,7 @@ ERROR_STATUS = {
     "sync_conflict": 409,
     "sync_wrong_branch": 409,
     "stale_base": 409,
+    "entity_in_use": 409,
     "document_exists": 409,
     "draft_exists": 409,
     "comment_required": 422,
@@ -204,6 +205,8 @@ def create_app(token: str | None = None, dev_no_token: bool | None = None) -> Fa
         detail = {"code": error.code, "message": error.message}
         if error.details is not None:
             detail["issues"] = error.details
+            if error.code == "entity_in_use":
+                detail["details"] = error.details
         return JSONResponse(status_code=ERROR_STATUS.get(error.code, 500),
                             content={"detail": detail})
 

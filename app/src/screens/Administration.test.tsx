@@ -662,3 +662,33 @@ it("affiche le nom dans les membres et leur formulaire", async () => {
   await userEvent.click(screen.getByRole("button", { name: "Inviter" }));
   expect(screen.getByRole("option", { name: "Nordis Allemagne" })).toHaveValue("nordis-de");
 });
+
+describe("retrait d'entité (plan 0045)", () => {
+  it("explique les références, retire et annule", async () => {
+    const user = userEvent.setup();
+    const api = server(state({ entities: ["nordis-de", "nordis-uk"], in_use: { "nordis-de": [{ kind: "variant", id: "revenu--nordis-de", label: "Revenu net" }] } }));
+    render(screenFor());
+    const section = within(await screen.findByRole("region", { name: "Entités" }));
+    expect(section.getByRole("button", { name: "Retirer l'entité nordis-de" })).toBeDisabled();
+    expect(section.getByText(/Utilisée par : déclinaison Revenu net, membre Anna K/)).toBeInTheDocument();
+    await user.click(section.getByRole("button", { name: "Retirer l'entité nordis-uk" }));
+    expect(section.getByText("Retirée")).toBeInTheDocument();
+    await user.click(section.getByRole("button", { name: "Annuler" }));
+    expect(section.queryByText("Retirée")).not.toBeInTheDocument();
+    await user.click(section.getByRole("button", { name: "Retirer l'entité nordis-uk" }));
+    await user.click(saveButton());
+    await waitFor(() => expect(saves(api.calls)[0].body).toMatchObject({ entities_removed: ["nordis-uk"] }));
+  });
+
+  it("libère l'entité après déplacement du dernier membre", async () => {
+    const user = userEvent.setup();
+    server(state({ entities: ["nordis-de", "nordis-fr"] }));
+    render(screenFor());
+    expect(await screen.findByRole("button", { name: "Retirer l'entité nordis-de" })).toBeDisabled();
+    await user.click(screen.getByRole("button", { name: "Modifier Anna K." }));
+    const form = within(screen.getByRole("group", { name: "Membre Anna K." }));
+    await user.selectOptions(form.getByRole("combobox", { name: "Entité" }), "nordis-fr");
+    await user.click(form.getByRole("button", { name: "Appliquer" }));
+    expect(screen.getByRole("button", { name: "Retirer l'entité nordis-de" })).toBeEnabled();
+  });
+});

@@ -82,7 +82,7 @@ function levelError(value: string): string | undefined {
 
 /** Modifications non enregistrées, gardées à travers un rattachement (plan 0033). */
 type EntityDetails = { id: string; label?: string; perimeter?: string[] };
-type Carried = { entitiesChanged?: EntityDetails[]; governance: Governance; entitiesAdded: string[]; levels: { canonical: string; variants: string } };
+type Carried = { entitiesRemoved?: string[]; entitiesChanged?: EntityDetails[]; governance: Governance; entitiesAdded: string[]; levels: { canonical: string; variants: string } };
 
 /** Le serveur réécrit l'identité du créateur au rattachement : le brouillon suit, sinon
  * l'enregistrement suivant le remettrait sous l'ancien compte. Même règle que le serveur :
@@ -296,6 +296,7 @@ function Settings({
   const [repository, setRepository] = useState(initial.repository);
   const [editing, setEditing] = useState<Editing>(null);
   const [entitiesAdded, setEntitiesAdded] = useState<string[]>(carried?.entitiesAdded ?? []);
+  const [entitiesRemoved, setEntitiesRemoved] = useState<string[]>(carried?.entitiesRemoved ?? []);
   const [entitiesChanged, setEntitiesChanged] = useState<EntityDetails[]>(carried?.entitiesChanged ?? []);
   const labels = { ...ws.entity_labels };
   for (const entity of entitiesChanged) {
@@ -334,7 +335,7 @@ function Settings({
     ...draft,
     validators_required: { canonical: Number(levels.canonical), variants: Number(levels.variants) },
   };
-  const dirty = JSON.stringify(proposed) !== JSON.stringify(initial.governance) || entitiesAdded.length > 0 || entitiesChanged.length > 0;
+  const dirty = JSON.stringify(proposed) !== JSON.stringify(initial.governance) || entitiesAdded.length > 0 || entitiesChanged.length > 0 || entitiesRemoved.length > 0;
   // Quitter l'Administration avec un brouillon que personne n'a enregistré le perdrait : on
   // demande d'abord (ADR 0043). Une fois la proposition créée, le brouillon vit dans le dépôt.
   const [leaving, setLeaving] = useState<string | null>(null);
@@ -347,7 +348,7 @@ function Settings({
   // Instantané soumis à la dernière requête réussie : une modification faite pendant l'attente de
   // la réponse n'est pas dans la proposition créée, et `saved` ne doit pas la couvrir.
   const [savedKey, setSavedKey] = useState<string | null>(null);
-  const proposedKey = JSON.stringify([proposed, entitiesAdded, entitiesChanged]);
+  const proposedKey = JSON.stringify([proposed, entitiesAdded, entitiesChanged, entitiesRemoved]);
   const current = saved !== null && savedKey === proposedKey;
   const unsaved = (dirty && !current) || formEdited || ((entityOpen || entityEdit !== null) && Boolean(entityId || entityName || entityPerimeter));
   const leave = useLeaveGuard(unsaved, (to, origin) => {
@@ -374,6 +375,7 @@ function Settings({
     setEditing(null);
     setEntitiesAdded([]);
     setEntitiesChanged([]);
+    setEntitiesRemoved([]);
     setEntityEdit(null);
     setEntityLabel("");
     setEntityPerimeter("");
@@ -388,7 +390,7 @@ function Settings({
     setFailure(null);
     try {
       const submitted = proposedKey;
-      const result = await api.saveGovernance(ws.id, proposed, initial.base_digest, entitiesAdded, entitiesChanged);
+      const result = await api.saveGovernance(ws.id, proposed, initial.base_digest, entitiesAdded, entitiesChanged, entitiesRemoved);
       setSavedKey(submitted);
       setSaved(result);
       if (result.merged) onMerged();
@@ -419,7 +421,11 @@ function Settings({
             <ul className="admin-list">
               {[...entities, ...entitiesAdded].map((entity) => {
                 const detail = entitiesChanged.find((item) => item.id === entity) ?? initial.entity_details?.find((item) => item.id === entity);
-                return <li key={entity}><code>{entity}</code>{detail?.label && <> · {detail.label}</>}{entitiesAdded.includes(entity) && <> <span className="badge">Nouvelle</span> <button type="button" className="btn btn-neutral btn-sm" onClick={() => { setEntitiesAdded((items) => items.filter((item) => item !== entity)); setEntitiesChanged((items) => items.filter((item) => item.id !== entity)); }}>Annuler</button></>} <button type="button" className="btn btn-neutral btn-sm" aria-label={`Modifier l'entité ${entity}`} onClick={() => { setEntityEdit(entity); setEntityOpen(false); setEntityLabel(detail?.label ?? ""); setEntityPerimeter((detail?.perimeter ?? []).join("\n")); }}>Modifier</button></li>;
+                const removed = entitiesRemoved.includes(entity);
+                const refs = (initial.in_use?.[entity] ?? []).filter((ref) => ref.kind !== "member");
+                const members = draft.members.filter((member) => member.entity === entity).map((member) => `membre ${member.name}`);
+                const descriptions = [...refs.map((ref) => ref.kind === "variant" ? `déclinaison ${ref.label}` : ref.kind === "access_point" ? `point d'accès ${ref.label}` : `proposition n° ${ref.id}`), ...members, ...(initial.proposals_unknown ? ["propositions inaccessibles"] : [])];
+                return <li key={entity}><span style={removed ? { textDecoration: "line-through" } : undefined}><code>{entity}</code>{detail?.label && <> · {detail.label}</>}</span>{removed ? <> <span className="badge">Retirée</span> <button type="button" className="btn btn-neutral btn-sm" onClick={() => setEntitiesRemoved((items) => items.filter((item) => item !== entity))}>Annuler</button></> : <>{entitiesAdded.includes(entity) && <> <span className="badge">Nouvelle</span> <button type="button" className="btn btn-neutral btn-sm" onClick={() => { setEntitiesAdded((items) => items.filter((item) => item !== entity)); setEntitiesChanged((items) => items.filter((item) => item.id !== entity)); }}>Annuler</button></>} <button type="button" className="btn btn-neutral btn-sm" aria-label={`Modifier l'entité ${entity}`} onClick={() => { setEntityEdit(entity); setEntityOpen(false); setEntityLabel(detail?.label ?? ""); setEntityPerimeter((detail?.perimeter ?? []).join("\n")); }}>Modifier</button>{!entitiesAdded.includes(entity) && <> <button type="button" className="btn btn-neutral btn-sm" aria-label={`Retirer l'entité ${entity}`} aria-describedby={descriptions.length > 0 ? `entity-use-${entity}` : undefined} disabled={descriptions.length > 0} onClick={() => { setEntitiesChanged((items) => items.filter((item) => item.id !== entity)); setEntitiesRemoved((items) => [...items, entity]); }}>Retirer</button>{descriptions.length > 0 && <div id={`entity-use-${entity}`}>Utilisée par : {descriptions.join(", ")}</div>}</>}</>}</li>;
               })}
             </ul>
             {(entityOpen || entityEdit !== null) && <div className="admin-subform">
@@ -506,7 +512,7 @@ function Settings({
             {editing?.kind === "member" ? (
               <MemberForm
                 g={draft}
-                ws={{ ...ws, entities: [...entities, ...entitiesAdded], entity_labels: labels }}
+                ws={{ ...ws, entities: [...entities.filter((entity) => !entitiesRemoved.includes(entity)), ...entitiesAdded], entity_labels: labels }}
                 member={editing.account === null ? null : (draft.members.find((m) => m.account === editing.account) ?? null)}
                 onApply={(next) => {
                   const members = editing.account === null ? [...draft.members, next] : draft.members.map((m) => (m.account === editing.account ? next : m));
@@ -581,7 +587,7 @@ function Settings({
                   onReset(message, {
                     discarded: reason,
                     carried: dirty && !reason
-                      ? { governance: result.identity_reverted ? renameAccount(draft, result.reverted_account ?? "", ws.account) : draft, levels, entitiesAdded, entitiesChanged }
+                      ? { governance: result.identity_reverted ? renameAccount(draft, result.reverted_account ?? "", ws.account) : draft, levels, entitiesAdded, entitiesChanged, entitiesRemoved }
                       : null,
                   }, next);
                 }}
@@ -591,7 +597,7 @@ function Settings({
                   // pas avant et que le brouillon l'a ajouté, rejouer le renommage ou fusionner les rôles
                   // ferait perdre l'administration au créateur : le brouillon n'est pas repris.
                   const conflict = dirty && next.account !== ws.account && !initial.governance.members.some((m) => m.account === next.account) && draft.members.some((m) => m.account === next.account);
-                  onAttached(next, dirty && !conflict ? { governance: draft, levels, entitiesAdded, entitiesChanged } : null, conflict);
+                  onAttached(next, dirty && !conflict ? { governance: draft, levels, entitiesAdded, entitiesChanged, entitiesRemoved } : null, conflict);
                 }}
                 codeOwners={referents >= 2}
                 onSynced={(next) => {
