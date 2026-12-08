@@ -11,7 +11,7 @@ import { isolatedDemo, test } from "./isolation";
 //   `transformCallback` ; la vraie fenêtre rappelle ce callback avec `{ event, id, payload }` ;
 // - `destroy()` → `invoke("plugin:window|destroy", { label })`.
 // Le serveur est le vrai. La partie native (Cocoa, `terminate:`) est couverte par
-// scripts/smoke-app.sh (S-0040-02).
+// scripts/smoke-app.sh (S-ADR-0040-02).
 const TOKEN = "jeton-de-session-e2e";
 const CLOSE = "tauri://close-requested";
 
@@ -92,7 +92,7 @@ const bridge = (page: Page) => ({
 const props = (page: Page) => page.getByRole("complementary", { name: "Propriétés" });
 const bottom = (page: Page) => page.getByRole("region", { name: "Validation du document" });
 
-test("[S-0040-01] Sous Tauri, modifier le libellé puis quitter avant l'enregistrement différé : le brouillon est écrit avant la destruction de la fenêtre et se retrouve à la réouverture", async ({ page, request }) => {
+test("[S-ADR-0040-01] Sous Tauri, modifier le libellé puis quitter avant l'enregistrement différé : le brouillon est écrit avant la destruction de la fenêtre et se retrouve à la réouverture", async ({ page, request }) => {
   const ws = await isolatedDemo(request, API);
   const opened = await (await request.get(`${ws.api}/editor/documents/revenu-net`)).json() as { base_version: number; draft: unknown };
   expect(opened.draft).toBeNull();
@@ -136,7 +136,7 @@ test("[S-0040-01] Sous Tauri, modifier le libellé puis quitter avant l'enregist
   }
 });
 
-test("[S-0040-01] Sous Tauri, quitter l'éditeur sans modification détruit la fenêtre sans écrire de brouillon", async ({ page, request }) => {
+test("[S-ADR-0040-01] Sous Tauri, quitter l'éditeur sans modification détruit la fenêtre sans écrire de brouillon", async ({ page, request }) => {
   const ws = await isolatedDemo(request, API);
   await simulateTauri(page.context());
   const tauri = bridge(page);
