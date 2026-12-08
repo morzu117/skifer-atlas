@@ -12,8 +12,10 @@ import json
 import os
 import tempfile
 import time
+from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import TypeVar
 
 from ..filelock import file_lock
 from ..files import remove_tree
@@ -23,9 +25,30 @@ from ..repo.git import RepoError, run_git
 from .base import Comment, GitHost, PullRequest, ReviewEvent
 
 _LOCK_WAIT_SECONDS = 60
-_REPLACE_ATTEMPTS = 5
-_REPLACE_RETRY_SECONDS = 0.02
+_IO_RETRY_TIMEOUT_SECONDS = 2.0
+_IO_RETRY_INITIAL_SECONDS = 0.01
+_IO_RETRY_MAX_SECONDS = 0.2
 _STATES = {"approve": "approved", "request_changes": "changes_requested", "comment": "commented"}
+_T = TypeVar("_T")
+
+
+def _retry_permission(operation: Callable[[], _T]) -> _T:
+    """Une lecture ou un remplacement Windows peut être brièvement verrouillé par l'autre."""
+    deadline = time.monotonic() + _IO_RETRY_TIMEOUT_SECONDS
+    delay = _IO_RETRY_INITIAL_SECONDS
+    while True:
+        try:
+            return operation()
+        except PermissionError:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise
+            time.sleep(min(delay, remaining))
+            delay = min(delay * 2, _IO_RETRY_MAX_SECONDS)
+
+
+def _read(path: Path) -> dict:
+    return json.loads(_retry_permission(lambda: path.read_text(encoding="utf-8")))
 
 
 def _now() -> str:
@@ -48,6 +71,7 @@ class LocalHost(GitHost):
         self.bare = bare
         self.main_branch = main_branch
         self.folder = bare / "atlas" / "proposals"
+        self.lock_path = bare / "atlas" / "proposals.lock"
 
     # --- stockage -----------------------------------------------------------------------
 
@@ -58,7 +82,7 @@ class LocalHost(GitHost):
         path = self._path(number)
         if not path.exists():
             raise RepoError("not_found", f"Proposition #{number} introuvable.")
-        return json.loads(path.read_text(encoding="utf-8"))
+        return _read(path)
 
     def _save(self, data: dict) -> None:
         self.folder.mkdir(parents=True, exist_ok=True)
@@ -72,14 +96,7 @@ class LocalHost(GitHost):
                 stream.flush()
                 os.fsync(stream.fileno())
             # Windows peut refuser le remplacement tant qu'un lecteur tient le fichier ouvert.
-            for attempt in range(_REPLACE_ATTEMPTS):
-                try:
-                    os.replace(temporary, self._path(data["number"]))
-                    break
-                except PermissionError:
-                    if attempt == _REPLACE_ATTEMPTS - 1:
-                        raise
-                    time.sleep(_REPLACE_RETRY_SECONDS)
+            _retry_permission(lambda: os.replace(temporary, self._path(data["number"])))
         finally:
             if temporary is not None:
                 temporary.unlink(missing_ok=True)
@@ -107,7 +124,7 @@ class LocalHost(GitHost):
         head = self._head(branch)
         if head is None:
             raise RepoError("not_found", f"Branche « {branch} » absente du dépôt.")
-        with file_lock(self.folder / ".lock", _LOCK_WAIT_SECONDS):
+        with file_lock(self.lock_path, _LOCK_WAIT_SECONDS):
             numbers = [int(p.stem) for p in self.folder.glob("*.json")] if self.folder.exists() \
                 else []
             data = {"number": max(numbers, default=0) + 1, "branch": branch, "title": title,
@@ -121,7 +138,7 @@ class LocalHost(GitHost):
     def list_pull_requests(self, state: str = "all") -> list[PullRequest]:
         if not self.folder.exists():
             return []
-        pulls = [self._pull(json.loads(p.read_text(encoding="utf-8")))
+        pulls = [self._pull(_read(p))
                  for p in self.folder.glob("*.json")]
         return sorted((p for p in pulls if state == "all" or p.state == state),
                       key=lambda p: p.number)
@@ -134,7 +151,7 @@ class LocalHost(GitHost):
 
     def submit_review(self, number: int, event: ReviewEvent, body: str) -> None:
         account = self.current_account()
-        with file_lock(self.folder / ".lock", _LOCK_WAIT_SECONDS):
+        with file_lock(self.lock_path, _LOCK_WAIT_SECONDS):
             data = self._load(number)
             if data["state"] != "open":
                 raise RepoError("not_open", f"La proposition #{number} n'est plus ouverte.")
@@ -151,20 +168,20 @@ class LocalHost(GitHost):
 
     def add_comment(self, number: int, body: str) -> Comment:
         comment = Comment(self.current_account(), body, _now())
-        with file_lock(self.folder / ".lock", _LOCK_WAIT_SECONDS):
+        with file_lock(self.lock_path, _LOCK_WAIT_SECONDS):
             data = self._load(number)
             data["comments"].append(comment.to_dict())
             self._save(data)
         return comment
 
     def update_body(self, number: int, body: str) -> None:
-        with file_lock(self.folder / ".lock", _LOCK_WAIT_SECONDS):
+        with file_lock(self.lock_path, _LOCK_WAIT_SECONDS):
             data = self._load(number)
             data["body"] = body
             self._save(data)
 
     def close(self, number: int, reason: str) -> None:
-        with file_lock(self.folder / ".lock", _LOCK_WAIT_SECONDS):
+        with file_lock(self.lock_path, _LOCK_WAIT_SECONDS):
             data = self._load(number)
             if data["state"] != "open":
                 raise RepoError("not_open", f"La proposition #{number} n'est plus ouverte.")
@@ -175,7 +192,7 @@ class LocalHost(GitHost):
             self._save(data)
 
     def merge(self, number: int, head: str, title: str, message: str) -> str:
-        with file_lock(self.folder / ".lock", _LOCK_WAIT_SECONDS):
+        with file_lock(self.lock_path, _LOCK_WAIT_SECONDS):
             data = self._load(number)
             if data["state"] != "open":
                 raise RepoError("not_open", f"La proposition #{number} n'est plus ouverte.")

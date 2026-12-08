@@ -6,9 +6,11 @@ import os
 import threading
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
+from skifer_atlas.githost import local
 from skifer_atlas.githost.local import LocalHost
 
 
@@ -60,26 +62,59 @@ def test_remplacement_reessaie_et_nettoie_le_fichier_temporaire(tmp_path, monkey
     replace = os.replace
     attempts = 0
 
+    now = [0.0]
+    delays = []
+
+    def sleep(delay):
+        delays.append(delay)
+        now[0] += delay
+
+    monkeypatch.setattr(local, "time", SimpleNamespace(monotonic=lambda: now[0], sleep=sleep))
+
     def blocked_once(source, destination):
         nonlocal attempts
         attempts += 1
-        if attempts == 1:
+        if attempts <= 7:
             raise PermissionError("lecteur Windows")
         replace(source, destination)
 
     monkeypatch.setattr(os, "replace", blocked_once)
     host._save({"number": 1, "body": "nouveau"})
-    assert attempts == 2
+    assert attempts == 8
+    assert delays[:5] == pytest.approx([0.01, 0.02, 0.04, 0.08, 0.16])
     assert host._load(1)["body"] == "nouveau"
 
     def blocked(*_):
         raise PermissionError("lecteur Windows")
 
     monkeypatch.setattr(os, "replace", blocked)
+    start = now[0]
     with pytest.raises(PermissionError):
         host._save({"number": 1, "body": "échec"})
+    assert now[0] - start == pytest.approx(local._IO_RETRY_TIMEOUT_SECONDS)
     assert host._load(1)["body"] == "nouveau"
     assert not list(host.folder.glob("*.tmp"))
+
+
+def test_lectures_reessaient_une_erreur_de_partage(tmp_path, monkeypatch):
+    host = LocalHost(tmp_path / "depot.git")
+    host._save(_proposal())
+    read_text = Path.read_text
+    attempts = 0
+
+    def transient(path, *args, **kwargs):
+        nonlocal attempts
+        attempts += 1
+        if attempts in (1, 3):
+            raise PermissionError("remplacement en cours")
+        return read_text(path, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "read_text", transient)
+    monkeypatch.setattr(local, "time", SimpleNamespace(monotonic=lambda: 0, sleep=lambda _: None))
+    monkeypatch.setattr(LocalHost, "_head", lambda *_: "abc")
+    assert host._load(1)["number"] == 1
+    assert [pull.number for pull in host.list_pull_requests()] == [1]
+    assert attempts == 4
 
 
 def _proposal():
@@ -200,6 +235,7 @@ def test_deux_processus_conservent_les_avis(tmp_path):
 def test_deux_creations_simultanees_attribuent_des_numeros_distincts(tmp_path):
     bare = tmp_path / "depot.git"
     assert _two_processes(bare, "create") == {1, 2}
-    assert {path.name for path in (bare / "atlas" / "proposals").glob("*.json")} == {
+    assert {path.name for path in (bare / "atlas" / "proposals").iterdir()} == {
         "1.json", "2.json",
     }
+    assert (bare / "atlas" / "proposals.lock").is_file()
