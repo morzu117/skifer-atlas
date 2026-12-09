@@ -87,6 +87,8 @@ export default defineConfig({
         ATLAS_GITHUB_URL: "http://127.0.0.1:8792",
         ATLAS_GITHUB_API_URL: "http://127.0.0.1:8792",
         ATLAS_GITHUB_CLIENT_ID: "Iv1.atlas-test",
+        // Faux Entra (plan 0046) : la surcharge n'accepte qu'une boucle locale.
+        ATLAS_ENTRA_URL: "http://127.0.0.1:8788",
         // Aucun ATLAS_COMPARE_DATA : la comparaison doit demander l'OAuth.
       },
     },
@@ -147,6 +149,14 @@ export default defineConfig({
     {
       command: "uv run --project ../core python ../core/tests/connections/fake_bigquery.py 8789",
       url: "http://127.0.0.1:8789/health",
+      reuseExistingServer: false,
+      timeout: 120_000,
+    },
+    // Faux Entra ID (OAuth Microsoft de Fabric, plan 0046, ADR 0094) pour Mes connexions, lu par
+    // le serveur 8793 (ATLAS_ENTRA_URL). Retour OAuth sur 127.0.0.1:8020, comme les autres.
+    {
+      command: "uv run --project ../core python ../core/tests/connections/fake_entra.py 8788",
+      url: "http://127.0.0.1:8788/health",
       reuseExistingServer: false,
       timeout: 120_000,
     },

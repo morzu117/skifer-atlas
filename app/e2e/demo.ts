@@ -23,6 +23,10 @@ export const FAKE_SNOWFLAKE = "http://127.0.0.1:8794";
  * pages OAuth de Google sur le même hôte, secret du client attendu ci-dessous. */
 export const FAKE_BIGQUERY = "http://127.0.0.1:8789";
 export const BIGQUERY_CLIENT_SECRET = "secret-client";
+/** Faux Entra ID lancé par playwright.config.ts (core/tests/connections/fake_entra.py) : le
+ * serveur 8793 y envoie l'OAuth Microsoft de Fabric (ATLAS_ENTRA_URL). Jetons délivrés ci-dessous. */
+export const FAKE_ENTRA = "http://127.0.0.1:8788";
+export const ENTRA_TOKENS = ["access-fake", "refresh-fake"];
 export const SNOWFLAKE_KEY = join(process.env.ATLAS_E2E_DATA ?? "", "cles-snowflake", "svc_es.p8");
 export const SNOWFLAKE_PASSPHRASE = "demo-snowflake";
 

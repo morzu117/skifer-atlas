@@ -1,4 +1,8 @@
-"""Faux Entra local : autorisation PKCE, échange et rotation du jeton."""
+"""Faux Entra local : autorisation PKCE, échange et rotation du jeton.
+
+Lancé seul (`python fake_entra.py <port>`), il sert les parcours Playwright : `GET /health`,
+et `POST /__test__/configure` ({"error": "AADSTS…"} ou {}) pilote le refus de l'autorisation.
+"""
 import base64
 import hashlib
 import json
@@ -8,7 +12,7 @@ from urllib.parse import parse_qs, urlencode, urlparse
 
 
 class FakeEntra:
-    def __init__(self):
+    def __init__(self, port=0):
         self.challenges = {}
         self.requests = []
         self.error = None
@@ -19,7 +23,17 @@ class FakeEntra:
             def log_message(self, *args):
                 pass
 
+            def reply(self, status, data):
+                body = json.dumps(data).encode()
+                self.send_response(status)
+                self.send_header('Content-Type', 'application/json')
+                self.send_header('Content-Length', str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
             def do_GET(self):
+                if self.path == '/health':
+                    return self.reply(200, {'status': 'ok'})
                 query = {k: v[0] for k, v in parse_qs(urlparse(self.path).query).items()}
                 assert self.path.startswith('/') and urlparse(self.path).path.endswith('/oauth2/v2.0/authorize')
                 assert query['code_challenge_method'] == 'S256'
@@ -34,6 +48,11 @@ class FakeEntra:
                 self.end_headers()
 
             def do_POST(self):
+                if self.path == '/__test__/configure':
+                    # Pilotage du faux uniquement, jamais monté dans le serveur Atlas.
+                    raw = self.rfile.read(int(self.headers.get('Content-Length', '0')))
+                    parent.error = json.loads(raw or b'{}').get('error')
+                    return self.reply(200, {'configured': True})
                 assert urlparse(self.path).path.endswith('/oauth2/v2.0/token')
                 form = {k: v[0] for k, v in parse_qs(self.rfile.read(int(self.headers['Content-Length'])).decode()).items()}
                 parent.requests.append(form)
@@ -51,7 +70,7 @@ class FakeEntra:
                 self.end_headers()
                 self.wfile.write(body)
 
-        self.server = ThreadingHTTPServer(('127.0.0.1', 0), Handler)
+        self.server = ThreadingHTTPServer(('127.0.0.1', port), Handler)
         self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
         self.thread.start()
         self.url = f'http://127.0.0.1:{self.server.server_port}'
@@ -60,3 +79,11 @@ class FakeEntra:
         self.server.shutdown()
         self.server.server_close()
         self.thread.join()
+
+
+if __name__ == '__main__':
+    import sys
+
+    fake = FakeEntra(int(sys.argv[1]) if len(sys.argv) > 1 else 0)
+    print(fake.url, flush=True)
+    fake.thread.join()
