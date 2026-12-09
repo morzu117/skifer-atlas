@@ -720,7 +720,7 @@ function Row({ ws, connection: c, onChanged, onSelect }: { ws: Workspace; connec
       <button
         type="button"
         className={`btn btn-sm ${again ? "btn-primary" : "btn-secondary"}`}
-        aria-label={fabric ? "Se connecter avec Microsoft" : `${again ? "Reconnecter" : "Se connecter à"} ${label}`}
+        aria-label={fabric && !again ? `Se connecter avec Microsoft · ${c.access_point}` : `${again ? "Reconnecter" : "Se connecter à"} ${label}`}
         disabled={oauth.starting}
         onClick={() => {
           setMessage(null);
@@ -728,7 +728,7 @@ function Row({ ws, connection: c, onChanged, onSelect }: { ws: Workspace; connec
           else void oauth.connect();
         }}
       >
-        {fabric ? "Se connecter avec Microsoft" : again ? "Reconnecter" : "Se connecter"}
+        {again ? "Reconnecter" : fabric ? "Se connecter avec Microsoft" : "Se connecter"}
       </button>
     );
   }
@@ -845,6 +845,24 @@ export function toAccessPoint(draft: Draft, owner: string): AccessPointDraft {
   return point;
 }
 
+/** Même périmètre que la validation du serveur : SQL Fabric ou boucle locale. */
+function validFabricHost(value: string): boolean {
+  const host = value.trim();
+  if (!host) return false;
+  try {
+    const fullHost = host.includes("://") ? host : `https://${host}`;
+    if (!/^https?:\/\/[^/?#]+\/?$/i.test(fullHost)) return false;
+    const url = new URL(fullHost);
+    if (url.username || url.password) return false;
+    const local = url.hostname === "localhost" || url.hostname === "[::1]" || /^127(?:\.\d{1,3}){3}$/.test(url.hostname);
+    if (local) return true;
+    const authority = host.replace(/^[a-z]+:\/\//i, "").split(/[/?#]/)[0];
+    return url.protocol === "https:" && !authority.includes(":") && /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.datawarehouse\.fabric\.microsoft\.com$/.test(url.hostname);
+  } catch {
+    return false;
+  }
+}
+
 function NewAccessPoint({
   panelRef,
   editing,
@@ -892,8 +910,16 @@ function NewAccessPoint({
   const initialPoint = useRef(JSON.stringify(point, Object.keys(point).sort()));
   const unchanged = !!original && JSON.stringify(point, Object.keys(point).sort()) === initialPoint.current;
   const supported = platforms.find((p) => p.id === platform)?.supported ?? false;
-  const explainDraft = (reason: unknown): Explained => platform !== "bigquery" && reason instanceof ApiError && reason.code === "invalid_access_point"
-    ? { title: "L'opération a échoué", text: reason.message } : explain(reason);
+  const explainDraft = (reason: unknown): Explained => {
+    if (!(reason instanceof ApiError) || reason.code !== "invalid_access_point") return explain(reason);
+    const diagnostics = reason.issues.flatMap((issue) =>
+      typeof issue === "object" && issue !== null && "message" in issue && typeof issue.message === "string" && issue.message.trim()
+        ? [issue.message.trim()] : []);
+    return {
+      title: platform === "bigquery" ? "Point d'accès invalide" : "L'opération a échoué",
+      text: `${diagnostics.length ? diagnostics.join(" ") : reason.message} Corrigez les champs indiqués, puis réessayez.`,
+    };
+  };
   // Le point tel qu'il était au lancement : l'identifiant a pu être modifié depuis.
   const launched = useRef(point);
   const oauth = useOAuth(
@@ -912,7 +938,8 @@ function NewAccessPoint({
   const google = platform === "bigquery";
   const fabric = platform === "fabric";
   const guid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-  const fabricReady = !!draft.host.trim() && !!draft.database?.trim() && !!draft.schema.trim() && guid.test(draft.tenant_id?.trim() ?? "") && guid.test(draft.oauth_client_id?.trim() ?? "");
+  const fabricHostValid = validFabricHost(draft.host);
+  const fabricReady = fabricHostValid && !!draft.database?.trim() && !!draft.schema.trim() && guid.test(draft.tenant_id?.trim() ?? "") && guid.test(draft.oauth_client_id?.trim() ?? "");
   const projectValid = /^[a-z][a-z0-9-]{4,28}[a-z0-9]$/.test(draft.project?.trim() ?? "");
   const googleReady = projectValid && !!draft.oauth_client_id?.trim();
 
@@ -1014,17 +1041,17 @@ function NewAccessPoint({
               }}
             />
           </Field>
-          {!google && <Field label={fabric ? "Serveur SQL" : "Hôte"} id="ap-host" hint={fabric ? "Point de terminaison SQL du Warehouse ou du Lakehouse (étape 4 du mode opératoire)." : undefined}>
+          {!google && <Field label={fabric ? "Serveur SQL" : "Hôte"} id="ap-host" error={fabric && draft.host.trim() && !fabricHostValid ? "Indiquez un serveur SQL Fabric ou une boucle locale valide." : undefined} hint={fabric ? "Point de terminaison SQL du Warehouse ou du Lakehouse (étape 4 du mode opératoire)." : undefined}>
             <input
-              placeholder={snowflake ? "xy12345.eu-west-1.snowflakecomputing.com" : "adb-xxxx.azuredatabricks.net"}
+              placeholder={fabric ? "…datawarehouse.fabric.microsoft.com" : snowflake ? "xy12345.eu-west-1.snowflakecomputing.com" : "adb-xxxx.azuredatabricks.net"}
               value={draft.host}
               onChange={set("host")}
             />
           </Field>}
           {fabric && <>
-            <Field label="Base" id="ap-database" required hint="Nom du Warehouse ou du Lakehouse (étape 4 du mode opératoire)."><input aria-required="true" className="mono" value={draft.database ?? ""} onChange={set("database")} /></Field>
-            <Field label="ID de l'annuaire (locataire)" id="ap-tenant" required hint="GUID de l'annuaire, dans la vue d'ensemble Entra (étape 2.6)." error={draft.tenant_id && !guid.test(draft.tenant_id.trim()) ? "Format GUID attendu." : undefined}><input aria-required="true" className="mono" value={draft.tenant_id ?? ""} onChange={set("tenant_id")} /></Field>
-            <Field label="ID d'application (client)" id="ap-client" required hint="GUID de l'application Entra (étape 2.6 du mode opératoire)." error={draft.oauth_client_id && !guid.test(draft.oauth_client_id.trim()) ? "Format GUID attendu." : undefined}><input aria-required="true" className="mono" value={draft.oauth_client_id ?? ""} onChange={set("oauth_client_id")} /></Field>
+            <Field label="Base" id="ap-database" required hint="Nom du Warehouse ou du Lakehouse (étape 4 du mode opératoire)."><input aria-required="true" className="mono" placeholder="Warehouse ou Lakehouse" value={draft.database ?? ""} onChange={set("database")} /></Field>
+            <Field label="ID de l'annuaire (locataire)" id="ap-tenant" required hint="GUID de l'annuaire, dans la vue d'ensemble Entra (étape 2.6)." error={draft.tenant_id && !guid.test(draft.tenant_id.trim()) ? "Format GUID attendu." : undefined}><input aria-required="true" className="mono" placeholder="GUID" value={draft.tenant_id ?? ""} onChange={set("tenant_id")} /></Field>
+            <Field label="ID d'application (client)" id="ap-client" required hint="GUID de l'application Entra (étape 2.6 du mode opératoire)." error={draft.oauth_client_id && !guid.test(draft.oauth_client_id.trim()) ? "Format GUID attendu." : undefined}><input aria-required="true" className="mono" placeholder="GUID" value={draft.oauth_client_id ?? ""} onChange={set("oauth_client_id")} /></Field>
           </>}
           {google && <>
             <Field label="Projet" id="ap-project" required error={draft.project && !projectValid ? "De 6 à 30 caractères : minuscules, chiffres et tirets ; commence par une lettre et finit par une lettre ou un chiffre." : undefined}><input aria-required="true" className="mono" value={draft.project ?? ""} onChange={set("project")} /></Field>
@@ -1056,7 +1083,7 @@ function NewAccessPoint({
             </>
           )}
           <Field label={google ? "Jeu de données" : "Schéma"} id="ap-schema">
-            <input className="mono" placeholder={snowflake ? "BASE.SCHEMA" : "catalogue.schema"} value={draft.schema} onChange={set("schema")} />
+            <input className="mono" placeholder={fabric ? "finance" : snowflake ? "BASE.SCHEMA" : "catalogue.schema"} value={draft.schema} onChange={set("schema")} />
           </Field>
           <Field label="Fraîcheur" id="ap-freshness">
             <input placeholder="Quotidienne · 06:10" value={draft.freshness} onChange={set("freshness")} />

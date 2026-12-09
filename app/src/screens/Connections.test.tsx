@@ -1189,3 +1189,69 @@ it("Fabric : champs et GUID, ligne et modification", async () => {
   expect(screen.getByLabelText(/^Base/)).toHaveValue("lake");
   expect(screen.getByRole("button", { name: "Retirer le point d'accès fab-fr" })).toBeInTheDocument();
 });
+
+const FABRIC_PLATFORM = { id: "fabric", label: "Microsoft Fabric", supported: true };
+
+it("Fabric : exemples du panneau 10.6", async () => {
+  server([], ({ path }) => path.endsWith("/connections/platforms") ? { json: [...PLATFORMS, FABRIC_PLATFORM] } : undefined);
+  render(screenFor());
+  await userEvent.selectOptions(await screen.findByLabelText("Plateforme (autorisées par le référent)"), "fabric");
+  expect(screen.getByLabelText(/Serveur SQL/)).toHaveAttribute("placeholder", "…datawarehouse.fabric.microsoft.com");
+  expect(screen.getByLabelText(/^Base/)).toHaveAttribute("placeholder", "Warehouse ou Lakehouse");
+  expect(screen.getByLabelText(/^Schéma/)).toHaveAttribute("placeholder", "finance");
+  expect(screen.getByLabelText(/ID de l'annuaire/)).toHaveAttribute("placeholder", "GUID");
+  expect(screen.getByLabelText(/ID d'application/)).toHaveAttribute("placeholder", "GUID");
+});
+
+it("brouillon refusé : affiche les diagnostics et une consigne", async () => {
+  server([], ({ path }) => path.endsWith("/access-point-draft/test") ? { status: 422, json: { detail: { code: "invalid_access_point", message: "Le point d'accès est refusé.", issues: [{ message: "« host » doit désigner un serveur valide." }, { message: "« schema » est requis." }] } } } : undefined);
+  render(screenFor());
+  await userEvent.click(await screen.findByRole("button", { name: "Tester la connexion" }));
+  const alert = await screen.findByRole("alert");
+  expect(alert).toHaveTextContent("« host » doit désigner un serveur valide.");
+  expect(alert).toHaveTextContent("« schema » est requis.");
+  expect(alert).toHaveTextContent(/Corrigez/);
+});
+
+it("Fabric : le serveur est validé à la saisie", async () => {
+  server([], ({ path }) => path.endsWith("/connections/platforms") ? { json: [...PLATFORMS, FABRIC_PLATFORM] } : undefined);
+  render(screenFor());
+  await userEvent.selectOptions(await screen.findByLabelText("Plateforme (autorisées par le référent)"), "fabric");
+  await userEvent.type(screen.getByLabelText(/Serveur SQL/), "exemple.com");
+  expect(screen.getByText(/serveur SQL Fabric ou une boucle locale/)).toBeInTheDocument();
+});
+
+it("Fabric : les noms accessibles distinguent les points à connecter", async () => {
+  server([connection({ access_point: "fab-fr", platform: "fabric" }), connection({ access_point: "fab-de", platform: "fabric" })]);
+  render(screenFor());
+  expect(await screen.findByRole("button", { name: "Se connecter avec Microsoft · fab-fr" })).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Se connecter avec Microsoft · fab-de" })).toBeInTheDocument();
+});
+
+it("Fabric : une session expirée propose Reconnecter", async () => {
+  server([connection({ access_point: "fab-fr", platform: "fabric", my_access: "expired", auth: "oauth" })]);
+  render(screenFor());
+  const button = await screen.findByRole("button", { name: "Reconnecter Microsoft Fabric · fab-fr" });
+  expect(button).toHaveTextContent("Reconnecter");
+  expect(button).toHaveClass("btn-primary");
+});
+
+it("Fabric : accepte le serveur SQL et la boucle locale, refuse les adresses incorrectes", async () => {
+  server([], ({ path }) => path.endsWith("/connections/platforms") ? { json: [...PLATFORMS, FABRIC_PLATFORM] } : undefined);
+  render(screenFor());
+  await userEvent.selectOptions(await screen.findByLabelText("Plateforme (autorisées par le référent)"), "fabric");
+  fireEvent.change(screen.getByLabelText(/^Base/), { target: { value: "lake" } });
+  fireEvent.change(screen.getByLabelText(/^Schéma/), { target: { value: "finance" } });
+  fireEvent.change(screen.getByLabelText(/ID de l'annuaire/), { target: { value: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa" } });
+  fireEvent.change(screen.getByLabelText(/ID d'application/), { target: { value: "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb" } });
+  const host = screen.getByLabelText(/Serveur SQL/);
+  const button = screen.getByRole("button", { name: "Se connecter avec Microsoft" });
+  for (const value of ["sql.datawarehouse.fabric.microsoft.com", "https://sql.datawarehouse.fabric.microsoft.com/", "http://localhost:8000", "http://127.0.0.1:8000", "http://[::1]:8000"]) {
+    fireEvent.change(host, { target: { value } });
+    expect(button, value).toBeEnabled();
+  }
+  for (const value of ["example.com", "http://sql.datawarehouse.fabric.microsoft.com", "https://sql.datawarehouse.fabric.microsoft.com:443", "https://sql.datawarehouse.fabric.microsoft.com/path", "https://user@sql.datawarehouse.fabric.microsoft.com", "http://localhost:99999"]) {
+    fireEvent.change(host, { target: { value } });
+    expect(button, value).toBeDisabled();
+  }
+});
