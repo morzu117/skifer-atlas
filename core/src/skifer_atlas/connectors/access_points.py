@@ -43,9 +43,11 @@ vivent dans le registre local de l'utilisateur (`connectors/logins.py`).
 
 from __future__ import annotations
 
+import ipaddress
 import re
 from typing import Annotated, Any, Literal
 from urllib.parse import urlparse
+from uuid import UUID
 
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
@@ -62,6 +64,7 @@ _SNOWFLAKE_DOMAIN = ".snowflakecomputing.com"
 _DATABRICKS_ONLY = ("http_path", "warehouse_id", "oauth_client_id", "oauth_redirect_port")
 _BIGQUERY_ONLY = ("project", "location")
 _SNOWFLAKE_ONLY = ("warehouse_name", "role", "auth", "account")
+_FABRIC_ONLY = ("database", "tenant_id")
 _SNOWFLAKE_NAME = r"^[A-Za-z0-9_$.\-]+$"
 
 
@@ -73,6 +76,8 @@ class AccessPoint(_Model):
     id: Annotated[str, Field(pattern=r"^[a-z0-9][a-z0-9-]{1,63}$")]
     platform: Literal[PLATFORMS]
     host: str = Field(min_length=1)
+    database: Annotated[str, Field(min_length=1)] | None = None
+    tenant_id: str | None = None
     project: Annotated[str, Field(pattern=r"^[a-z][a-z0-9-]{4,28}[a-z0-9]$")] | None = None
     location: Annotated[str, Field(min_length=1)] | None = None
     http_path: str | None = None
@@ -92,6 +97,35 @@ class AccessPoint(_Model):
 
     @model_validator(mode="after")
     def _platform_fields(self) -> AccessPoint:
+        if self.platform == "fabric":
+            host = self.host if "://" in self.host else "https://" + self.host
+            url = urlparse(host)
+            try:
+                loopback = url.hostname == "localhost" or ipaddress.ip_address(url.hostname or "").is_loopback
+            except ValueError:
+                loopback = False
+            try:
+                port = url.port
+            except ValueError:
+                raise ValueError("« host » Fabric contient un port invalide.") from None
+            if (url.scheme not in ("http", "https") or not url.hostname or url.username
+                    or url.password or url.path not in ("", "/") or url.query or url.fragment
+                    or (not loopback and
+                        (url.scheme != "https" or port is not None or not
+                         re.fullmatch(r"[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.datawarehouse\.fabric\.microsoft\.com", url.hostname)))):
+                raise ValueError("« host » Fabric doit désigner un serveur SQL Fabric ou une boucle locale.")
+            for name in ("database", "tenant_id", "oauth_client_id"):
+                if not getattr(self, name):
+                    raise ValueError(f"« {name} » est requis pour un point d'accès Fabric.")
+            for name in ("tenant_id", "oauth_client_id"):
+                try:
+                    UUID(getattr(self, name))
+                except ValueError:
+                    raise ValueError(f"« {name} » doit être un GUID.") from None
+            for name in ("http_path", "warehouse_id", "oauth_redirect_port") + _SNOWFLAKE_ONLY + _BIGQUERY_ONLY:
+                if getattr(self, name) is not None:
+                    raise ValueError(f"« {name} » ne s'applique pas à un point d'accès fabric.")
+            return self
         url = urlparse(self.host)
         if url.path not in ("", "/") or url.query or url.username or not url.hostname:
             raise ValueError("« host » est une adresse sans chemin, ex. https://adb-1.2.net.")
@@ -105,7 +139,7 @@ class AccessPoint(_Model):
             if self.warehouse() is None:
                 raise ValueError("Un point d'accès Databricks désigne son SQL warehouse "
                                  "(« warehouse_id » ou « http_path »).")
-        foreign = {"databricks": _SNOWFLAKE_ONLY + _BIGQUERY_ONLY,
+        foreign = _FABRIC_ONLY + {"databricks": _SNOWFLAKE_ONLY + _BIGQUERY_ONLY,
                    "snowflake": _DATABRICKS_ONLY + _BIGQUERY_ONLY}.get(self.platform, ())
         for name in foreign:
             if getattr(self, name) is not None:

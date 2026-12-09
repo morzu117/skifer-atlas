@@ -18,6 +18,10 @@ dependencies = [
     "keyring>=25.0",
     "snowflake-connector-python>=5.1",
     "truststore>=0.10",
+    "python-tds==1.17.1",
+    "certifi>=2026.11.20",
+    "cryptography>=50.0.2",
+    "pyopenssl>=24.3",
 ]
 
 [project.scripts]
@@ -55,6 +59,7 @@ extend-exclude = ["tests/fixtures"]  # scripts et notebooks d'entrée de l'extra
 [tool.pytest.ini_options]
 markers = [
     "github: test réel contre GitHub (ATLAS_GITHUB_TEST_REPO), hors CI",
+    "fabric: test réel Fabric (ATLAS_FABRIC_*), hors CI",
     "databricks: test réel contre un SQL warehouse Databricks (ATLAS_DATABRICKS_*), hors CI",
     "snowflake: test réel contre un compte Snowflake (ATLAS_SNOWFLAKE_*), hors CI",
     "rest: test réel contre un point REST (ATLAS_REST_TEST_*), hors CI",

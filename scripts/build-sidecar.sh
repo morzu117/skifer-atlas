@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Empaquette le cœur Python en binaire autonome et le dépose là où Tauri l'attend
 # (plan 0019). Les options de PyInstaller sont dans core/skifer-atlas-server.spec.
+# La spec collecte aussi les sous-modules pytds du connecteur Fabric.
 # macOS, Windows (Git Bash) et Linux ; le binaire est construit pour la machine courante.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
