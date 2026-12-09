@@ -89,9 +89,6 @@ Mise à jour le 31 octobre 2026, après les plans 0019 à 0026. Cette liste regr
 - Libellés de l'administration, avec un référent (0017, 0023).
 - Attributs ajoutés au concept Commande de la démonstration sans changer sa version, pour la comparaison de Nordis ES (0022).
 
-**Développement** :
-- Route de révision d'une proposition, si l'écran en a besoin (0006).
-
 **Hors périmètre, à décider** :
 - Linux : binaire, Secret Service, installateur (0008, 0018, 0019).
 - Mise à jour automatique et canal de distribution (0019).
@@ -101,6 +98,7 @@ Mise à jour le 31 octobre 2026, après les plans 0019 à 0026. Cette liste regr
 - Rafraîchissement des jetons GitHub à durée limitée (0025).
 
 **Réglé** depuis la mise à jour précédente :
+- Révision et retrait d'une proposition depuis l'écran : « Modifier ma proposition », « Envoyer la révision », « Retirer la proposition » (0006).
 - Client OAuth « Skifer Atlas » sur GitHub, device flow activé, sans expiration des jetons : créé le 2 décembre 2026, son identifiant public est la variable du dépôt `ATLAS_GITHUB_CLIENT_ID`, fixée à la compilation des installateurs à partir de la 0.2.2 (0025, ADR 0081).
 - Seuils de comparaison 99 / 90 : validés par le propriétaire le 29 novembre 2026 (0015).
 - Rattachement interrompu (`origin` d'une autre adresse, publication partielle, commit d'identité déjà fusionné) impossible à corriger depuis Atlas : action « Réinitialiser le rattachement », locale, sans toucher au dépôt distant : plan 0034, ADR 0038.
