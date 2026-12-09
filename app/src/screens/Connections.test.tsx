@@ -1171,3 +1171,21 @@ it("affiche le nom de l’entité du point d’accès", async () => {
   server(); render(screenFor(workspace({ entity_labels: { "nordis-de": "Nordis Allemagne" } })));
   expect(await screen.findByText(/Nordis Allemagne ·/)).toBeInTheDocument();
 });
+
+
+it("Fabric : champs et GUID, ligne et modification", async () => {
+  const declaration = { id: "fab-fr", platform: "fabric", host: "https://sql.datawarehouse.fabric.microsoft.com", database: "lake", schema: "finance", tenant_id: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa", oauth_client_id: "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb", owner: "claire.m", entity: "nordis-fr" };
+  server([connection({ access_point: "fab-fr", platform: "fabric", declaration })], ({ path }) => path.endsWith("/connections/platforms") ? { json: [...PLATFORMS, { id: "fabric", label: "Microsoft Fabric", supported: true }] } : undefined);
+  render(screenFor());
+  expect(await screen.findByText(/OAuth Entra/)).toBeInTheDocument();
+  await userEvent.selectOptions(await screen.findByLabelText("Plateforme (autorisées par le référent)"), "fabric");
+  expect(screen.getByText(/Point de terminaison SQL du Warehouse/)).toBeInTheDocument();
+  await userEvent.type(screen.getByLabelText(/ID de l'annuaire/), "invalide");
+  expect(screen.getByText("Format GUID attendu.")).toBeInTheDocument();
+  expect(screen.getAllByRole("button", { name: "Se connecter avec Microsoft" }).at(-1)).toBeDisabled();
+  await userEvent.click(screen.getByRole("button", { name: "Modifier le point d'accès fab-fr" }));
+  expect(screen.getByLabelText(/ID de l'annuaire/)).toHaveValue(declaration.tenant_id);
+  expect(screen.getByLabelText(/ID d'application/)).toHaveValue(declaration.oauth_client_id);
+  expect(screen.getByLabelText(/^Base/)).toHaveValue("lake");
+  expect(screen.getByRole("button", { name: "Retirer le point d'accès fab-fr" })).toBeInTheDocument();
+});

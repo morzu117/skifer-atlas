@@ -205,6 +205,7 @@ Tout nœud porte un libellé et une note facultative (« pourquoi ce nœud »).
 - Retirer ouvre un panneau de confirmation, avec justification obligatoire et bouton danger « Proposer le retrait ». Il explique que les tokens locaux seront effacés après fusion. Les deux panneaux montrent le lien vers la proposition ouverte.
 - Ligne REST : libellé « API REST », aucune action de connexion, renvoi vers `atlas rest-key`, « Retirer la clé » pour une clé au coffre et mention de la variable pour une clé d'environnement ; la saisie de la clé dans l'app vient avec le plan suivant (ADR 0054).
 - Panneau 340 px « Nouveau point d'accès » : plateforme (limitée aux plateformes autorisées), hôte, schéma, entité, « S'authentifier avec OAuth » (primaire, lance le flux natif), « Tester la connexion ».
+- Fabric dans Connexions : le panneau demande serveur SQL, base, schéma, entité ou Groupe, ID de l'annuaire et ID d'application (GUID), avec les aides du mode opératoire et l'action « Se connecter avec Microsoft ». La ligne porte « Microsoft Fabric · OAuth Entra » ; la révocation indique que seul le coffre local est effacé. Modification et retrait suivent le même parcours que les autres points.
 - BigQuery demande le secret du client OAuth Google dans un champ masqué, sur le motif de la passphrase Snowflake ; ce champ ne figure pas dans la maquette.
 - Jamais de champ pour saisir un token à la main.
 

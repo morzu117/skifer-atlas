@@ -352,7 +352,7 @@ export type Connection = {
 
 /** `status` d'un flux OAuth : pending, connected, failed ou expired (5 minutes). */
 export type ConnectionStatus = Connection & {
-  flow: { status: "pending" | "connected" | "failed" | "expired"; error: string | null } | null;
+  flow: { status: "pending" | "connected" | "failed" | "expired"; error: string | null; error_code?: string | null } | null;
   error: { code: string; message: string } | null;
 };
 
@@ -378,6 +378,8 @@ export type AccessPointDraft = {
   host: string;
   project?: string;
   location?: string;
+  database?: string;
+  tenant_id?: string;
   oauth_client_id?: string;
   oauth_redirect_port?: number;
   warehouse_id?: string;

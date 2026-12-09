@@ -3,6 +3,14 @@ import { ApiError } from "./api";
 import { explain, explainComparisonError } from "./messages";
 
 describe("explain", () => {
+  it.each([
+    ["aadsts650052", "Étape 3"], ["aadsts500113", "Étape 2.2"],
+    ["aadsts7000218", "Étape 2.3"], ["aadsts65001", "Étape 2.5"],
+    ["aadsts700016", "Étape 2.6"],
+  ])("traduit %s avec le mode opératoire", (code, step) => {
+    expect(explain(new ApiError(400, code, "refus")).text).toContain(step);
+    expect(explain(new ApiError(400, code, "refus")).text).toContain("mode opératoire");
+  });
   it.each(["no_access_point", "ambiguous_access_point"])("conserve le détail du choix de point : %s", (code) => {
     const detail = "Entité ou Groupe : point-un, point-deux.";
     expect(explain(new ApiError(422, code, detail)).text).toBe(detail);

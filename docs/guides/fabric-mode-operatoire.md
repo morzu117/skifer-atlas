@@ -61,6 +61,7 @@ Puis cliquez sur « Se connecter avec Microsoft » : le navigateur s'ouvre, l'ut
 | AADSTS500113 (No reply address is registered) | La plateforme « Applications mobiles et de bureau » ou `http://localhost` manque | Étape 2.2 |
 | AADSTS7000218 (client_assertion or client_secret) | « Autoriser les flux clients publics » est à Non | Étape 2.3 |
 | AADSTS65001 (consent) | Consentement refusé ou réservé aux administrateurs | Étape 2.5 |
+| AADSTS700016 (application not found) | ID d’application ou d’annuaire incorrect | Étape 2.6 |
 | Le serveur ne répond pas sur le port 1433 | Pare-feu ou proxy de l'entreprise | Ouvrir le port 1433 sortant (étape 1) |
 | Accès refusé à la base | Le compte n'a pas accès au workspace ou à l'élément | Donner au moins le rôle Viewer dans Fabric |
 
