@@ -152,7 +152,8 @@ def test_oauth_complet_sans_socket(monkeypatch, echec):
     callback.do_GET()
     if echec:
         assert flow.status == "failed" and "Trousseau" in flow.error
-        assert connections._flow("nordis", point) == {"status": "failed", "error": flow.error}
+        assert connections._flow("nordis", point) == {
+            "status": "failed", "error": flow.error, "error_code": "vault_unavailable"}
         assert "secret" not in flow.error
         assert reponses[0][0] == 502
     else:

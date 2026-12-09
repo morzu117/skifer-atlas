@@ -135,7 +135,7 @@ function useOAuth(
           setFlow({ kind: "connected" });
           latest.current.onConnected();
         } else if (state.flow?.status === "failed" || state.flow?.status === "expired") {
-          setFlow({ kind: "failed", error: { title: "Connexion échouée", text: state.flow.error ?? "La plateforme a refusé la connexion." } });
+          setFlow({ kind: "failed", error: state.flow.error_code?.startsWith("aadsts") ? explain(new ApiError(400, state.flow.error_code, state.flow.error ?? "")) : { title: "Connexion échouée", text: state.flow.error ?? "La plateforme a refusé la connexion." } });
         }
       } catch {
         // la prochaine relecture dira
@@ -614,6 +614,7 @@ function Row({ ws, connection: c, onChanged, onSelect }: { ws: Workspace; connec
   );
   const snowflake = c.platform === "snowflake";
   const google = c.platform === "bigquery";
+  const fabric = c.platform === "fabric";
   const declarationError = oauth.flow.kind === "failed" && (oauth.flow.code === "oauth_client_required" || oauth.flow.code === "invalid_access_point");
   const secretRequired = oauth.flow.kind === "failed" && oauth.flow.code === "client_secret_required";
   const mode = c.auth_mode === "keypair" ? "keypair" : "sso";
@@ -642,7 +643,7 @@ function Row({ ws, connection: c, onChanged, onSelect }: { ws: Workspace; connec
     try {
       const done = await api.revokeConnection(ws.id, c.access_point);
       oauth.reset();
-      setMessage({ text: c.platform === "rest" ? "Clé retirée du coffre." : done.remote_revoked ? `Accès révoqué, ici et chez ${name}.` : "Accès retiré du coffre.", tone: "ok" });
+      setMessage({ text: c.platform === "rest" ? "Clé retirée du coffre." : done.remote_revoked ? `Accès révoqué, ici et chez ${name}.` : fabric ? "Accès retiré du coffre local ; le jeton Microsoft ne peut pas être révoqué ici." : "Accès retiré du coffre.", tone: "ok" });
       onChanged();
     } catch (reason) {
       setMessage({ text: explain(reason).text, tone: "bad" });
@@ -719,7 +720,7 @@ function Row({ ws, connection: c, onChanged, onSelect }: { ws: Workspace; connec
       <button
         type="button"
         className={`btn btn-sm ${again ? "btn-primary" : "btn-secondary"}`}
-        aria-label={`${again ? "Reconnecter" : "Se connecter à"} ${label}`}
+        aria-label={fabric && !again ? `Se connecter avec Microsoft · ${c.access_point}` : `${again ? "Reconnecter" : "Se connecter à"} ${label}`}
         disabled={oauth.starting}
         onClick={() => {
           setMessage(null);
@@ -727,7 +728,7 @@ function Row({ ws, connection: c, onChanged, onSelect }: { ws: Workspace; connec
           else void oauth.connect();
         }}
       >
-        {again ? "Reconnecter" : "Se connecter"}
+        {again ? "Reconnecter" : fabric ? "Se connecter avec Microsoft" : "Se connecter"}
       </button>
     );
   }
@@ -737,7 +738,7 @@ function Row({ ws, connection: c, onChanged, onSelect }: { ws: Workspace; connec
       <td>
         <strong>{name}</strong>
         <span className="connections-sub">
-          {entityLabel(ws, c.entity)} · {c.platform === "rest" ? AUTHS.apikey : google ? "OAuth Google" : c.auth ? AUTHS[c.auth] : c.supported ? AUTHS[c.auth_mode ?? "oauth"] : "bientôt"}
+          {entityLabel(ws, c.entity)} · {c.platform === "rest" ? AUTHS.apikey : google ? "OAuth Google" : fabric ? "OAuth Entra" : c.auth ? AUTHS[c.auth] : c.supported ? AUTHS[c.auth_mode ?? "oauth"] : "bientôt"}
         </span>
       </td>
       <td className="mono">{c.schema ?? "—"}</td>
@@ -794,6 +795,8 @@ type Draft = {
   account: string;
   project?: string;
   location?: string;
+  database?: string;
+  tenant_id?: string;
   oauth_client_id?: string;
 };
 
@@ -831,10 +834,33 @@ export function toAccessPoint(draft: Draft, owner: string): AccessPointDraft {
     if (draft.location?.trim()) point.location = draft.location.trim();
     if (draft.oauth_client_id?.trim()) point.oauth_client_id = draft.oauth_client_id.trim();
   }
+  if (draft.platform === "fabric") {
+    if (draft.database?.trim()) point.database = draft.database.trim();
+    if (draft.tenant_id?.trim()) point.tenant_id = draft.tenant_id.trim();
+    if (draft.oauth_client_id?.trim()) point.oauth_client_id = draft.oauth_client_id.trim();
+  }
   if (draft.schema.trim()) point.schema = draft.schema.trim();
   if (draft.entity) point.entity = draft.entity;
   if (draft.freshness.trim()) point.freshness = draft.freshness.trim();
   return point;
+}
+
+/** Même périmètre que la validation du serveur : SQL Fabric ou boucle locale. */
+function validFabricHost(value: string): boolean {
+  const host = value.trim();
+  if (!host) return false;
+  try {
+    const fullHost = host.includes("://") ? host : `https://${host}`;
+    if (!/^https?:\/\/[^/?#]+\/?$/i.test(fullHost)) return false;
+    const url = new URL(fullHost);
+    if (url.username || url.password) return false;
+    const local = url.hostname === "localhost" || url.hostname === "[::1]" || /^127(?:\.\d{1,3}){3}$/.test(url.hostname);
+    if (local) return true;
+    const authority = host.replace(/^[a-z]+:\/\//i, "").split(/[/?#]/)[0];
+    return url.protocol === "https:" && !authority.includes(":") && /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.datawarehouse\.fabric\.microsoft\.com$/.test(url.hostname);
+  } catch {
+    return false;
+  }
 }
 
 function NewAccessPoint({
@@ -863,7 +889,7 @@ function NewAccessPoint({
     warehouse: original.warehouse_id ?? original.http_path ?? original.warehouse ?? "",
     schema: original.schema ?? "", entity: original.entity ?? "", freshness: original.freshness ?? "",
     role: original.role ?? "", auth: original.auth ?? "sso", account: original.account ?? "",
-    project: original.project ?? "", location: original.location ?? "", oauth_client_id: original.oauth_client_id ?? "",
+    project: original.project ?? "", location: original.location ?? "", database: original.database ?? "", tenant_id: original.tenant_id ?? "", oauth_client_id: original.oauth_client_id ?? "",
   } : EMPTY_DRAFT);
   const [keyStored, setKeyStored] = useState(false);
   const [entityTouched, setEntityTouched] = useState(!!editing);
@@ -879,13 +905,21 @@ function NewAccessPoint({
   const id = idTouched ? draft.id : suggestedId(platform, entity);
   const editable = toAccessPoint({ ...draft, platform, entity, id }, original?.owner ?? ws.account);
   const preserved = { ...original };
-  for (const key of ["entity", "schema", "freshness", "warehouse_id", "http_path", "warehouse", "role", "auth", "account", "project", "location", "oauth_client_id"] as const) delete preserved[key];
+  for (const key of ["entity", "schema", "freshness", "warehouse_id", "http_path", "warehouse", "role", "auth", "account", "project", "location", "database", "tenant_id", "oauth_client_id"] as const) delete preserved[key];
   const point = { ...preserved, ...editable, ...(original?.platform === "bigquery" ? { host: original.host } : {}) };
   const initialPoint = useRef(JSON.stringify(point, Object.keys(point).sort()));
   const unchanged = !!original && JSON.stringify(point, Object.keys(point).sort()) === initialPoint.current;
   const supported = platforms.find((p) => p.id === platform)?.supported ?? false;
-  const explainDraft = (reason: unknown): Explained => platform !== "bigquery" && reason instanceof ApiError && reason.code === "invalid_access_point"
-    ? { title: "L'opération a échoué", text: reason.message } : explain(reason);
+  const explainDraft = (reason: unknown): Explained => {
+    if (!(reason instanceof ApiError) || reason.code !== "invalid_access_point") return explain(reason);
+    const diagnostics = reason.issues.flatMap((issue) =>
+      typeof issue === "object" && issue !== null && "message" in issue && typeof issue.message === "string" && issue.message.trim()
+        ? [issue.message.trim()] : []);
+    return {
+      title: platform === "bigquery" ? "Point d'accès invalide" : "L'opération a échoué",
+      text: `${diagnostics.length ? diagnostics.join(" ") : reason.message} Corrigez les champs indiqués, puis réessayez.`,
+    };
+  };
   // Le point tel qu'il était au lancement : l'identifiant a pu être modifié depuis.
   const launched = useRef(point);
   const oauth = useOAuth(
@@ -902,6 +936,10 @@ function NewAccessPoint({
     [ws.id, draftRevision, keyStored, declared?.id, oauth.flow.kind]);
   const snowflake = platform === "snowflake";
   const google = platform === "bigquery";
+  const fabric = platform === "fabric";
+  const guid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  const fabricHostValid = validFabricHost(draft.host);
+  const fabricReady = fabricHostValid && !!draft.database?.trim() && !!draft.schema.trim() && guid.test(draft.tenant_id?.trim() ?? "") && guid.test(draft.oauth_client_id?.trim() ?? "");
   const projectValid = /^[a-z][a-z0-9-]{4,28}[a-z0-9]$/.test(draft.project?.trim() ?? "");
   const googleReady = projectValid && !!draft.oauth_client_id?.trim();
 
@@ -1003,13 +1041,18 @@ function NewAccessPoint({
               }}
             />
           </Field>
-          {!google && <Field label="Hôte" id="ap-host">
+          {!google && <Field label={fabric ? "Serveur SQL" : "Hôte"} id="ap-host" error={fabric && draft.host.trim() && !fabricHostValid ? "Indiquez un serveur SQL Fabric ou une boucle locale valide." : undefined} hint={fabric ? "Point de terminaison SQL du Warehouse ou du Lakehouse (étape 4 du mode opératoire)." : undefined}>
             <input
-              placeholder={snowflake ? "xy12345.eu-west-1.snowflakecomputing.com" : "adb-xxxx.azuredatabricks.net"}
+              placeholder={fabric ? "…datawarehouse.fabric.microsoft.com" : snowflake ? "xy12345.eu-west-1.snowflakecomputing.com" : "adb-xxxx.azuredatabricks.net"}
               value={draft.host}
               onChange={set("host")}
             />
           </Field>}
+          {fabric && <>
+            <Field label="Base" id="ap-database" required hint="Nom du Warehouse ou du Lakehouse (étape 4 du mode opératoire)."><input aria-required="true" className="mono" placeholder="Warehouse ou Lakehouse" value={draft.database ?? ""} onChange={set("database")} /></Field>
+            <Field label="ID de l'annuaire (locataire)" id="ap-tenant" required hint="GUID de l'annuaire, dans la vue d'ensemble Entra (étape 2.6)." error={draft.tenant_id && !guid.test(draft.tenant_id.trim()) ? "Format GUID attendu." : undefined}><input aria-required="true" className="mono" placeholder="GUID" value={draft.tenant_id ?? ""} onChange={set("tenant_id")} /></Field>
+            <Field label="ID d'application (client)" id="ap-client" required hint="GUID de l'application Entra (étape 2.6 du mode opératoire)." error={draft.oauth_client_id && !guid.test(draft.oauth_client_id.trim()) ? "Format GUID attendu." : undefined}><input aria-required="true" className="mono" placeholder="GUID" value={draft.oauth_client_id ?? ""} onChange={set("oauth_client_id")} /></Field>
+          </>}
           {google && <>
             <Field label="Projet" id="ap-project" required error={draft.project && !projectValid ? "De 6 à 30 caractères : minuscules, chiffres et tirets ; commence par une lettre et finit par une lettre ou un chiffre." : undefined}><input aria-required="true" className="mono" value={draft.project ?? ""} onChange={set("project")} /></Field>
             <Field label="Emplacement" id="ap-location"><input className="mono" value={draft.location ?? ""} onChange={set("location")} /></Field>
@@ -1040,7 +1083,7 @@ function NewAccessPoint({
             </>
           )}
           <Field label={google ? "Jeu de données" : "Schéma"} id="ap-schema">
-            <input className="mono" placeholder={snowflake ? "BASE.SCHEMA" : "catalogue.schema"} value={draft.schema} onChange={set("schema")} />
+            <input className="mono" placeholder={fabric ? "finance" : snowflake ? "BASE.SCHEMA" : "catalogue.schema"} value={draft.schema} onChange={set("schema")} />
           </Field>
           <Field label="Fraîcheur" id="ap-freshness">
             <input placeholder="Quotidienne · 06:10" value={draft.freshness} onChange={set("freshness")} />
@@ -1066,11 +1109,11 @@ function NewAccessPoint({
             }}
           />
         ) : (
-          <button type="button" className="btn btn-primary" disabled={!supported || oauth.flow.kind === "waiting" || oauth.starting} onClick={() => void oauth.connect()}>
-            {connected ? "Reconnecter avec OAuth" : "S'authentifier avec OAuth"}
+          <button type="button" className="btn btn-primary" disabled={!supported || (fabric && !fabricReady) || oauth.flow.kind === "waiting" || oauth.starting} onClick={() => void oauth.connect()}>
+            {fabric ? "Se connecter avec Microsoft" : connected ? "Reconnecter avec OAuth" : "S'authentifier avec OAuth"}
           </button>
         )}
-        <button type="button" className="btn btn-secondary" disabled={!supported || busy || (google && !googleReady)} onClick={() => void runTest()}>
+        <button type="button" className="btn btn-secondary" disabled={!supported || busy || (google && !googleReady) || (fabric && !fabricReady)} onClick={() => void runTest()}>
           Tester la connexion
         </button>
         {oauth.flow.kind === "waiting" && (
@@ -1121,7 +1164,7 @@ function NewAccessPoint({
           <label htmlFor="ap-justification">Justification</label>
           <textarea id="ap-justification" rows={2} value={justification} onChange={(event) => setJustification(event.target.value)} />
         </div>
-        <button type="submit" className="btn btn-neutral" disabled={busy || !justification.trim() || (google && !googleReady) || unchanged}>
+        <button type="submit" className="btn btn-neutral" disabled={busy || !justification.trim() || (google && !googleReady) || (fabric && !fabricReady) || unchanged}>
           {editing ? "Proposer la modification" : "Proposer le point d'accès"}
         </button>
         <p className="field-hint">La déclaration passe par une proposition sur access_points.yaml, validée par un référent d'espace.</p>

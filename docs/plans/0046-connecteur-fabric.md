@@ -131,3 +131,12 @@ redirection pour servir surtout à tester le faux lui-même. La sonde réelle ho
 exécute les fixtures chargées avec DuckDB sous forme de sous-requêtes inline, sans
 créer ni modifier d'objet sur le point SQL Lakehouse en lecture seule. L'outil OAuth
 transmet son jeton uniquement à la commande enfant dans son environnement.
+
+### Point 3 — OAuth Entra et écrans
+
+Le flux Entra réutilise la gestion des retours OAuth et du port 8020, avec PKCE S256,
+client public sans secret, sélection du compte et scope Azure SQL. Le coffre lie le jeton
+à l'espace, au point, au serveur, au tenant et au client ; la révocation est locale. Une
+surcharge d'URL réservée à la boucle locale permet les tests avec un faux Entra. Les cinq
+codes AADSTS donnent la cause et l'étape du mode opératoire. Le panneau Fabric et les
+propositions de modification et de retrait reprennent les champs du point d'accès.

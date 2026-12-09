@@ -95,6 +95,7 @@ a{color:#1C4F4D}a:hover{color:#297E76}
               <td style="padding: 14px 16px;"><span style="display: inline-flex; align-items: center; gap: 6px; color: #5B7470; font-weight: 600;"><span style="width: 10px; height: 10px; border-radius: 50%; background: #D6E3E0;"></span>Jamais connecté</span></td>
               <td style="padding: 14px 16px;"><div style="display: flex; gap: 6px;"><button style="min-height: 36px; padding: 0 10px; border-radius: 8px; border: 1px solid #1C4F4D; background: #FFFFFF; color: #1C4F4D; font-family: inherit; font-size: 12px; font-weight: 600; cursor: pointer;">Se connecter</button></div></td>
             </tr>
+            <tr><td>Microsoft Fabric<br><span>Nordis France · OAuth Entra</span></td><td>finance</td><td>Claire M.</td><td>—</td><td>Jamais connecté</td><td><button>Se connecter avec Microsoft</button></td></tr>
           </tbody>
         </table>
         <div style="padding: var(--atlas-space-3);">
@@ -105,6 +106,18 @@ a{color:#1C4F4D}a:hover{color:#297E76}
 
       <aside style="flex: 1 1 300px; max-width: 340px; display: flex; flex-direction: column; gap: 14px; padding: 20px; background: #FFFFFF; border: 1px solid #D6E3E0; border-radius: 12px; box-sizing: border-box;">
         <span style="font-size: 12px; text-transform: uppercase; letter-spacing: 0.06em; color: #5B7470; font-weight: 600;">Nouveau point d'accès</span>
+        <section aria-label="Champs Microsoft Fabric" style="display: grid; gap: var(--atlas-space-2);">
+          <strong>Microsoft Fabric</strong>
+          <label>Serveur SQL <input placeholder="…datawarehouse.fabric.microsoft.com"></label>
+          <label>Base <input placeholder="Warehouse ou Lakehouse"></label>
+          <label>Schéma <input placeholder="finance"></label>
+          <label>Entité <select><option>Groupe</option><option>Nordis France</option></select></label>
+          <label>ID de l'annuaire (locataire) <input placeholder="GUID"></label>
+          <label>ID d'application (client) <input placeholder="GUID"></label>
+          <span>Les identifiants figurent dans la vue d'ensemble Entra (étape 2.6 du mode opératoire).</span>
+          <button>Se connecter avec Microsoft</button>
+          <span>La révocation retire le jeton du coffre local.</span>
+        </section>
         <label style="display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: #5B7470;">Plateforme (autorisées par le référent)
           <select style="min-height: 40px; padding: 0 10px; border: 1px solid #D6E3E0; border-radius: 8px; background: #FFFFFF; font-family: inherit; font-size: 14px; color: #14302F;"><option>Databricks</option><option>Snowflake</option><option>BigQuery</option></select>
         </label>

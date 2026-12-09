@@ -27,6 +27,7 @@ from .connectors.access_points import FILE, AccessPoint, parse_access_points
 from .connectors.base import MAX_ROWS, QUERY_TIMEOUT, AuthRejected, Connector, QueryResult
 from .connectors.bigquery import BigQueryConnector
 from .connectors.databricks import DatabricksConnector
+from .connectors.fabric import FabricConnector
 from .connectors.logins import Login
 from .connectors.rest_access_points import FILE as REST_FILE
 from .connectors.rest_access_points import RestAccessPoint, parse_rest_access_points
@@ -37,7 +38,7 @@ from .repo.layout import read_governance
 from .vault import Credential, Vault
 from .workspaces import repo_dir
 
-SUPPORTED_PLATFORMS = ("databricks", "snowflake", "bigquery", "rest")
+SUPPORTED_PLATFORMS = ("databricks", "snowflake", "bigquery", "fabric", "rest")
 # Ordre des verrous, toujours : registre des flux (`Flows`/`SsoFlows`), puis verrou du flux, puis
 # `_draft_lock`. On ne prend jamais un verrou de registre en tenant `_draft_lock` : le retour du
 # navigateur tient celui de son flux et attend `_draft_lock` dans `store`.
@@ -149,9 +150,15 @@ def _memory_only(workspace_id: str, point: AccessPoint, credential: Credential) 
     return credential.kind == "sso" and not credential.access_token
 
 
+def _credential_host(point: AccessPoint) -> str:
+    if point.platform == "fabric":
+        return f"{point.base_url}|{point.tenant_id}|{point.oauth_client_id}"
+    return point.base_url
+
+
 def _bound_to(point: AccessPoint, credential: Credential) -> bool:
     """Une ancienne entrée sans hôte ne peut pas être envoyée à un hôte inconnu."""
-    return credential.host == point.base_url
+    return credential.host == _credential_host(point)
 
 
 def _host_mismatch(point: AccessPoint) -> RepoError:
@@ -256,7 +263,12 @@ def draft_point(workspace_id: str, raw: dict) -> AccessPoint:
 def _flow(workspace_id: str, point: AccessPoint) -> dict | None:
     flows = SSO_FLOWS if point.platform == "snowflake" else oauth.FLOWS
     flow = flows.last((workspace_id, point.id))
-    return None if flow is None else {"status": flow.status, "error": flow.error}
+    if flow is None:
+        return None
+    result = {"status": flow.status, "error": flow.error}
+    if code := getattr(flow, "error_code", None):
+        result["error_code"] = code
+    return result
 
 
 def status(workspace_id: str, access_point_id: str, vault: Vault | None = None) -> dict:
@@ -425,7 +437,7 @@ def _authorize(workspace_id: str, point: AccessPoint, vault: Vault | None,
                client_secret: str | None = None) -> dict:
     if point.platform == "snowflake":
         return _authorize_sso(workspace_id, point, vault, user, draft)
-    if point.platform not in ("databricks", "bigquery"):
+    if point.platform not in ("databricks", "bigquery", "fabric"):
         raise RepoError("platform_not_supported", f"OAuth n'est pas encore pris en charge "
                         f"pour « {point.platform} ».")
     vault = vault or Vault()
@@ -440,12 +452,14 @@ def _authorize(workspace_id: str, point: AccessPoint, vault: Vault | None,
                                            existing.client_id == client_id else None)
         if not client_secret or not client_secret.strip():
             raise RepoError("client_secret_required", "Saisir le secret du client OAuth Google.")
+    if point.platform == "fabric":
+        client_secret = None
     key = (workspace_id, point.id)
     generation = _flow_generation(workspace_id)
     attempt = _new_draft_attempt(key) if draft else None
 
     def store(credential: Credential) -> None:
-        credential.host = point.base_url
+        credential.host = _credential_host(point)
 
         def save() -> None:
             if draft:
@@ -466,8 +480,8 @@ def store_personal_token(workspace_id: str, access_point_id: str, token: str,
                          expires_at: float | None = None, vault: Vault | None = None) -> dict:
     """Repli : le token personnel va droit au coffre, et n'en ressort jamais."""
     point = access_point(workspace_id, access_point_id)
-    if point.platform == "bigquery":
-        raise RepoError("wrong_auth_mode", "BigQuery s’authentifie par OAuth.")
+    if point.platform in ("bigquery", "fabric"):
+        raise RepoError("wrong_auth_mode", "Cette plateforme s’authentifie par OAuth.")
     token = token.strip()
     if not token or any(c.isspace() for c in token):
         raise RepoError("invalid_token", "Token personnel vide ou mal formé.")
@@ -538,7 +552,7 @@ def _refresh(workspace_id: str, point: AccessPoint, credential: Credential,
             current.rejected = True
             vault.put(workspace_id, point.id, current)
             raise RepoError("access_expired", "Session expirée : se reconnecter.") from None
-        renewed.host = point.base_url
+        renewed.host = _credential_host(point)
         vault.put(workspace_id, point.id, renewed)
         return renewed
 
@@ -615,6 +629,8 @@ def store_api_key(workspace_id: str, access_point_id: str, key: str,
 
 
 def _connector(workspace_id: str, point: AccessPoint, credential: Credential) -> Connector:
+    if point.platform == "fabric":
+        return FabricConnector(point, credential.access_token)
     if point.platform == "bigquery":
         return BigQueryConnector(point, credential.access_token)
     if point.platform == "databricks":

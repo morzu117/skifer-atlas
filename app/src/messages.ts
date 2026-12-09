@@ -6,6 +6,11 @@ export type Explained = { title: string; text: string; action?: "reconnect" };
 
 // Codes d'erreur du serveur traduits pour l'utilisateur : ce qui s'est passé, et quoi faire.
 const KNOWN: Record<string, Explained> = {
+  aadsts650052: { title: "Principal Azure SQL Database absent", text: "Étape 3 du mode opératoire : créer le principal de service Azure SQL Database." },
+  aadsts500113: { title: "URI de redirection absente", text: "Étape 2.2 du mode opératoire : ajouter la plateforme Applications mobiles et de bureau avec http://localhost." },
+  aadsts7000218: { title: "Flux clients publics désactivés", text: "Étape 2.3 du mode opératoire : autoriser les flux clients publics." },
+  aadsts65001: { title: "Consentement requis ou refusé", text: "Étape 2.5 du mode opératoire : accorder le consentement nécessaire." },
+  aadsts700016: { title: "Application introuvable dans le tenant", text: "Étape 2.6 du mode opératoire : vérifier les ID d'application et de l'annuaire." },
   confirmation_required: { title: "Confirmation nécessaire", text: "Tapez le nom exact de l'espace pour confirmer." },
   workspace_busy: { title: "Espace en cours d'utilisation", text: "Une synchronisation ou une comparaison est en cours. Réessayez quand elle sera terminée." },
   workspace_folder_locked: { title: "Dossier local encore utilisé", text: "Le dossier local de cet ancien espace est encore utilisé par un autre programme : fermez-le, puis réessayez." },

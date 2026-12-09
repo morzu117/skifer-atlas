@@ -18,6 +18,8 @@ from __future__ import annotations
 import base64
 import hashlib
 import html
+import os
+import re
 import secrets
 import threading
 import time
@@ -48,6 +50,17 @@ class Endpoints:
 
 def discover(point: AccessPoint) -> Endpoints:
     """Points d'entrée Google fixes ou métadonnées OIDC de l'espace Databricks."""
+    if point.platform == "fabric":
+        root = os.environ.get("ATLAS_ENTRA_URL", "https://login.microsoftonline.com").rstrip("/")
+        parsed = urlparse(root)
+        if root != "https://login.microsoftonline.com" and not (
+            parsed.scheme in ("http", "https") and parsed.hostname in ("localhost", "127.0.0.1")
+            and not parsed.username and not parsed.password and not parsed.path
+            and not parsed.query and not parsed.fragment
+        ):
+            raise RepoError("oauth_unavailable", "Adresse Entra de test invalide : boucle locale requise.")
+        base = f"{root}/{point.tenant_id}/oauth2/v2.0"
+        return Endpoints(base + "/authorize", base + "/token")
     if point.platform == "bigquery":
         if issue := point.bigquery_issue():
             raise RepoError("invalid_access_point", issue)
@@ -86,7 +99,7 @@ def discover(point: AccessPoint) -> Endpoints:
 
 def client_for(point: AccessPoint) -> str:
     """Client déclaré ; futur point de repli pour un client de la build."""
-    if point.platform == "bigquery" and not point.oauth_client_id:
+    if point.platform in ("bigquery", "fabric") and not point.oauth_client_id:
         raise RepoError("oauth_client_required", "Déclarer oauth_client_id pour ce point BigQuery.")
     return point.oauth_client_id or DEFAULT_CLIENT_ID
 
@@ -113,6 +126,23 @@ def _credential(body: dict, client_id: str, previous: Credential | None = None) 
     )
 
 
+ENTRA_ERRORS = {
+    "650052": "Le principal de service Azure SQL Database manque. Étape 3 du mode opératoire : créer le principal de service Azure SQL Database.",
+    "500113": "L'URI de redirection est absente. Étape 2.2 du mode opératoire : ajouter la plateforme Applications mobiles et de bureau avec http://localhost.",
+    "7000218": "Les flux clients publics sont désactivés. Étape 2.3 du mode opératoire : les autoriser.",
+    "65001": "Le consentement est requis ou refusé. Étape 2.5 du mode opératoire : accorder le consentement nécessaire.",
+    "700016": "Application introuvable dans le tenant. Étape 2.6 du mode opératoire : vérifier les ID d'application et de l'annuaire.",
+}
+
+
+def entra_error(message: str) -> tuple[str | None, str]:
+    match = re.search(r"AADSTS(650052|500113|7000218|65001|700016)\b", message, re.IGNORECASE)
+    if match:
+        number = match.group(1)
+        return "aadsts" + number, ENTRA_ERRORS[number]
+    return None, message
+
+
 def exchange(endpoints: Endpoints, client_id: str, code: str, verifier: str,
              redirect_uri: str, client_secret: str | None = None) -> Credential:
     form = {
@@ -123,8 +153,9 @@ def exchange(endpoints: Endpoints, client_id: str, code: str, verifier: str,
         form["client_secret"] = client_secret
     reply = _secret_request(endpoints.token, form, client_secret)
     if reply.status != 200 or not isinstance(reply.body, dict):
-        raise RepoError("oauth_failed", f"Échange du code refusé (HTTP {reply.status}) : "
-                        f"{message_of(reply.body, code, verifier, client_secret)}")
+        message = message_of(reply.body, code, verifier, client_secret)
+        error_code, message = entra_error(message)
+        raise RepoError(error_code or "oauth_failed", message)
     credential = _credential(reply.body, client_id)
     credential.client_secret = client_secret
     return credential
@@ -191,6 +222,7 @@ class Flow:
     client_secret: str | None = field(default=None, repr=False)
     status: str = "pending"  # pending | connected | failed | expired
     error: str | None = None
+    error_code: str | None = None
     server: ThreadingHTTPServer | None = field(default=None, repr=False)
     # Tenu par le retour du navigateur de l'échange du code jusqu'à l'enregistrement : abandonner
     # le flux attend la fin de l'enregistrement en cours, ou l'empêche de commencer.
@@ -249,8 +281,10 @@ def _handler(flow: Flow) -> type[BaseHTTPRequestHandler]:
                                 "Atlas et la relancer.")
                     return
                 if "error" in query:
-                    flow.finish("failed", mask_secrets(query.get("error_description") or query["error"],
-                                                       flow.client_secret, query.get("code"), flow.verifier))
+                    message = mask_secrets(query.get("error_description") or query["error"],
+                                           flow.client_secret, query.get("code"), flow.verifier)
+                    flow.error_code, message = entra_error(message)
+                    flow.finish("failed", message)
                     self._reply(400, "Connexion refusée. Revenir dans Atlas pour réessayer.")
                     return
                 try:
@@ -258,6 +292,7 @@ def _handler(flow: Flow) -> type[BaseHTTPRequestHandler]:
                                           flow.verifier, flow.redirect_uri, flow.client_secret)
                     flow.on_success(credential)
                 except RepoError as error:
+                    flow.error_code = error.code
                     flow.finish("failed", error.message)
                     self._reply(502, "La connexion a échoué. Revenir dans Atlas pour réessayer.")
                     return
@@ -334,6 +369,9 @@ class Flows:
         if point.platform == "bigquery":
             params.update(scope="https://www.googleapis.com/auth/bigquery",
                           access_type="offline", prompt="consent")
+        if point.platform == "fabric":
+            params.update(scope="https://database.windows.net/user_impersonation offline_access",
+                          prompt="select_account")
         return endpoints.authorization + "?" + urlencode(params)
 
     def cancel(self, key: tuple[str, str]) -> Flow | None:
