@@ -181,6 +181,7 @@ def test_frozen_binary_smoke(folders):
                    for name, value in found.get(part, {}).items() if value != "ok"}
         assert status == 200 and found["ok"] is True, json.dumps(failing, indent=1)
         assert found["frozen"] is True and found["version"] == __version__
+        assert found["checks"]["fabric.tls"] == "ok"
     finally:
         stop(process)
 

@@ -132,6 +132,10 @@ exécute les fixtures chargées avec DuckDB sous forme de sous-requêtes inline,
 créer ni modifier d'objet sur le point SQL Lakehouse en lecture seule. L'outil OAuth
 transmet son jeton uniquement à la commande enfant dans son environnement.
 
+Pour le critère 7, `_selftest` vérifie hors réseau la disponibilité TLS de python-tds,
+le chargement des CA certifi et la validation du nom d’un certificat X.509 généré en mémoire.
+La connexion réelle du binaire à Fabric reste à vérifier lors de la recette.
+
 ### Point 3 — OAuth Entra et écrans
 
 Le flux Entra réutilise la gestion des retours OAuth et du port 8020, avec PKCE S256,
