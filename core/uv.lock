@@ -1327,7 +1327,7 @@ requires-dist = [
     { name = "pyyaml", specifier = ">=6.0" },
     { name = "skifer", git = "https://github.com/morzu117/skifer.git?rev=v4.0.0" },
     { name = "snowflake-connector-python", specifier = ">=5.1" },
-    { name = "sqlglot", specifier = ">=25.0" },
+    { name = "sqlglot", specifier = ">=26.30" },
     { name = "truststore", specifier = ">=0.10" },
     { name = "tzdata", marker = "sys_platform == 'win32'", specifier = ">=2024.1" },
     { name = "uvicorn", specifier = ">=0.30" },

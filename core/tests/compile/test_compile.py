@@ -91,7 +91,11 @@ def test_revenu_net_duckdb_gives_the_committed_result():
 @pytest.mark.parametrize("dialect", DIALECTS)
 def test_every_node_type_golden_sql(dialect):
     document, library = catalogue()
-    golden(f"ventes.{dialect}.sql", compiled(document, dialect, library=library))
+    if dialect == "fabric":
+        with pytest.raises(NotCompilable, match="n06.*fuseaux IANA"):
+            compiled(document, dialect, library=library)
+    else:
+        golden(f"ventes.{dialect}.sql", compiled(document, dialect, library=library))
 
 
 def test_every_node_type_runs_on_duckdb():
@@ -344,6 +348,11 @@ def test_filter_order_does_not_change_the_result(order):
 @pytest.mark.parametrize("dialect", DIALECTS)
 def test_repeated_compilation_is_byte_identical(dialect):
     document, library = catalogue()
+    if dialect == "fabric":
+        document, calendars = nordis_revenue()
+        first = compiled(document, dialect, calendars=calendars)
+        assert all(compiled(document, dialect, calendars=calendars) == first for _ in range(3))
+        return
     first = compiled(document, dialect, library=library)
     assert all(compiled(document, dialect, library=library) == first for _ in range(3))
 
@@ -409,8 +418,10 @@ def test_distinct_window_functions(dialect, allowed):
 def test_generated_sql_parses_in_its_dialect(dialect):
     document, library = catalogue()
     revenue, calendars = nordis_revenue()
-    for sql in (compiled(document, dialect, library=library),
-                compiled(revenue, dialect, calendars=calendars)):
+    queries = [compiled(revenue, dialect, calendars=calendars)]
+    if dialect != "fabric":
+        queries.append(compiled(document, dialect, library=library))
+    for sql in queries:
         tree = reparse(sql, dialect)
         # Avec des contrôles, la requête finale est une union (garde évaluée, plan 0021).
         assert isinstance(tree, sqlglot.exp.Query)
@@ -538,7 +549,7 @@ def test_bigquery_range_window_is_rejected():
 
 
 def test_bigquery_is_offered_by_cli_and_compilability():
-    assert DIALECTS == ("databricks", "snowflake", "bigquery", "duckdb")
+    assert DIALECTS == ("databricks", "snowflake", "bigquery", "fabric", "duckdb")
     document = load(FIXTURES / "nulls" / "kpi.yaml")
     assert compilability(document)["bigquery"] == {"status": "ok"}
     result = atlas("compile", FIXTURES / "nulls" / "kpi.yaml", "--dialect", "bigquery")
