@@ -27,10 +27,18 @@ export const POINT = {
   tenant_id: TENANT, oauth_client_id: CLIENT, entity: "nordis-fr", owner: "julien.h", freshness: "Quotidienne · 07:00",
 };
 export type Point = Partial<typeof POINT> & { id: string };
+/** Un second point Fabric, « Groupe » (sans entité), sur une autre base. */
+export const GROUPE: Point = { ...POINT, id: "fab-groupe", database: "nordis_groupe", schema: "finance_groupe", entity: undefined };
 
 export const SCOPE = "https://database.windows.net/user_impersonation offline_access";
 export const panel = (page: Page) => page.getByRole("complementary", { name: "Nouveau point d'accès" });
+/** Le bouton du panneau « Nouveau point d'accès ». */
 export const connectButton = (scope: Locator) => scope.getByRole("button", { name: "Se connecter avec Microsoft", exact: true });
+/** Le bouton d'une ligne : libellé « Se connecter avec Microsoft », nom accessible qui nomme le
+ * point (ADR 0020 ; guide 10.6, « Fabric dans Connexions »). */
+export const rowConnect = (row: Locator, id: string) => row.getByRole("button", { name: `Se connecter avec Microsoft · ${id}`, exact: true });
+/** Après expiration, la ligne propose « Reconnecter » (guide 10.6). */
+export const rowReconnect = (row: Locator, id: string) => row.getByRole("button", { name: `Reconnecter Microsoft Fabric · ${id}`, exact: true });
 export const connectedCell = (row: Locator) => row.getByRole("cell", { name: /^Connecté\s*·\s*session OAuth$/ });
 export const neverCell = (row: Locator) => row.getByRole("cell", { name: "Jamais connecté" });
 
@@ -70,9 +78,10 @@ export async function openConnections(page: Page, request: APIRequestContext, po
   return ws;
 }
 
-/** Pilote le faux Entra : `error` est le message rendu par l'autorisation ; sans argument, il accepte. */
-export async function configure(request: APIRequestContext, error?: string) {
-  expect((await request.post(`${FAKE_ENTRA}/__test__/configure`, { data: error ? { error } : {} })).ok()).toBe(true);
+/** Pilote le faux Entra : `error` est le message rendu par l'autorisation, `expires_in` la durée
+ * du jeton délivré, `refuse_refresh` refuse le rafraîchissement ; sans argument, il accepte tout. */
+export async function configure(request: APIRequestContext, data: { error?: string; expires_in?: number; refuse_refresh?: boolean } = {}) {
+  expect((await request.post(`${FAKE_ENTRA}/__test__/configure`, { data })).ok()).toBe(true);
 }
 
 /** Lance le geste qui ouvre la page d'autorisation du faux Entra, comme le navigateur du

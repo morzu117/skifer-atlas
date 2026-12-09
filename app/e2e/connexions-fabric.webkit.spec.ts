@@ -2,7 +2,7 @@ import { expect } from "@playwright/test";
 import { seriousViolations } from "./demo";
 import { test } from "./isolation";
 import {
-  authorizeIn, chooseFabric, configure, connectButton, connectedCell, editThenRemove, expectEntraAuthorize, expectNoToken, fillFabric,
+  authorizeIn, chooseFabric, configure, connectButton, connectedCell, rowConnect, rowReconnect, editThenRemove, expectEntraAuthorize, expectNoToken, fillFabric,
   neverCell, openConnections, POINT, REFUSALS, watchResponses,
 } from "./connexions-fabric.gestes";
 import { oauthPortFreed, rowOf } from "./modifier-point.gestes";
@@ -41,14 +41,14 @@ test("[S-0046-04] [S-0046-05] [S-0046-06] WebKit : ligne fab-fr, refus AADSTS650
   await expect(line).toContainText("nordis-fr · OAuth Entra");
   await expect(neverCell(line)).toBeVisible();
 
-  await configure(request, REFUSALS[0].raw);
-  await authorizeIn(page, () => connectButton(line).click(), /Connexion refusée/);
+  await configure(request, { error: REFUSALS[0].raw });
+  await authorizeIn(page, () => rowConnect(line, "fab-fr").click(), /Connexion refusée/);
   await expect(line.getByRole("alert")).toHaveText("Principal Azure SQL Database absent : Étape 3 du mode opératoire : créer le principal de service Azure SQL Database.");
   await expect(neverCell(line)).toBeVisible();
   await oauthPortFreed();
   await configure(request);
 
-  await connectButton(line).focus();
+  await rowConnect(line, "fab-fr").focus();
   await authorizeIn(page, () => page.keyboard.press("Enter"));
   await expect(connectedCell(line)).toBeVisible();
   await expect(line.getByRole("alert")).toHaveCount(0);
@@ -68,4 +68,19 @@ test("[S-0046-04] [S-0046-05] [S-0046-06] WebKit : ligne fab-fr, refus AADSTS650
 
 test("[S-0046-07] WebKit : « Modifier » fab-fr, base changée au clavier et fusionnée, puis « Retirer » : la ligne disparaît", async ({ page, request }) => {
   await editThenRemove(page, request);
+});
+
+test("[S-0046-08] WebKit : session expirée, « Reconnecter » à Entrée rouvre l'autorisation et reconnecte", async ({ page, request }) => {
+  await configure(request, { expires_in: 0, refuse_refresh: true });
+  await openConnections(page, request, [POINT]);
+  const line = rowOf(page, "fab-fr");
+  await authorizeIn(page, () => rowConnect(line, "fab-fr").click());
+  await expect(line.getByRole("cell", { name: /Session expirée/ })).toBeVisible();
+  await expect(rowReconnect(line, "fab-fr")).toHaveText("Reconnecter");
+  await oauthPortFreed();
+  await configure(request);
+  await rowReconnect(line, "fab-fr").focus();
+  await authorizeIn(page, () => page.keyboard.press("Enter"));
+  await expect(connectedCell(line)).toBeVisible();
+  await expectNoToken(page);
 });

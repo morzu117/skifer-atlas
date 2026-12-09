@@ -69,7 +69,7 @@ La CI [tests.yml](../../.github/workflows/tests.yml) lance les trois niveaux (co
 | 0043 | 5 | 5 | 0 | 0 | 0 |
 | 0044 | 6 | 6 | 0 | 0 | 0 |
 | 0045 | 5 | 5 | 0 | 0 | 0 |
-| 0046 | 7 | 7 | 0 | 0 | 0 |
+| 0046 | 8 | 8 | 0 | 0 | 0 |
 | ADR 0040 | 2 | 1 | 0 | 1 | 0 |
 | ADR 0049 | 1 | 1 | 0 | 0 | 0 |
 | ADR 0055 | 1 | 1 | 0 | 0 | 0 |
@@ -78,7 +78,7 @@ La CI [tests.yml](../../.github/workflows/tests.yml) lance les trois niveaux (co
 | ADR 0086 | 4 | 4 | 0 | 0 | 0 |
 | RAF | 11 | 7 | 0 | 4 | 0 |
 | CTA | 16 | 16 | 0 | 0 | 0 |
-| **Total** | **431** | **349** | **13** | **69** | **0** |
+| **Total** | **432** | **350** | **13** | **69** | **0** |
 
 Lecture : « Test front e2e » compte les vérifications citées par un parcours Playwright, « Vitest seulement » celles qui n'ont qu'un test de composant. « Sans test front » regroupe les deux sections finales ; « dont testables » en est la part qui a une surface à l'écran.
 
@@ -1680,7 +1680,7 @@ Les tests de `app/e2e/connexions-testables.spec.ts` travaillent chacun sur un es
 
 **Plan 0046 — écrans (point 3)**
 
-`app/e2e/connexions-fabric.spec.ts` (Chromium) et `app/e2e/connexions-fabric.webkit.spec.ts` (WebKit), gestes communs dans `app/e2e/connexions-fabric.gestes.ts`. Chaque test travaille sur un espace isolé du serveur 8793 (julien.h, référent, coffre en mémoire, dossier de données temporaire), où Fabric est autorisé par la gouvernance et, selon le scénario, `fab-fr` déclaré (serveur `atlas-e2e.datawarehouse.fabric.microsoft.com`, base `nordis_es`, schéma `finance`, tenant et ID d'application en GUID, entité nordis-fr). Le serveur envoie l'OAuth Microsoft au faux Entra (port 8788, `core/tests/connections/fake_entra.py`, surcharge `ATLAS_ENTRA_URL` réservée à la boucle locale) ; le retour arrive sur le port 8020. Le faux se pilote par `/__test__/configure` (message AADSTS rendu par l'autorisation), remis à zéro après chaque test. Aucun parcours ne clique « Tester » : le serveur SQL déclaré n'est jamais contacté, et rien ne part vers Microsoft. Les modifications et retraits sont fusionnés par julien.h depuis l'écran Propositions, comme au plan 0043.
+`app/e2e/connexions-fabric.spec.ts` (Chromium) et `app/e2e/connexions-fabric.webkit.spec.ts` (WebKit), gestes communs dans `app/e2e/connexions-fabric.gestes.ts`. Chaque test travaille sur un espace isolé du serveur 8793 (julien.h, référent, coffre en mémoire, dossier de données temporaire), où Fabric est autorisé par la gouvernance et, selon le scénario, `fab-fr` déclaré (serveur `atlas-e2e.datawarehouse.fabric.microsoft.com`, base `nordis_es`, schéma `finance`, tenant et ID d'application en GUID, entité nordis-fr). Le serveur envoie l'OAuth Microsoft au faux Entra (port 8788, `core/tests/connections/fake_entra.py`, surcharge `ATLAS_ENTRA_URL` réservée à la boucle locale) ; le retour arrive sur le port 8020. Le faux se pilote par `/__test__/configure` (message AADSTS rendu par l'autorisation, durée du jeton, refus du rafraîchissement), remis à zéro après chaque test. Aucun parcours ne clique « Tester » : le serveur SQL déclaré n'est jamais contacté, et rien ne part vers Microsoft. Les modifications et retraits sont fusionnés par julien.h depuis l'écran Propositions, comme au plan 0043.
 
 ### S-0046-01 — Panneau Fabric : champs et aides du mode opératoire
 Plan 0046, point 3 ; guide de style, « Fabric dans Connexions » ; maquette 10.6 · Tests : `app/e2e/connexions-fabric.spec.ts` › `[S-0046-01]` (deux tests), `app/e2e/connexions-fabric.webkit.spec.ts` › `[S-0046-01]`
@@ -1689,19 +1689,19 @@ Plan 0046, point 3 ; guide de style, « Fabric dans Connexions » ; maquette 10.
 - **Alors** le panneau demande « Serveur SQL », « Base », « Schéma », « ID de l'annuaire (locataire) » et « ID d'application (client) », base et identifiants requis ; les aides citent le mode opératoire (étape 4 pour le serveur et la base, étape 2.6 pour les identifiants) ; l'identifiant proposé est `fab-fr`, puis `fab-groupe`
 - **Et** ni « Hôte », ni « SQL warehouse », ni « Projet », ni « S'authentifier avec OAuth », ni champ de secret ou de token ; « Se connecter avec Microsoft » est présent, inactif tant que rien n'est saisi ; aucune violation axe sérieuse
 - **Et** les exemples des champs sont ceux de la maquette : `…datawarehouse.fabric.microsoft.com`, « Warehouse ou Lakehouse », `finance`, « GUID » pour les deux identifiants
-- Statut : le second test est **rouge** (9 décembre 2026) : « Serveur SQL » montre l'exemple Databricks `adb-xxxx.azuredatabricks.net`, « Schéma » `catalogue.schema`, et la base et les deux GUID n'ont pas d'exemple (`app/src/screens/Connections.tsx`, champs `ap-host`, `ap-schema`, `ap-database`, `ap-tenant`, `ap-client`).
 
-### S-0046-02 — Panneau Fabric : GUID, base et serveur refusés
-Plan 0046, points 2 et 3 ; ADR 0094 ; ADR 0013 (« États du serveur ») · Tests : `app/e2e/connexions-fabric.spec.ts` › `[S-0046-02]` (deux tests), `app/e2e/connexions-fabric.webkit.spec.ts` › `[S-0046-02]`
+### S-0046-02 — Panneau Fabric : GUID, base et serveur refusés à la saisie
+Plan 0046, points 2 et 3 ; ADR 0094 ; ADR 0013 (« États du serveur ») · Tests : `app/e2e/connexions-fabric.spec.ts` › `[S-0046-02]` (trois tests), `app/e2e/connexions-fabric.webkit.spec.ts` › `[S-0046-02]`
 - **Étant donné** le panneau Fabric rempli au clavier avec des valeurs valides et une justification
 - **Quand** je remplace l'ID de l'annuaire, puis l'ID d'application, par une valeur qui n'est pas un GUID
 - **Alors** le champ est marqué invalide, décrit par « Format GUID attendu. », et « Se connecter avec Microsoft », « Tester la connexion » et « Proposer le point d'accès » sont inactifs ; tout redevient actif une fois le GUID remis
 - **Quand** je vide la base
 - **Alors** les trois boutons sont inactifs
-- **Quand** le serveur SQL est `adb-1234567890.azuredatabricks.net` et que je clique « Se connecter avec Microsoft », puis « Proposer le point d'accès »
-- **Alors** les deux demandes répondent 422, aucune fenêtre d'autorisation ne s'ouvre, aucune proposition ni branche n'est créée ; la réponse du serveur porte la raison (« « host » Fabric doit désigner un serveur SQL Fabric ou une boucle locale. »)
-- **Et** les deux messages affichés disent que le serveur doit être un point de terminaison SQL Fabric
-- Statut : le second test est **rouge** (9 décembre 2026) : le panneau n'affiche que « L'opération a échoué : Le point d'accès est refusé. », sans la raison que le serveur donne dans `issues`.
+- **Quand** le serveur SQL est `adb-1234567890.azuredatabricks.net`, puis le serveur Fabric en `http://`, avec le port 1433 ou avec un chemin
+- **Alors** le champ est marqué invalide, décrit par « Indiquez un serveur SQL Fabric ou une boucle locale valide. », les trois boutons sont inactifs, et un clic dessus n'envoie aucune demande d'autorisation ni de déclaration : ni fenêtre, ni proposition, ni branche ; le nom du serveur, avec ou sans `https://`, rend le panneau utilisable
+- **Quand** je saisis l'identifiant `Fab_FR` (refusé par le serveur, pas par l'écran) et propose le point
+- **Alors** la déclaration répond 422 `invalid_access_point` ; le bandeau reprend chaque message des `issues` du serveur et « Corrigez les champs indiqués, puis réessayez. », sans trace technique ; aucune proposition ni branche
+- Limite : depuis que le serveur, la base et les GUID sont validés à la saisie, l'identifiant est le seul champ Fabric qui mène à un 422 par un geste ; le message des `issues` pour les autres champs relève de Vitest (`Connections.test.tsx`).
 
 ### S-0046-03 — Brouillon Fabric connecté, proposé, fusionné
 Plan 0046, point 3 ; ADR 0094 · Tests : `app/e2e/connexions-fabric.spec.ts` › `[S-0046-03]`, `app/e2e/connexions-fabric.webkit.spec.ts` › `[S-0046-03]`
@@ -1713,12 +1713,13 @@ Plan 0046, point 3 ; ADR 0094 · Tests : `app/e2e/connexions-fabric.spec.ts` ›
 - **Et** aucun jeton dans la page, son stockage, l'adresse de retour ni les réponses reçues par la page
 
 ### S-0046-04 — « Se connecter avec Microsoft » depuis la ligne
-Plan 0046, point 3 et critère 4 ; maquette 10.6 · Tests : `app/e2e/connexions-fabric.spec.ts` › `[S-0046-04]`, `app/e2e/connexions-fabric.webkit.spec.ts` › `[S-0046-04]` (à Entrée)
-- **Étant donné** `fab-fr` déclaré et jamais connecté : la ligne affiche « Microsoft Fabric », « nordis-fr · OAuth Entra », `finance`, « Jamais connecté » et « Se connecter avec Microsoft »
+Plan 0046, point 3 et critère 4 ; maquette 10.6 ; ADR 0020 ; guide de style, « Fabric dans Connexions » · Tests : `app/e2e/connexions-fabric.spec.ts` › `[S-0046-04]`, `app/e2e/connexions-fabric.webkit.spec.ts` › `[S-0046-04]` (à Entrée)
+- **Étant donné** `fab-fr` (nordis-fr) et `fab-groupe` (« Groupe ») déclarés et jamais connectés : la ligne `fab-fr` affiche « Microsoft Fabric », « nordis-fr · OAuth Entra », `finance`, « Jamais connecté » et « Se connecter avec Microsoft »
+- **Et** le nom accessible de chaque bouton nomme son point (« Se connecter avec Microsoft · fab-fr », « … · fab-groupe ») et n'apparaît qu'une fois ; aucun bouton ne s'appelle seulement « Se connecter avec Microsoft »
 - **Quand** je clique « Se connecter avec Microsoft » et laisse la page du faux Entra revenir
-- **Alors** l'adresse d'autorisation est celle de S-0046-03 ; la ligne affiche « Connecté · session OAuth », « Tester » et « Révoquer », sans alerte ni repli par token personnel, y compris après rechargement ; aucune violation axe sérieuse
+- **Alors** l'adresse d'autorisation est celle de S-0046-03 ; la ligne affiche « Connecté · session OAuth », « Tester » et « Révoquer », sans alerte ni repli par token personnel, y compris après rechargement ; `fab-groupe` reste « Jamais connecté » ; aucune violation axe sérieuse
 - **Et** aucun jeton dans la page, son stockage, l'adresse de retour ni les réponses reçues par la page
-- Limite : le rafraîchissement et le port occupé (critère 4) n'ont pas de geste propre à l'écran ; ils relèvent de `core/tests/connections/test_fabric_oauth.py`.
+- Limite : le rafraîchissement réussi et le port occupé (critère 4) n'ont pas de geste propre à l'écran ; ils relèvent de `core/tests/connections/test_fabric_oauth.py`. Le rafraîchissement refusé est S-0046-08.
 
 ### S-0046-05 — Refus Entra traduits avec l'étape du mode opératoire
 Plan 0046, point 3 et critère 4 ; mode opératoire Fabric, section 6 · Tests : `app/e2e/connexions-fabric.spec.ts` › `[S-0046-05]`, `app/e2e/connexions-fabric.webkit.spec.ts` › `[S-0046-05]` (AADSTS650052)
@@ -1744,6 +1745,14 @@ Plan 0046, point 3 ; plan 0043 ; ADR 0091 ; guide de style, « Fabric dans Conne
 - **Alors** main décrit `fab-fr` avec la nouvelle base, ses autres champs inchangés
 - **Quand** je clique « Retirer le point d'accès fab-fr », tape une justification, propose le retrait et le fusionne
 - **Alors** le panneau donne le texte du plan 0043 sur les tokens locaux ; main ne déclare plus `fab-fr` et la ligne disparaît
+### S-0046-08 — Session expirée : « Reconnecter »
+Plan 0046, point 3 et critère 4 ; guide de style, « Fabric dans Connexions » et spec 10.6 · Tests : `app/e2e/connexions-fabric.spec.ts` › `[S-0046-08]`, `app/e2e/connexions-fabric.webkit.spec.ts` › `[S-0046-08]` (à Entrée)
+- **Étant donné** le faux Entra qui délivre un jeton déjà expiré et refuse son rafraîchissement
+- **Quand** je me connecte à `fab-fr` depuis sa ligne
+- **Alors** la ligne affiche « Session expirée » et propose « Reconnecter », nommé « Reconnecter Microsoft Fabric · fab-fr », sans « Se connecter avec Microsoft » ni repli par token personnel, y compris après rechargement ; aucune violation axe sérieuse
+- **Quand** le faux Entra accepte de nouveau et que je clique « Reconnecter »
+- **Alors** la page d'autorisation Entra (S-0046-03) s'ouvre, la ligne revient à « Connecté » et « Reconnecter » disparaît ; aucun jeton dans la page ni dans les réponses
+
 
 **Plan 0008**
 

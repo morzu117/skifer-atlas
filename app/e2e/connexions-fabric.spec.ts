@@ -2,8 +2,8 @@ import { expect } from "@playwright/test";
 import { seriousViolations } from "./demo";
 import { test } from "./isolation";
 import {
-  authorizeIn, chooseFabric, CLIENT, configure, connectButton, connectedCell, DATABASE, editThenRemove, expectEntraAuthorize, expectNoToken,
-  fabricFields, fillFabric, HOST, neverCell, openConnections, panel, POINT, REFUSALS, SCHEMA, TENANT, typeInto, watchResponses,
+  authorizeIn, chooseFabric, CLIENT, configure, connectButton, connectedCell, rowConnect, rowReconnect, DATABASE, editThenRemove, expectEntraAuthorize, expectNoToken,
+  fabricFields, fillFabric, HOST, GROUPE, neverCell, openConnections, panel, POINT, REFUSALS, SCHEMA, SERVER, TENANT, typeInto, watchResponses,
 } from "./connexions-fabric.gestes";
 import { mergeFromProposals, oauthPortFreed, openConnections as reopen, openedProposal, pointsOnMain, remoteState, rowOf } from "./modifier-point.gestes";
 
@@ -90,38 +90,68 @@ test("[S-0046-02] panneau : ID de l'annuaire ou ID d'application qui n'est pas u
   for (const button of [connect, tryIt, propose]) await expect(button).toBeEnabled();
 });
 
-test("[S-0046-02] panneau : un serveur qui n'est pas en *.datawarehouse.fabric.microsoft.com est refusé, avec la raison ; ni fenêtre d'autorisation ni proposition", async ({ page, request }) => {
+test("[S-0046-02] panneau : un serveur qui n'est pas en *.datawarehouse.fabric.microsoft.com est refusé à la saisie ; ni fenêtre d'autorisation ni proposition", async ({ page, request }) => {
   const ws = await openConnections(page, request);
   const state = remoteState(ws.remote);
   let popups = 0;
   page.on("popup", () => { popups += 1; });
+  const sent: string[] = [];
+  page.on("request", (r) => { if (r.method() === "POST" && /\/(access-point-draft\/authorize|connections)$/.test(new URL(r.url()).pathname)) sent.push(r.url()); });
   const { form, fields } = await chooseFabric(page, "nordis-fr");
-  await fillFabric(page, fields, { server: "adb-1234567890.azuredatabricks.net" });
+  const connect = connectButton(form);
+  const tryIt = form.getByRole("button", { name: "Tester la connexion" });
+  const propose = form.getByRole("button", { name: "Proposer le point d'accès" });
+  await fillFabric(page, fields);
   await typeInto(page, fields.justification, "Point d'accès Fabric de nordis-fr.");
+  await expect(fields.server).not.toHaveAttribute("aria-invalid", "true");
 
-  // Plan 0046, point 2 : « host » est un serveur SQL *.datawarehouse.fabric.microsoft.com.
-  const authorized = page.waitForResponse((r) => r.url().endsWith(`/workspaces/${ws.id}/access-point-draft/authorize`) && r.request().method() === "POST");
-  await connectButton(form).click();
-  expect((await authorized).status()).toBe(422);
-  const refusedConnect = form.getByRole("alert").first();
-  await expect(refusedConnect).toBeVisible();
+  // Plan 0046, point 2 : « host » est un serveur SQL *.datawarehouse.fabric.microsoft.com ;
+  // un autre domaine, http, un port ou un chemin sont refusés.
+  for (const server of ["adb-1234567890.azuredatabricks.net", `http://${SERVER}`, `${SERVER}:1433`, `${SERVER}/nordis`]) {
+    await typeInto(page, fields.server, server);
+    await expect(fields.server).toHaveAttribute("aria-invalid", "true");
+    await expect(fields.server).toHaveAccessibleDescription("Indiquez un serveur SQL Fabric ou une boucle locale valide.");
+    for (const button of [connect, tryIt, propose]) await expect(button).toBeDisabled();
+  }
+  expect(await seriousViolations(page)).toEqual([]);
+  // Un clic sur les boutons inactifs n'envoie rien.
+  await connect.click({ force: true });
+  await propose.click({ force: true });
   await expect(form.getByText(/Terminez la connexion dans le navigateur/)).toHaveCount(0);
+  await expect(form.getByText(/^Proposition n° \d+ ouverte\./)).toHaveCount(0);
+  expect(sent).toEqual([]);
+  expect(popups).toBe(0);
+  expect(remoteState(ws.remote)).toEqual(state);
 
+  // Le serveur SQL Fabric, avec ou sans https://, rend le panneau utilisable.
+  for (const server of [SERVER, HOST]) {
+    await typeInto(page, fields.server, server);
+    await expect(fields.server).not.toHaveAttribute("aria-invalid", "true");
+    await expect(fields.server).toHaveAccessibleDescription(/étape 4 du mode opératoire/);
+    for (const button of [connect, tryIt, propose]) await expect(button).toBeEnabled();
+  }
+});
+
+test("[S-0046-02] panneau : un identifiant refusé par le serveur (422) est expliqué avec la raison des issues, sans proposition", async ({ page, request }) => {
+  const ws = await openConnections(page, request);
+  const state = remoteState(ws.remote);
+  const { form, fields } = await chooseFabric(page, "nordis-fr");
+  await fillFabric(page, fields);
+  await typeInto(page, fields.id, "Fab_FR");
+  await typeInto(page, fields.justification, "Point d'accès Fabric de nordis-fr.");
   const declared = page.waitForResponse((r) => r.url().endsWith(`/workspaces/${ws.id}/connections`) && r.request().method() === "POST");
   await form.getByRole("button", { name: "Proposer le point d'accès" }).click();
   const refusal = await declared;
   expect(refusal.status()).toBe(422);
-  // Le serveur donne la raison dans le détail de sa réponse.
-  expect(JSON.stringify(await refusal.json())).toContain("« host » Fabric doit désigner un serveur SQL Fabric");
-  await expect(form.getByRole("alert")).toHaveCount(2);
+  const issues = ((await refusal.json()) as { detail: { code: string; issues: { message: string }[] } }).detail;
+  expect(issues.code).toBe("invalid_access_point");
+  expect(issues.issues.length).toBeGreaterThan(0);
+  const banner = form.getByRole("alert");
+  for (const issue of issues.issues) await expect(banner).toContainText(issue.message.trim());
+  await expect(banner).toContainText("Corrigez les champs indiqués, puis réessayez.");
+  await expect(banner).not.toContainText(/Traceback|"detail"/);
   await expect(form.getByText(/^Proposition n° \d+ ouverte\./)).toHaveCount(0);
-  await expect(form).not.toContainText(/Traceback|"detail"/);
   expect(remoteState(ws.remote)).toEqual(state);
-  expect(popups).toBe(0);
-
-  // Le refus dit quoi corriger (ADR 0013 : message traduit ; messages.ts : ce qui s'est passé,
-  // et quoi faire) : le serveur SQL doit être un point de terminaison Fabric.
-  for (const alert of await form.getByRole("alert").all()) await expect.soft(alert).toContainText(/datawarehouse\.fabric\.microsoft\.com|serveur SQL Fabric/);
 });
 
 test("[S-0046-03] panneau : brouillon connecté par « Se connecter avec Microsoft », proposé puis fusionné ; la ligne porte « Microsoft Fabric · OAuth Entra »", async ({ page, request }) => {
@@ -159,25 +189,31 @@ test("[S-0046-03] panneau : brouillon connecté par « Se connecter avec Microso
   await responses.expectNoToken();
 });
 
-test("[S-0046-04] ligne : « Se connecter avec Microsoft » contre le faux Entra, « Connecté » qui tient au rechargement ; aucun jeton dans la page ni dans les réponses", async ({ page, request }) => {
-  await openConnections(page, request, [POINT]);
+test("[S-0046-04] ligne : « Se connecter avec Microsoft » contre le faux Entra, « Connecté » qui tient au rechargement ; nom accessible propre à chaque point ; aucun jeton dans la page ni dans les réponses", async ({ page, request }) => {
+  await openConnections(page, request, [POINT, GROUPE]);
   const responses = watchResponses(page);
   const line = rowOf(page, "fab-fr");
   await expect(line).toContainText("Microsoft Fabric");
   await expect(line).toContainText("nordis-fr · OAuth Entra");
+  await expect(rowOf(page, "fab-groupe")).toContainText("Groupe · OAuth Entra");
   await expect(line.getByRole("cell", { name: SCHEMA, exact: true })).toBeVisible();
   await expect(neverCell(line)).toBeVisible();
-  await expect(connectButton(line)).toBeVisible();
+  // Libellé visible « Se connecter avec Microsoft », nom accessible qui nomme le point (ADR 0020).
+  await expect(rowConnect(line, "fab-fr")).toHaveText("Se connecter avec Microsoft");
+  for (const id of ["fab-fr", "fab-groupe"]) await expect(page.getByRole("button", { name: `Se connecter avec Microsoft · ${id}`, exact: true })).toHaveCount(1);
+  await expect(page.getByRole("button", { name: "Se connecter avec Microsoft", exact: true })).toHaveCount(0);
   expect(await seriousViolations(page)).toEqual([]);
 
-  const { authorize, returned } = await authorizeIn(page, () => connectButton(line).click());
+  const { authorize, returned } = await authorizeIn(page, () => rowConnect(line, "fab-fr").click());
   expectEntraAuthorize(authorize);
   expect(returned).toMatch(/^http:\/\/localhost:8020\/?\?/);
   expect(returned).not.toMatch(/access-fake|refresh-fake/);
   await expect(connectedCell(line)).toBeVisible();
   await expect(line.getByRole("button", { name: "Révoquer Microsoft Fabric · fab-fr" })).toBeVisible();
-  await expect(connectButton(line)).toHaveCount(0);
+  await expect(rowConnect(line, "fab-fr")).toHaveCount(0);
   await expect(line.getByRole("alert")).toHaveCount(0);
+  // L'autre point n'est pas touché.
+  await expect(neverCell(rowOf(page, "fab-groupe"))).toBeVisible();
   // Fabric ne s'authentifie que par OAuth : pas de repli par token personnel.
   await expect(line.getByRole("button", { name: "Utiliser un token personnel" })).toHaveCount(0);
   await expectNoToken(page);
@@ -185,6 +221,7 @@ test("[S-0046-04] ligne : « Se connecter avec Microsoft » contre le faux Entra
 
   await page.reload();
   await expect(connectedCell(rowOf(page, "fab-fr"))).toBeVisible();
+  await expect(neverCell(rowOf(page, "fab-groupe"))).toBeVisible();
   await expectNoToken(page);
   await responses.expectNoToken();
 });
@@ -194,8 +231,8 @@ test("[S-0046-05] refus Entra : AADSTS650052, 500113, 7000218, 65001 et 700016 t
   const responses = watchResponses(page);
   const line = rowOf(page, "fab-fr");
   for (const refusal of REFUSALS) {
-    await configure(request, refusal.raw);
-    await authorizeIn(page, () => connectButton(line).click(), /Connexion refusée/);
+    await configure(request, { error: refusal.raw });
+    await authorizeIn(page, () => rowConnect(line, "fab-fr").click(), /Connexion refusée/);
     const alert = line.getByRole("alert");
     await expect(alert).toContainText(refusal.step);
     await expect(alert).toContainText("mode opératoire");
@@ -203,17 +240,17 @@ test("[S-0046-05] refus Entra : AADSTS650052, 500113, 7000218, 65001 et 700016 t
     await expect(alert).not.toContainText(/Traceback|"detail"/);
     await expect(neverCell(line)).toBeVisible();
     await expect(line.getByRole("button", { name: "Utiliser un token personnel" })).toHaveCount(0);
-    await expect(connectButton(line)).toBeEnabled();
+    await expect(rowConnect(line, "fab-fr")).toBeEnabled();
     expect(await seriousViolations(page)).toEqual([]);
     await oauthPortFreed();
   }
   // Les deux premiers, nommés par le plan : le texte attendu, mot pour mot.
-  await configure(request, REFUSALS[0].raw);
-  await authorizeIn(page, () => connectButton(line).click(), /Connexion refusée/);
+  await configure(request, { error: REFUSALS[0].raw });
+  await authorizeIn(page, () => rowConnect(line, "fab-fr").click(), /Connexion refusée/);
   await expect(line.getByRole("alert")).toHaveText("Principal Azure SQL Database absent : Étape 3 du mode opératoire : créer le principal de service Azure SQL Database.");
   await oauthPortFreed();
-  await configure(request, REFUSALS[1].raw);
-  await authorizeIn(page, () => connectButton(line).click(), /Connexion refusée/);
+  await configure(request, { error: REFUSALS[1].raw });
+  await authorizeIn(page, () => rowConnect(line, "fab-fr").click(), /Connexion refusée/);
   await expect(line.getByRole("alert")).toHaveText("URI de redirection absente : Étape 2.2 du mode opératoire : ajouter la plateforme Applications mobiles et de bureau avec http://localhost.");
   await oauthPortFreed();
 
@@ -221,7 +258,7 @@ test("[S-0046-05] refus Entra : AADSTS650052, 500113, 7000218, 65001 et 700016 t
   await page.reload();
   await expect(neverCell(rowOf(page, "fab-fr"))).toBeVisible();
   await configure(request);
-  await authorizeIn(page, () => connectButton(rowOf(page, "fab-fr")).click());
+  await authorizeIn(page, () => rowConnect(rowOf(page, "fab-fr"), "fab-fr").click());
   await expect(connectedCell(rowOf(page, "fab-fr"))).toBeVisible();
   await expect(rowOf(page, "fab-fr").getByRole("alert")).toHaveCount(0);
   await expectNoToken(page);
@@ -231,7 +268,7 @@ test("[S-0046-05] refus Entra : AADSTS650052, 500113, 7000218, 65001 et 700016 t
 test("[S-0046-06] « Révoquer » : seul le coffre local est effacé, la ligne revient à « Jamais connecté », y compris après rechargement", async ({ page, request }) => {
   await openConnections(page, request, [POINT]);
   const line = rowOf(page, "fab-fr");
-  await authorizeIn(page, () => connectButton(line).click());
+  await authorizeIn(page, () => rowConnect(line, "fab-fr").click());
   await expect(connectedCell(line)).toBeVisible();
   await oauthPortFreed();
 
@@ -239,18 +276,43 @@ test("[S-0046-06] « Révoquer » : seul le coffre local est effacé, la ligne r
   // Guide de style, « Fabric dans Connexions » : la révocation indique que seul le coffre local est effacé.
   await expect(line.getByRole("status")).toHaveText("Accès retiré du coffre local ; le jeton Microsoft ne peut pas être révoqué ici.");
   await expect(neverCell(line)).toBeVisible();
-  await expect(connectButton(line)).toBeVisible();
+  await expect(rowConnect(line, "fab-fr")).toBeVisible();
   expect(await seriousViolations(page)).toEqual([]);
   await page.reload();
   await expect(neverCell(rowOf(page, "fab-fr"))).toBeVisible();
-  await expect(connectButton(rowOf(page, "fab-fr"))).toBeVisible();
+  await expect(rowConnect(rowOf(page, "fab-fr"), "fab-fr")).toBeVisible();
   await expectNoToken(page);
 
   // Une nouvelle connexion repart de la page d'autorisation, sans rien redemander.
-  await authorizeIn(page, () => connectButton(rowOf(page, "fab-fr")).click());
+  await authorizeIn(page, () => rowConnect(rowOf(page, "fab-fr"), "fab-fr").click());
   await expect(connectedCell(rowOf(page, "fab-fr"))).toBeVisible();
 });
 
 test("[S-0046-07] « Modifier » puis « Retirer » fab-fr : panneau pré-rempli avec les champs Fabric, base changée et fusionnée ; retrait proposé, fusionné, ligne disparue", async ({ page, request }) => {
   await editThenRemove(page, request);
+});
+
+test("[S-0046-08] session expirée : jeton expiré et rafraîchissement refusé par Entra, la ligne dit « Session expirée » et propose « Reconnecter », qui rouvre l'autorisation et reconnecte", async ({ page, request }) => {
+  await configure(request, { expires_in: 0, refuse_refresh: true });
+  await openConnections(page, request, [POINT]);
+  const responses = watchResponses(page);
+  const line = rowOf(page, "fab-fr");
+  await authorizeIn(page, () => rowConnect(line, "fab-fr").click());
+  await expect(line.getByRole("cell", { name: /Session expirée/ })).toBeVisible();
+  // Guide 10.6 : « Reconnecter » après expiration, avec le point dans le nom accessible.
+  await expect(rowReconnect(line, "fab-fr")).toHaveText("Reconnecter");
+  await expect(rowConnect(line, "fab-fr")).toHaveCount(0);
+  await expect(line.getByRole("button", { name: "Utiliser un token personnel" })).toHaveCount(0);
+  expect(await seriousViolations(page)).toEqual([]);
+  await page.reload();
+  await expect(rowReconnect(rowOf(page, "fab-fr"), "fab-fr")).toBeVisible();
+  await oauthPortFreed();
+
+  await configure(request);
+  const { authorize } = await authorizeIn(page, () => rowReconnect(rowOf(page, "fab-fr"), "fab-fr").click());
+  expectEntraAuthorize(authorize);
+  await expect(connectedCell(rowOf(page, "fab-fr"))).toBeVisible();
+  await expect(rowReconnect(rowOf(page, "fab-fr"), "fab-fr")).toHaveCount(0);
+  await expectNoToken(page);
+  await responses.expectNoToken();
 });
