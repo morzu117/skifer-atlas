@@ -25,7 +25,7 @@ from sqlglot.time import format_time
 
 from ..model.check import check_document, has_errors
 from ..model.columns import Schema, propagate
-from ..model.functions import parse_sql, referenced_columns
+from ..model.functions import infer_type, parse_sql, referenced_columns
 from ..model.graph import GraphView, Library, node_inputs
 from ..model.nodes import TODO
 from . import cardinality
@@ -398,6 +398,9 @@ class _Unit:
     def _compute(self, node: Any) -> exp.Select:
         source = node.inputs[0]
         value = self.expression(node.expr, node.id, self.types(source))
+        if self.dialect == "fabric" and infer_type(value, self.types(source)) == "boolean":
+            raise NotCompilable(self.dialect, node.id, "Une expression booléenne projetée ne "
+                                "se traduit pas fidèlement en Fabric.")
         items = [value.as_(name) if name == node.column else exp.column(name)
                  for name in self.columns(node.id)]
         return exp.select(*items).from_(self.name(source))
@@ -414,11 +417,12 @@ class _Unit:
         return exp.select(*columns).from_(self.name(node.inputs[0])).qualify(
             rank.eq(exp.Literal.number(1)))
 
-    def _measures(self, measures: list) -> list[exp.Expression]:
-        return [aggregate(function, source).as_(target) for source, target, function in measures]
+    def _measures(self, measures: list, types: dict[str, str | None]) -> list[exp.Expression]:
+        return [aggregate(function, source, self.dialect, types.get(source)).as_(target)
+                for source, target, function in measures]
 
     def _aggregate(self, node: Any) -> exp.Select:
-        query = exp.select(*node.group_by, *self._measures(node.measures)).from_(
+        query = exp.select(*node.group_by, *self._measures(node.measures, self.types(node.inputs[0]))).from_(
             self.name(node.inputs[0]))
         if node.group_by:
             query = query.group_by(*node.group_by)
@@ -446,6 +450,8 @@ class _Unit:
             if types.get(node.column) == "date":
                 raise compile_error("invalid_value", "Une date n'a pas d'heure : convertir son "
                                     "fuseau n'a pas de sens.", node.id)
+            if self.dialect == "fabric" and origin != node.to:
+                raise NotCompilable(self.dialect, node.id, "Les fuseaux IANA ne sont pas traduits fidèlement en Fabric.")
             value = _convert(column, origin, node.to)
         else:  # to_date
             if node.timezone == TODO:
@@ -464,6 +470,8 @@ class _Unit:
             if origin is None:
                 raise compile_error("unknown_timezone", f"« {node.column} » n'a pas de fuseau "
                                     "connu : le déclarer sur la source.", node.id)
+            if self.dialect == "fabric" and origin != node.timezone:
+                raise NotCompilable(self.dialect, node.id, "Les fuseaux IANA ne sont pas traduits fidèlement en Fabric.")
             return exp.cast(_convert(column, origin, node.timezone), "date")
         if kind == "date":
             if origin is not None and origin != node.timezone:
@@ -472,6 +480,8 @@ class _Unit:
                                     node.id)
             return exp.cast(column, "date")
         if node.format:
+            if self.dialect == "fabric":
+                raise NotCompilable(self.dialect, node.id, "Le format de date personnalisé ne se traduit pas fidèlement en Fabric.")
             pattern = node.format if "%" in node.format else format_time(
                 node.format, Spark.TIME_MAPPING, Spark.TIME_TRIE)
             return exp.StrToDate(this=column, format=exp.Literal.string(pattern))
@@ -545,6 +555,9 @@ class _Unit:
             raise compile_error("invalid_value", f"Cadre de fenêtre « {node.frame} » "
                                 "illisible.", node.id)
         order = [ordered(c, d) for c, d in node.order_by]
+        if self.dialect == "fabric" and str(spec.args.get("kind", "")).upper() != "ROWS":
+            raise NotCompilable(self.dialect, node.id, "Les cadres RANGE Fabric ne préservent "
+                                "pas les bornes et le tri des NULL de la fenêtre.")
         if self.dialect == "bigquery":
             if str(spec.args.get("kind", "")).upper() != "ROWS":
                 raise NotCompilable(self.dialect, node.id, "Le tri des valeurs NULL dans "
@@ -557,7 +570,8 @@ class _Unit:
                 order.append(exp.Ordered(this=exp.column(column).is_(exp.null()),
                                          desc=descending, nulls_first=descending))
                 order.append(ordered(column, direction))
-        window = exp.Window(this=aggregate(node.function, node.column),
+        window = exp.Window(this=aggregate(node.function, node.column, self.dialect,
+                                           self.types(node.inputs[0]).get(node.column)),
                             partition_by=[exp.column(c) for c in node.partition_by or []],
                             order=exp.Order(expressions=order),
                             spec=spec)
@@ -579,7 +593,10 @@ class _Unit:
         values: dict[str, exp.Expression] = {}
         for metric in node.metrics:
             values[metric.name] = self.expression(metric.expr, node.id, types, dict(values))
-            types[metric.name] = None
+            if self.dialect == "fabric" and infer_type(values[metric.name], types) == "boolean":
+                raise NotCompilable(self.dialect, node.id, "Une expression booléenne projetée "
+                                    "ne se traduit pas fidèlement en Fabric.")
+            types[metric.name] = infer_type(parse_sql(metric.expr), types)
         rows = list(self.schemas[source] or {})
         rows += [m.name for m in node.metrics if m.name not in rows]
         items = [values[name].as_(name) if name in values else exp.column(name) for name in rows]
@@ -587,7 +604,7 @@ class _Unit:
         if node.order == "aggregate_first":
             return query
         block = node.aggregate
-        query = exp.select(*block.group_by, *self._measures(block.measures)).from_(
+        query = exp.select(*block.group_by, *self._measures(block.measures, types)).from_(
             query.subquery("m"))
         return query.group_by(*block.group_by) if block.group_by else query
 
@@ -626,6 +643,14 @@ def compile_document(document: Any, dialect: str, scope: Scope | None = None,
         raise compile_error("missing_field", "Ce document n'a pas de graphe.")
     library = library or Library()
     issues = check_document(document, library)
+    if dialect == "fabric":
+        for issue in issues:
+            if issue.code == "forbidden_function" and any(
+                f"« {name} »" in issue.message
+                for name in ("DAYOFWEEK", "DAY_OF_WEEK", "WEEKOFYEAR", "WEEK_OF_YEAR", "WEEK")
+            ):
+                raise NotCompilable(dialect, issue.node_id,
+                                    f"{issue.message} Traduction Fabric non fidèle.")
     if has_errors(issues):
         raise CompileError([i for i in issues if i.severity == "error"])
     scope = scope or Scope()
@@ -642,6 +667,10 @@ def compile_document(document: Any, dialect: str, scope: Scope | None = None,
     # ajout rendait la compilation quadratique (plan 0013, validation sous 150 ms).
     for name, cte in builder.ctes:
         query = query.with_(name, as_=cte, copy=False)
+    if dialect == "fabric":
+        # COUNT de T-SQL déborde à 2^31 lignes ; COUNT_BIG garde le type attendu.
+        for count in list(query.find_all(exp.Count)):
+            count.replace(exp.Anonymous(this="COUNT_BIG", expressions=[count.this.copy()]))
     sql = query.sql(dialect=dialect, pretty=True)
     return Compiled(dialect, _header(document, dialect, builder) + sql + "\n",
                     builder.checked, builder.bypassed, list(builder.sources.values()), builder.window)

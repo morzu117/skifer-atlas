@@ -31,6 +31,8 @@ DYNAMIC_MODULES = (
     "sqlglot.dialects.spark",
     "sqlglot.dialects.snowflake",
     "sqlglot.dialects.bigquery",
+    "sqlglot.dialects.fabric",
+    "sqlglot.dialects.tsql",
     "sqlglot.dialects.duckdb",
     "truststore",
     "duckdb",

@@ -14,7 +14,7 @@ from sqlglot import exp
 from ..model.functions import infer_type
 from .errors import NotCompilable
 
-DIALECTS = ("databricks", "snowflake", "bigquery", "duckdb")
+DIALECTS = ("databricks", "snowflake", "bigquery", "fabric", "duckdb")
 DISTINCT_FUNCTIONS = frozenset({"count_distinct", "sum_distinct"})
 # Horodatage sans fuseau (heure murale) : TIMESTAMP_NTZ en Databricks, TIMESTAMPNTZ en
 # Snowflake, DATETIME en BigQuery, TIMESTAMP en DuckDB. `TIMESTAMP` seul suit en Databricks
@@ -22,12 +22,20 @@ DISTINCT_FUNCTIONS = frozenset({"count_distinct", "sum_distinct"})
 WALL_CLOCK = "timestampntz"
 
 
-def aggregate(function: str, source: str) -> exp.Expression:
+def aggregate(function: str, source: str, dialect: str = "duckdb",
+              source_type: str | None = None) -> exp.Expression:
     """Fonction d'agrégation du catalogue Skifer. Écart-type et variance sont ceux de
     l'échantillon, écrits explicitement : les défauts varient d'un moteur à l'autre."""
     if source == "*":
         return exp.Count(this=exp.Star())
     column = exp.column(source)
+    if dialect == "fabric":
+        # Un type inconnu pourrait être entier : éviter la troncature par prudence.
+        if function == "avg" and source_type in (None, "integer", "boolean"):
+            return exp.Avg(this=exp.cast(column, "double"))
+        if function in ("stddev", "approx_count_distinct"):
+            name = {"stddev": "STDEV", "approx_count_distinct": "APPROX_COUNT_DISTINCT"}[function]
+            return exp.Anonymous(this=name, expressions=[column])
     if function == "count_distinct":
         return exp.Count(this=exp.Distinct(expressions=[column]))
     if function == "sum_distinct":
@@ -140,6 +148,8 @@ def week_start(day: exp.Expression, dialect: str) -> exp.Expression:
     paramètre de session `WEEK_START` ; `DAYOFWEEKISO` (lundi = 1) n'en dépend pas, ni de
     `WEEK_OF_YEAR_POLICY`. Databricks et DuckDB commencent toujours au lundi. Le cast en
     DATE, superflu en Snowflake, garde le type si le SQL est traduit ailleurs."""
+    if dialect == "fabric":
+        return exp.cast(exp.Anonymous(this="DATETRUNC", expressions=[exp.var("ISO_WEEK"), day]), "date")
     if dialect == "bigquery":
         return exp.cast(exp.Anonymous(this="DATE_TRUNC", expressions=[day, exp.Anonymous(
             this="WEEK", expressions=[exp.var("MONDAY")])]), "date")
@@ -151,6 +161,10 @@ def week_start(day: exp.Expression, dialect: str) -> exp.Expression:
 
 
 def check_window(function: str, node_id: str, dialect: str) -> None:
+    if function in DISTINCT_FUNCTIONS and dialect == "fabric":
+        raise NotCompilable(dialect, node_id, f"« {function} » est interdit en fenêtre Fabric.")
+    if function == "approx_count_distinct" and dialect == "fabric":
+        raise NotCompilable(dialect, node_id, "APPROX_COUNT_DISTINCT est interdit en fenêtre Fabric.")
     if function in DISTINCT_FUNCTIONS and dialect == "databricks":
         raise NotCompilable(dialect, node_id, f"« {function} » n'est pas admis en fenêtre "
                             "par Databricks.")
@@ -166,6 +180,10 @@ def check_window(function: str, node_id: str, dialect: str) -> None:
 def check_expression(tree: exp.Expression, types: dict[str, str | None], node_id: str,
                      dialect: str) -> exp.Expression:
     """Fonctions dont la traduction ne serait pas fidèle dans ce dialecte."""
+    if dialect == "fabric":
+        for node in tree.walk():
+            if isinstance(node, (exp.ILike, exp.DayOfWeek, exp.DayOfWeekIso, exp.WeekOfYear, exp.Week, exp.IntDiv)):
+                raise NotCompilable(dialect, node_id, f"« {node.sql()} » ne se traduit pas fidèlement en Fabric.")
     for cast in reversed(list(tree.find_all(exp.Cast, exp.TryCast))):
         target = cast.to
         if target.is_type("decimal") and not target.expressions:

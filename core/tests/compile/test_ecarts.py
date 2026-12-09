@@ -87,7 +87,7 @@ def test_division_by_zero_is_null_on_duckdb(mesures):
 def test_integer_division_is_a_double_everywhere(dialect):
     text = sql(computed(q="a / b"), dialect)
     # En Snowflake, `1 / 3` rendrait 0,333333 (NUMBER à 6 décimales) sans le cast.
-    kind = "FLOAT64" if dialect == "bigquery" else "DOUBLE"
+    kind = {"bigquery": "FLOAT64", "fabric": "FLOAT"}.get(dialect, "DOUBLE")
     assert f"CAST(a AS {kind}) / NULLIF(b, 0) AS q" in text
     assert isinstance(reparse(text, dialect), exp.Query)
 

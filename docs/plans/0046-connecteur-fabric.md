@@ -81,3 +81,30 @@ Un point = une PR, fusionnée sur une CI verte avant d'ouvrir la suivante.
 - latence de réveil de Fabric (1 à 7 s), à refléter dans les délais ;
 - stabilité de `python-tds` ;
 - port 1433 chez les clients.
+
+## Mise en œuvre
+
+### Point 1 — dialecte (9 décembre 2026)
+
+Le compilateur cible `fabric` avec SQLGlot >= 26.30 ; les dialectes Fabric et T-SQL
+sont chargés par le selftest et inclus explicitement dans la spec PyInstaller. La garde
+utilise un cast en entier qui échoue, les comptages utilisent `COUNT_BIG`, et SQLGlot
+produit `TOP`, `TRY_CAST`, le tri des NULL par `CASE` et `DATETIME2` pour l'heure murale.
+Les sources horodatées sont lues comme heures murales ; les conversions entre fuseaux
+IANA sont refusées, faute de correspondance fiable avec les noms de fuseaux T-SQL.
+
+La semaine utilise `DATETRUNC(ISO_WEEK, ...)`. Les formes existantes des quatre autres
+moteurs donnent le lundi dans les tests traduits vers DuckDB. Pour `AVG`, Fabric convertit
+l'argument entier ou booléen en `FLOAT` pour éviter la troncature entière. Les arguments
+décimaux et flottants gardent leur type ; le type inconnu est converti en `FLOAT` par
+prudence, car il pourrait être entier. `STDEV` et `APPROX_COUNT_DISTINCT` sont nommés
+explicitement.
+
+Sont refusés avec le nœud : `ILIKE`, `DAYOFWEEK`, `WEEKOFYEAR`, `WEEK` et équivalents,
+`DIV` (SQLGlot passe par un flottant), les expressions booléennes projetées, les agrégats distincts et approximatifs en
+fenêtre, les cadres `RANGE`, les conversions de fuseau IANA et les dates à format
+personnalisé. `DAYOFWEEK` et `WEEKOFYEAR` sont déjà hors de la liste blanche générale.
+Les tests relisent les SQL en Fabric et exécutent les expressions portables sur DuckDB.
+SQLGlot traduit `ISO_WEEK` littéralement, que DuckDB ne reconnaît pas : le test y
+substitue `WEEK`, dont DuckDB définit le début au lundi. Le test de semaine échoue si
+`ISO_WEEK` est remplacé par `WEEK`. La recette sur Fabric reste au point 4.
