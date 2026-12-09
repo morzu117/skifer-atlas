@@ -34,6 +34,8 @@ hiddenimports += [
     "skifer_atlas.selftest",
     "skifer_atlas.connectors.bigquery",
     "skifer_atlas.connectors.fabric",
+    "OpenSSL.SSL",
+    "pytds.tls",
     *collect_submodules("pytds"),
     *collect_submodules("keyring.backends"),  # backend choisi selon le système
     "skifer.core.op_catalog",

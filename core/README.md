@@ -194,7 +194,8 @@ Le sidecar figé se construit avec `scripts/build-sidecar.sh`. Les options de Py
 - importe chacun de ces modules et le backend keyring de l'OS ;
 - extrait une requête de fixture depuis Databricks et Snowflake, et la compile vers les deux dialectes ;
 - l'exécute sous DuckDB ;
-- vérifie `zoneinfo`.
+- vérifie `zoneinfo` ;
+- vérifie hors réseau la couche TLS de Fabric : pyOpenSSL, certificats certifi et validation d’un certificat X.509 généré en mémoire.
 
 Elle rend `ok`, `version`, `frozen`, `modules` et `checks`. La présence de git est rapportée mais ne compte pas dans `ok`.
 

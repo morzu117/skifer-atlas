@@ -10,6 +10,7 @@ par défaut ; la sonde HTTPS est activée explicitement par ATLAS_SELFTEST_HTTPS
 
 from __future__ import annotations
 
+import datetime
 import importlib
 import os
 import shutil
@@ -39,6 +40,8 @@ DYNAMIC_MODULES = (
     "skifer_atlas.compare.rest_runner",
     "skifer_atlas.connectors.bigquery",
     "skifer_atlas.connectors.fabric",
+    "OpenSSL.SSL",
+    "pytds.tls",
     "snowflake.connector",  # importé à la première connexion (plan 0018)
     "snowflake.connector.constants",
     "cryptography.hazmat.primitives.serialization",
@@ -118,9 +121,49 @@ def _pipeline() -> dict[str, Any]:
     return found
 
 
+def _fabric_tls() -> str:
+    """Exerce la chaîne TLS Fabric et la validation du nom, sans réseau."""
+    try:
+        import certifi
+        from cryptography import x509
+        from cryptography.hazmat.primitives import hashes
+        from cryptography.hazmat.primitives.asymmetric import ec
+        from cryptography.x509.oid import NameOID
+        from OpenSSL import SSL, crypto
+        from pytds import tls
+
+        from .connectors.fabric import _validate_host
+
+        if not tls.OPENSSL_AVAILABLE:
+            return "pytds : pyOpenSSL indisponible"
+        ca_file = certifi.where()
+        with open(ca_file, "rb") as bundle:
+            bundle.read(1)
+        context = SSL.Context(SSL.TLS_METHOD)
+        context.load_verify_locations(ca_file)
+        key = ec.generate_private_key(ec.SECP256R1())
+        name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "selftest")])
+        now = datetime.datetime.now(datetime.UTC)
+        certificate = (x509.CertificateBuilder().subject_name(name).issuer_name(name)
+                       .public_key(key.public_key()).serial_number(x509.random_serial_number())
+                       .not_valid_before(now).not_valid_after(now + datetime.timedelta(days=1))
+                       .add_extension(x509.SubjectAlternativeName([
+                           x509.DNSName("*.datawarehouse.fabric.microsoft.com")]), critical=False)
+                       .sign(key, hashes.SHA256()))
+        certificate = crypto.X509.from_cryptography(certificate)
+        if not _validate_host(certificate, b"test.datawarehouse.fabric.microsoft.com"):
+            return "certificat Fabric valide refusé"
+        if _validate_host(certificate, b"test.example.com"):
+            return "certificat Fabric accepté pour un hôte incorrect"
+        return "ok"
+    except Exception as error:  # noqa: BLE001 — diagnostic sans interrompre les autres contrôles
+        return f"{type(error).__name__}: {error}"
+
+
 def run() -> dict[str, Any]:
     checks: dict[str, str] = {}
     modules = _modules()
+    checks["fabric.tls"] = _fabric_tls()
     try:
         checks.update(_pipeline())
     except Exception as error:  # noqa: BLE001
