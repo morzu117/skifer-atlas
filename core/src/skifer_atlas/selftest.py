@@ -38,6 +38,7 @@ DYNAMIC_MODULES = (
     "duckdb",
     "skifer_atlas.compare.rest_runner",
     "skifer_atlas.connectors.bigquery",
+    "skifer_atlas.connectors.fabric",
     "snowflake.connector",  # importé à la première connexion (plan 0018)
     "snowflake.connector.constants",
     "cryptography.hazmat.primitives.serialization",

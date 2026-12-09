@@ -275,25 +275,25 @@ test("[S-UI-106-11] une plateforme autorisée mais pas encore prise en charge : 
   python(`import sys,yaml
 from pathlib import Path
 root=Path(sys.argv[1])
-g=root/'governance.yaml'; d=yaml.safe_load(g.read_text()); d['allowed_platforms'].append('fabric')
+g=root/'governance.yaml'; d=yaml.safe_load(g.read_text()); d['allowed_platforms'].append('redshift')
 g.write_text(yaml.safe_dump(d,allow_unicode=True,sort_keys=False))
 a=root/'access_points.yaml'; p=yaml.safe_load(a.read_text())
-p['access_points'].append({'id':'fab-groupe','platform':'fabric','host':'https://api.fabric.microsoft.com','schema':'mkt_gold','owner':'julien.h','freshness':'Quotidienne · 07:00'})
+p['access_points'].append({'id':'rs-groupe','platform':'redshift','host':'https://redshift.example.test','schema':'mkt_gold','owner':'julien.h','freshness':'Quotidienne · 07:00'})
 a.write_text(yaml.safe_dump(p,allow_unicode=True,sort_keys=False))`, ws.work);
-  git(ws.work, "add", "."); git(ws.work, "commit", "-qm", "Fabric autorisé et déclaré"); git(ws.work, "push", "origin", "main");
+  git(ws.work, "add", "."); git(ws.work, "commit", "-qm", "Redshift autorisé et déclaré"); git(ws.work, "push", "origin", "main");
   expect((await request.post(`${ws.api}/sync`)).ok()).toBe(true);
   await relay(page, AUTH_API);
   await page.goto(`${ws.root}/connexions`);
 
-  // BigQuery est pris en charge depuis le plan 0037 : Microsoft Fabric tient ce rôle (brief 7.1).
-  const fabric = row(page, "mkt_gold");
-  await expect(fabric).toContainText("Microsoft Fabric");
-  await expect(fabric).toContainText("Bientôt dans Atlas");
+  // BigQuery (plan 0037) puis Fabric (plan 0046) sont pris en charge : Redshift tient ce rôle (brief 7.1).
+  const redshift = row(page, "mkt_gold");
+  await expect(redshift).toContainText("Redshift");
+  await expect(redshift).toContainText("Bientôt dans Atlas");
   // Aucune action de connexion ; seulement « Modifier » et « Retirer », comme tout point déclaré hors REST (plan 0043).
-  await expect(fabric.getByRole("button")).toHaveText(["Modifier", "Retirer"]);
-  await expect(fabric.getByRole("button", { name: "Modifier le point d'accès fab-groupe", exact: true })).toBeVisible();
-  await expect(fabric.getByRole("button", { name: "Retirer le point d'accès fab-groupe", exact: true })).toBeVisible();
-  const option = panel(page).getByRole("combobox", { name: /^Plateforme/ }).getByRole("option", { name: "Microsoft Fabric (bientôt)" });
+  await expect(redshift.getByRole("button")).toHaveText(["Modifier", "Retirer"]);
+  await expect(redshift.getByRole("button", { name: "Modifier le point d'accès rs-groupe", exact: true })).toBeVisible();
+  await expect(redshift.getByRole("button", { name: "Retirer le point d'accès rs-groupe", exact: true })).toBeVisible();
+  const option = panel(page).getByRole("combobox", { name: /^Plateforme/ }).getByRole("option", { name: "Redshift (bientôt)" });
   await expect(option).toHaveCount(1);
   await expect(option).toBeDisabled();
 });

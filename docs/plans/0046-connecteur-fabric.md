@@ -108,3 +108,26 @@ Les tests relisent les SQL en Fabric et exécutent les expressions portables sur
 SQLGlot traduit `ISO_WEEK` littéralement, que DuckDB ne reconnaît pas : le test y
 substitue `WEEK`, dont DuckDB définit le début au lundi. Le test de semaine échoue si
 `ISO_WEEK` est remplacé par `WEEK`. La recette sur Fabric reste au point 4.
+
+### Point 2 — connecteur TDS
+
+Le connecteur utilise `python-tds==1.17.1`, avec `pyOpenSSL` pour le transport et
+`certifi` pour la chaîne de confiance. La validation du nom utilise `cryptography` :
+SAN DNS prioritaire, CN seulement en l'absence de SAN, joker sur une étiquette entière.
+Les adaptations du pilote ont des espaces de noms propres à Fabric : aucun remplacement
+global de `socket` ou de la validation TLS. TCP, SNI et certificat utilisent l'hôte seul ;
+le nom complet redirigé reste dans LOGIN7. Le budget de connexion est de 30 secondes,
+sans le premier essai réduit à 8 % du budget du pilote. Le délai global et l'annulation
+ferment la connexion ; une connexion encore en cours est fermée dès son retour.
+
+La connexion cible la base déclarée ; une source à trois parties qui désigne une autre
+base est refusée avec un conseil de déclinaison. La borne est appliquée au SQL et à la
+lecture. Les erreurs et types sont traduits par le connecteur, qui reçoit le jeton en
+mémoire et n'est pas encore proposé par les écrans.
+
+La CI utilise des faux DB-API et les points internes du pilote en mémoire : un serveur
+TDS en réseau supposerait de réimplémenter suffisamment de PRELOGIN, TLS, LOGIN7 et
+redirection pour servir surtout à tester le faux lui-même. La sonde réelle hors CI
+exécute les fixtures chargées avec DuckDB sous forme de sous-requêtes inline, sans
+créer ni modifier d'objet sur le point SQL Lakehouse en lecture seule. L'outil OAuth
+transmet son jeton uniquement à la commande enfant dans son environnement.

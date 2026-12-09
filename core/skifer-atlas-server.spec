@@ -15,14 +15,14 @@ name = os.environ.get("ATLAS_SIDECAR_NAME", "skifer-atlas-server")
 datas, binaries, hiddenimports = [], [], []
 # Paquets entiers : DuckDB (module natif), SQLGlot (dialectes chargés par leur nom),
 # connecteur Snowflake (cœur Rust, fichiers de configuration).
-for package in ("duckdb", "sqlglot", "snowflake.connector"):
+for package in ("duckdb", "sqlglot", "snowflake.connector", "certifi"):
     found = collect_all(package)
     datas += found[0]
     binaries += found[1]
     hiddenimports += found[2]
 
 # Métadonnées lues par importlib.metadata à l'exécution (versions, points d'entrée).
-for distribution in ("keyring", "snowflake-connector-python", "skifer", "skifer-atlas"):
+for distribution in ("keyring", "snowflake-connector-python", "skifer", "skifer-atlas", "python-tds"):
     datas += copy_metadata(distribution)
 
 hiddenimports += [
@@ -33,6 +33,8 @@ hiddenimports += [
     "skifer_atlas.server",
     "skifer_atlas.selftest",
     "skifer_atlas.connectors.bigquery",
+    "skifer_atlas.connectors.fabric",
+    *collect_submodules("pytds"),
     *collect_submodules("keyring.backends"),  # backend choisi selon le système
     "skifer.core.op_catalog",
     "skifer.analyzer.frontends",

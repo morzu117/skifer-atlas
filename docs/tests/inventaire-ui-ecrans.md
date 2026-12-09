@@ -172,7 +172,7 @@ Inventaire initial : 213 actions. S-UI-100-10 et S-UI-107-11 sous WebKit sont re
 | S-UI-106-08 | 106 | Liste en erreur serveur (coffre indisponible) | Bandeau traduit, sans texte brut (ADR 0044) | ui-connexions.spec.ts | vert | |
 | S-UI-106-09 | 106 | Liste en erreur d'API, puis « Réessayer » | Bandeau avec le message **et l'action** (plan 0010, États ; ADR 0013) | ui-connexions.spec.ts | vert | |
 | S-UI-106-10 | 106 | Serveur local injoignable, puis « Réessayer » | Bandeau critique, puis la liste se recharge (ADR 0013) | ui-connexions.spec.ts | vert | |
-| S-UI-106-11 | 106 | Plateforme autorisée mais pas prise en charge (Microsoft Fabric depuis le plan 0037) | Option « Microsoft Fabric (bientôt) » grisée ; « Bientôt dans Atlas » sur la ligne (ADR 0020) | ui-connexions.spec.ts | vert | |
+| S-UI-106-11 | 106 | Plateforme autorisée mais pas prise en charge (Redshift depuis le plan 0046, Fabric de 0037 à 0046) | Option « Redshift (bientôt) » grisée ; « Bientôt dans Atlas » sur la ligne (ADR 0020) | ui-connexions.spec.ts | vert | |
 | S-UI-106-12 | 106 | WebKit : « Ajouter un point d'accès » au clavier, entité, plateforme, identifiant | Le focus va au panneau ; identifiant déduit puis figé (ADR 0020) | ui-connexions.webkit.spec.ts | vert | |
 | S-UI-106-13 | 106 | WebKit : se connecter, révoquer à Entrée | Comme 106-01 | ui-connexions.webkit.spec.ts | vert | |
 | S-UI-106-14 | 106 | WebKit : formulaire Snowflake d'une ligne, envoi par Entrée | Entrée ouvre le SSO (guide 6) | ui-connexions.webkit.spec.ts | vert | |
