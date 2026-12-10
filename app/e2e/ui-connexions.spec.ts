@@ -1,6 +1,7 @@
 import { expect, type APIRequestContext, type Page } from "@playwright/test";
 import { API, FAKE_DATABRICKS, FAKE_SNOWFLAKE, SNOWFLAKE_KEY, SNOWFLAKE_PASSPHRASE } from "./demo";
 import { AUTH_API, git, isolatedDemo, python, relay, test } from "./isolation";
+import { allowOnly, anyHint, CONTRIBUTOR_HINT, platformList, REFERENT_HINT, referentAuthorizesFabric } from "./ui-connexions.gestes";
 
 // Écran 106, Mes connexions : les gestes de l'utilisateur que les scénarios des plans 0016 et
 // 0018 ne font pas (inventaire docs/tests/inventaire-ui-ecrans.md). L'oracle est la maquette
@@ -328,4 +329,34 @@ test("[S-UI-106-16] liste des points d'accès lente : le panneau attend, puis pr
   await expect(id).toHaveValue("dbx-fr");
   await expect(form.getByRole("textbox", { name: "Hôte" })).toHaveValue(FAKE_DATABRICKS);
   await page.unrouteAll({ behavior: "ignoreErrors" });
+});
+
+test("[S-UI-106-18] référent, seul Databricks autorisé : le lien « Autoriser une autre plateforme » mène à l'Administration ; Fabric coché et enregistré y est ensuite proposé", async ({ page, request }) => {
+  await referentAuthorizesFabric(page, request);
+});
+
+test("[S-UI-106-20] contributeur, seul Databricks autorisé : l'aide dit qu'un référent autorise une autre plateforme, sans lien", async ({ page, request }) => {
+  // anna.k, contributrice de Groupe Nordis, sur le serveur principal (8799) : pas de relais.
+  const ws = await isolatedDemo(request, API, allowOnly(["databricks"]));
+  await page.goto(`${ws.root}/connexions`);
+  await expect(page.getByRole("heading", { level: 1, name: "Mes connexions" })).toBeVisible();
+  await expect(platformList(page).getByRole("option")).toHaveText(["Databricks"]);
+  await expect(panel(page).getByText(CONTRIBUTOR_HINT, { exact: true })).toBeVisible();
+  await expect(panel(page).getByRole("link", { name: REFERENT_HINT })).toHaveCount(0);
+  await expect(panel(page).getByRole("link", { name: /Administration/ })).toHaveCount(0);
+});
+
+test("[S-UI-106-21] Databricks, Snowflake, BigQuery et Fabric autorisés : aucune aide sous la liste des plateformes", async ({ page, request }) => {
+  const ws = await isolatedDemo(request, AUTH_API, allowOnly(["databricks", "snowflake", "bigquery", "fabric"]));
+  await relay(page, AUTH_API);
+  const catalog = page.waitForResponse((r) => r.url().endsWith(`/api/workspaces/${ws.id}/connections/platform-catalog`));
+  await page.goto(`${ws.root}/connexions`);
+  await expect(platformList(page).getByRole("option")).toHaveText(["Databricks", "Snowflake", "BigQuery", "Microsoft Fabric"]);
+  const answered = await catalog;
+  expect(answered.ok()).toBe(true);
+  expect((await answered.json() as { supported: boolean; allowed: boolean }[]).filter((p) => p.supported && !p.allowed)).toEqual([]);
+  await answered.finished();
+  // Le catalogue est lu : deux images plus tard, l'écran en a tenu compte.
+  await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  await expect(anyHint(page)).toHaveCount(0);
 });

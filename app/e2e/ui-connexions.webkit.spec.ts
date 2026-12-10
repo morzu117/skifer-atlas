@@ -1,6 +1,7 @@
 import { expect, type APIRequestContext, type Page } from "@playwright/test";
 import { API, FAKE_DATABRICKS, FAKE_SNOWFLAKE } from "./demo";
 import { AUTH_API, isolatedDemo, relay, test } from "./isolation";
+import { referentAuthorizesFabric } from "./ui-connexions.gestes";
 
 // Écran 106 sous WebKit, le moteur de la vue Tauri sous macOS (règle 5) : focus, clavier,
 // listes déroulantes natives, fenêtre d'autorisation et formulaires. Même préparation que
@@ -126,4 +127,8 @@ test("[S-UI-106-17] WebKit : liste des points d'accès lente, le panneau attend 
   await expect(form.getByRole("textbox", { name: "Identifiant" })).toHaveValue("dbx-de");
   await expect(form.getByRole("combobox", { name: "Entité" })).toHaveValue("nordis-de");
   await page.unrouteAll({ behavior: "ignoreErrors" });
+});
+
+test("[S-UI-106-19] WebKit : référent, seul Databricks autorisé, le lien mène à l'Administration ; Fabric coché et enregistré y est ensuite proposé", async ({ page, request }) => {
+  await referentAuthorizesFabric(page, request);
 });
