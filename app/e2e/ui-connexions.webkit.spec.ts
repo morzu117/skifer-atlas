@@ -33,8 +33,15 @@ test("[S-UI-106-12] WebKit : « Ajouter un point d'accès » au clavier amène l
   const form = panel(page);
   const platform = form.getByRole("combobox", { name: /^Plateforme/ });
   await expect(platform).toBeFocused();
-  // Tab passe à l'entité, puis à l'identifiant déduit.
-  await page.keyboard.press("Tab");
+  // Tab passe à l'entité, puis à l'identifiant déduit. Entre les deux, le lien d'aide
+  // « Autoriser une autre plateforme… » : WebKit s'y arrête sous Linux, pas sous macOS
+  // (réglage système de navigation au clavier). On le traverse s'il prend le focus.
+  const hint = form.getByRole("link", { name: "Autoriser une autre plateforme dans l'Administration" });
+  const tabFromPlatform = async () => {
+    await page.keyboard.press("Tab");
+    if (await hint.evaluate((el) => el === document.activeElement).catch(() => false)) await page.keyboard.press("Tab");
+  };
+  await tabFromPlatform();
   const entity = form.getByRole("combobox", { name: "Entité" });
   await expect(entity).toBeFocused();
   await entity.selectOption("nordis-es");
@@ -44,7 +51,7 @@ test("[S-UI-106-12] WebKit : « Ajouter un point d'accès » au clavier amène l
   await expect(form.getByRole("combobox", { name: "Authentification" })).toBeVisible();
   // Le choix dans la liste native ne dit rien de la place du focus : on repart de la plateforme.
   await platform.focus();
-  await page.keyboard.press("Tab");
+  await tabFromPlatform();
   await expect(entity).toBeFocused();
   await page.keyboard.press("Tab");
   const id = form.getByRole("textbox", { name: "Identifiant", exact: true });
