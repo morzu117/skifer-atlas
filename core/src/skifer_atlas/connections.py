@@ -243,6 +243,12 @@ def platforms(workspace_id: str) -> list[dict]:
             for p in PLATFORM_LABELS if p in allowed]
 
 
+def platform_catalog(workspace_id: str) -> list[dict]:
+    allowed = _allowed(workspace_id)
+    return [{"id": p, "label": label, "supported": p in SUPPORTED_PLATFORMS,
+             "allowed": p in allowed} for p, label in PLATFORM_LABELS.items()]
+
+
 def draft_point(workspace_id: str, raw: dict) -> AccessPoint:
     """Un point d'accès pas encore déclaré, pour s'y connecter et le tester avant de le
     proposer (10.6). Rien n'est écrit dans le dépôt."""

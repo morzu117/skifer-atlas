@@ -4,7 +4,7 @@ Chaque action qu'un utilisateur peut faire sur les écrans du lot, avec le résu
 
 Statuts : **reporté** (décision du 13 novembre 2026), **vert** (nouveau test, passe), **rouge** (nouveau test, échoue à cause de l'application), **existant** (un test déjà présent fait le vrai geste : il est cité, pas dupliqué), **non testé** (avec la raison), **note** (contradiction des documents, choix retenu).
 
-Tags de titre : `[S-UI-<écran>-<nn>]`. Fichiers : `app/e2e/ui-accueil.spec.ts`, `ui-cadre.spec.ts`, `ui-cadre.webkit.spec.ts`, `ui-propositions(.webkit).spec.ts`, `ui-comparaison(.webkit).spec.ts`, `ui-connexions(.webkit).spec.ts`, `ui-administration(.webkit).spec.ts` (gestes communs dans `ui-administration.gestes.ts` et `ui-cadre.gestes.ts`), `demo-lancement.spec.ts`.
+Tags de titre : `[S-UI-<écran>-<nn>]`. Fichiers : `app/e2e/ui-accueil.spec.ts`, `ui-cadre.spec.ts`, `ui-cadre.webkit.spec.ts`, `ui-propositions(.webkit).spec.ts`, `ui-comparaison(.webkit).spec.ts`, `ui-connexions(.webkit).spec.ts`, `ui-administration(.webkit).spec.ts` (gestes communs dans `ui-administration.gestes.ts`, `ui-cadre.gestes.ts` et `ui-connexions.gestes.ts`), `demo-lancement.spec.ts`.
 
 Exécution : `cd app && /tmp/e2e-run.sh e2e/<fichier>.spec.ts`, et `/tmp/e2e-run.sh --project=webkit e2e/<fichier>.webkit.spec.ts`.
 
@@ -179,6 +179,10 @@ Inventaire initial : 213 actions. S-UI-100-10 et S-UI-107-11 sous WebKit sont re
 | S-UI-106-15 | 106 | WebKit : « Annuler la connexion » du panneau | Comme 106-05 | ui-connexions.webkit.spec.ts | vert | |
 | S-UI-106-16 | 106 | Liste des points d'accès lente ; retaper un identifiant déjà pris | « Chargement du formulaire… » sans champ ni « Ajouter » actif ; puis identifiant libre (dbx-de) qui ne change plus ; dbx-fr retapé refusé, saisie gardée (ADR 0020) | ui-connexions.spec.ts | vert | |
 | S-UI-106-17 | 106 | WebKit : liste des points d'accès lente | Comme 106-16 | ui-connexions.webkit.spec.ts | vert | |
+| S-UI-106-18 | 106 | Référent, seul Databricks autorisé : lire l'aide sous la liste Plateforme ; « Modifier » dbx-fr puis « Annuler » ; cliquer « Autoriser une autre plateforme dans l'Administration » ; cocher Microsoft Fabric, « Enregistrer » ; revenir à Connexions | Lien vers l'Administration, absent en modification ; section « Plateformes autorisées » visible, Fabric fusionné sans revue sur `main` ; « Microsoft Fabric » proposé dans la liste, l'aide demeure (Snowflake, BigQuery restent à autoriser) (guide 10.6 ; maquette 10.6 ; ADR 0020) | ui-connexions.spec.ts (gestes dans ui-connexions.gestes.ts) | vert | |
+| S-UI-106-19 | 106 | WebKit : même parcours que 106-18 | Comme 106-18 | ui-connexions.webkit.spec.ts | vert | |
+| S-UI-106-20 | 106 | Contributrice (anna.k), seul Databricks autorisé : lire l'aide sous la liste Plateforme | « Une autre plateforme ? Un référent de l'espace l'autorise dans l'Administration. », sans lien (guide 10.6 ; ADR 0020) | ui-connexions.spec.ts | vert | |
+| S-UI-106-21 | 106 | Databricks, Snowflake, BigQuery et Fabric autorisés : ouvrir le panneau | Les quatre plateformes proposées, aucune aide sous la liste, une fois le catalogue lu (guide 10.6 ; ADR 0020) | ui-connexions.spec.ts | vert | |
 | — | 106 | Tableau : plateforme, schéma, propriétaire, fraîcheur, mon accès | Plan 0016, critère 1 | connexions.spec.ts S-0016-01 | existant | |
 | — | 106 | Double clic sur « Se connecter » ; « Annuler » d'une ligne pendant l'OAuth | Un seul flux ; flux arrêté, la page tardive ne connecte rien (critère 7 ; ADR 0044) | connexions-testables.spec.ts S-0016-07 | existant | |
 | — | 106 | Autorisation laissée sans réponse | Délai dépassé au bout de 5 min, relance possible (ADR 0020) | connexions-etats.spec.ts S-0016-10 | existant | |

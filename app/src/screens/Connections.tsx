@@ -410,6 +410,7 @@ export function Connections({ ws, heading }: { ws: Workspace; heading: RefObject
   const listAnswered = useRef(false);
   if (list.kind !== "loading") listAnswered.current = true;
   const platforms = useLoad(() => api.platforms(ws.id), [ws.id]);
+  const catalog = useLoad(() => api.platformCatalog(ws.id), [ws.id]);
   const panel = useRef<HTMLElement>(null);
   const canDeclare = ws.role !== "lecteur";
   const canChoosePlatform = platforms.kind === "ready" && platforms.value.some((p) => p.supported);
@@ -485,7 +486,7 @@ export function Connections({ ws, heading }: { ws: Workspace; heading: RefObject
         {canDeclare && platforms.kind === "ready" && !canChoosePlatform && (
           <aside className="card connections-panel" aria-label="Configurer les plateformes">
             <h2 className="section-label">Aucune plateforme connectable autorisée</h2>
-            <p>Un référent de l'espace doit autoriser Databricks, Snowflake ou BigQuery dans l'administration avant d'ajouter un point d'accès.</p>
+            <p>Un référent de l'espace doit autoriser une plateforme prise en charge dans l'administration avant d'ajouter un point d'accès.</p>
             {!ws.git_remote && <p>Cet espace n'a pas encore de dépôt distant : rattachez-en un dans l'administration avant d'autoriser une plateforme.</p>}
             {ws.space_referent && <a className="btn btn-primary" href={href.view(ws.id, "administration")}>Configurer les plateformes</a>}
           </aside>
@@ -500,6 +501,7 @@ export function Connections({ ws, heading }: { ws: Workspace; heading: RefObject
             panelRef={panel}
             ws={ws}
             platforms={platforms.kind === "ready" ? platforms.value : []}
+            hasOtherPlatform={catalog.kind === "ready" && catalog.value.some((p) => p.supported && !p.allowed)}
             taken={list.kind === "ready" ? list.value.map((c) => c.access_point) : []}
             onDeclared={reload}
           />
@@ -869,6 +871,7 @@ function NewAccessPoint({
   onCancel,
   ws,
   platforms,
+  hasOtherPlatform,
   taken,
   onDeclared,
 }: {
@@ -877,6 +880,7 @@ function NewAccessPoint({
   onCancel: () => void;
   ws: Workspace;
   platforms: Platform[];
+  hasOtherPlatform: boolean;
   taken: string[];
   onDeclared: () => void;
 }) {
@@ -1020,6 +1024,13 @@ function NewAccessPoint({
               ))}
             </Select>
           </Field>
+          {!editing && hasOtherPlatform && (
+            <span className="field-hint">
+              {ws.space_referent
+                ? <a href={href.view(ws.id, "administration")}>Autoriser une autre plateforme dans l'Administration</a>
+                : "Une autre plateforme ? Un référent de l'espace l'autorise dans l'Administration."}
+            </span>
+          )}
           <Field label="Entité" id="ap-entity">
             <Select value={entity} onChange={set("entity")}>
               {ws.entities.map((e) => (

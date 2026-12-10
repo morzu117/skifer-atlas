@@ -357,6 +357,7 @@ export type ConnectionStatus = Connection & {
 };
 
 export type Platform = { id: string; label: string; supported: boolean };
+export type CatalogPlatform = Platform & { allowed: boolean };
 
 /** Connexion GitHub de l'espace (plan 0025) : des états, jamais de jeton. */
 export type GitHubStatus = {
@@ -809,6 +810,7 @@ export const api = {
     request<{ authorize_url: string | null }>(`${ws(id)}/connections/${encodeURIComponent(accessPoint)}/authorize`, post({ ...(user ? { user } : {}), ...(clientSecret ? { client_secret: clientSecret } : {}) })),
   connections: (id: string) => request<Connection[]>(`${ws(id)}/connections`),
   platforms: (id: string) => request<Platform[]>(`${ws(id)}/connections/platforms`),
+  platformCatalog: (id: string) => request<CatalogPlatform[]>(`${ws(id)}/connections/platform-catalog`),
   testConnection: (id: string, accessPoint: string) =>
     request<ConnectionTest>(`${ws(id)}/connections/${encodeURIComponent(accessPoint)}/test`, post({})),
   revokeConnection: (id: string, accessPoint: string) =>
