@@ -52,7 +52,7 @@ describe("accueil des espaces", () => {
   });
 
   it("affiche les espaces avant la réponse lente du compteur GitHub", async () => {
-    let finish: (value: { json: unknown }) => void = () => {};
+    let finish: ((value: { json: unknown }) => void) | null = null;
     fakeServer(({ path }) => {
       if (path === "/api/workspaces") return { json: [workspace({ counts: { kpi: 3, concept: 1, open_proposals: null } })] };
       if (path.includes("/proposals?")) return new Promise((resolve) => { finish = resolve; });
@@ -61,7 +61,10 @@ describe("accueil des espaces", () => {
     const card = within(await screen.findByRole("link", { name: /Groupe Nordis/ }));
     expect(card.getByText("3 KPI")).toBeInTheDocument();
     expect(card.queryByText(/proposition en attente/)).toBeNull();
-    finish({ json: [{ id: 1 }] });
+    // La carte peut s'afficher avant que le compteur ne soit demandé : répondre avant la
+    // requête laisserait la promesse en attente pour toujours.
+    await waitFor(() => expect(finish).not.toBeNull());
+    finish!({ json: [{ id: 1 }] });
     expect(await card.findByText("1 proposition en attente")).toBeInTheDocument();
   });
 
