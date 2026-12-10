@@ -807,6 +807,40 @@ describe("mes connexions", () => {
     expect(api.calls.find((c) => c.path === `${API}/access-point-draft/test`)?.body).toEqual({ access_point: expected });
   });
 
+  it.each([true, false])("indique comment autoriser une autre plateforme (référent : %s)", async (referent) => {
+    server([], ({ path }) => path === `${API}/connections/platform-catalog` ? { json: [
+      { ...PLATFORMS[0], allowed: true },
+      { id: "fabric", label: "Microsoft Fabric", supported: true, allowed: false },
+    ] } : undefined);
+    render(screenFor(workspace({ space_referent: referent })));
+    const panel = await screen.findByRole("complementary", { name: "Nouveau point d'accès" });
+    expect(within(panel).getByRole("combobox", { name: /^Plateforme/ })).toBeInTheDocument();
+    if (referent) {
+      expect(await within(panel).findByRole("link", { name: "Autoriser une autre plateforme dans l'Administration" }))
+        .toHaveAttribute("href", "#/w/groupe-nordis/administration");
+    } else {
+      expect(await within(panel).findByText("Une autre plateforme ? Un référent de l'espace l'autorise dans l'Administration.")).toBeInTheDocument();
+    }
+  });
+
+  it("ne propose pas d'autorisation si toutes les plateformes prises en charge le sont déjà", async () => {
+    let resolveCatalog!: (value: { json: unknown }) => void;
+    server([], ({ path }) => path === `${API}/connections/platform-catalog` ? new Promise((resolve) => { resolveCatalog = resolve; }) : undefined);
+    render(screenFor());
+    await screen.findByRole("combobox", { name: /^Plateforme/ });
+    await act(async () => resolveCatalog({ json: [
+      { ...PLATFORMS[0], allowed: true },
+      { id: "redshift", label: "Redshift", supported: false, allowed: false },
+    ] }));
+    expect(screen.queryByText(/Autoriser une autre plateforme|Une autre plateforme \?/i)).not.toBeInTheDocument();
+  });
+
+  it("explique l'état vide sans liste de plateformes périmée", async () => {
+    server([], ({ path }) => path === `${API}/connections/platforms` ? { json: [] } : undefined);
+    render(screenFor());
+    expect(await screen.findByText("Un référent de l'espace doit autoriser une plateforme prise en charge dans l'administration avant d'ajouter un point d'accès.")).toBeInTheDocument();
+  });
+
   it.each([true, false])("explique les plateformes absentes (référent : %s)", async (referent) => {
     server([], (call) => call.path === `${API}/connections/platforms` ? { json: [] } : undefined);
     render(screenFor(workspace({ role: referent ? "referent" : "contributeur", space_referent: referent })));

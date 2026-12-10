@@ -35,6 +35,14 @@ def test_platforms_are_the_allowed_ones_with_support(client, fake):
         "databricks"]
 
 
+def test_platform_catalog_includes_supported_unallowed_platforms(client):
+    space("nordis", [])
+    catalog = {p["id"]: p for p in client.get("/api/workspaces/nordis/connections/platform-catalog").json()}
+    assert catalog["databricks"] == {"id": "databricks", "label": "Databricks", "supported": True, "allowed": True}
+    assert catalog["fabric"] == {"id": "fabric", "label": "Microsoft Fabric", "supported": True, "allowed": False}
+    assert "rest" not in catalog
+
+
 def test_list_names_the_owner_and_says_what_atlas_supports(client, fake):
     snowflake = {"id": "snow-de", "platform": "snowflake", "host": "https://nordis.snowflakecomputing.com",
                  "schema": "FIN_GOLD.PUBLIC", "entity": "nordis-de", "owner": "anna.k"}

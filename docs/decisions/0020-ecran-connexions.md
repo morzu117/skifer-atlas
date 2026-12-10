@@ -29,7 +29,7 @@ Le plan 0008 a fourni le coffre, l'OAuth Databricks et les routes `…/connectio
 
   Complément du suivi #33 : un jeton ou une clé nouvellement rangé garde l'origine de son point d'accès. Si le même identifiant est retesté ou déclaré sur un autre hôte, Atlas refuse son usage et demande une reconnexion, avant toute requête avec cet identifiant. Une entrée créée avant ce complément ne porte pas d'origine fiable et doit aussi être reconnectée. Les corps des routes de brouillon limitent le point d'accès à 16 Kio.
 - **Déclaration** : toujours une proposition sur `access_points.yaml` (ADR 0011), avec la justification saisie dans le panneau. Un référent d'espace seul la fusionne seul (ADR 0008). Le panneau affiche « Proposition n° X ouverte » et un lien vers elle.
-- **`GET …/connections/platforms`** rend les plateformes autorisées par la gouvernance, et elles seules : `{id, label, supported}`. Le panneau ne propose rien d'autre (critère 6). Une plateforme autorisée mais pas encore prise en charge est grisée, avec « (bientôt) ».
+- **`GET …/connections/platforms`** rend les plateformes autorisées par la gouvernance, et elles seules : `{id, label, supported}`. Le panneau ne propose rien d'autre (critère 6). Une plateforme autorisée mais pas encore prise en charge est grisée, avec « (bientôt) ». `GET …/connections/platform-catalog` fournit le même catalogue avec `allowed` pour déterminer si une plateforme prise en charge reste à autoriser ; REST reste hors de ce panneau.
 - **Liste enrichie.** Chaque point d'accès de `GET …/connections` porte en plus :
   - `owner_name`, le nom du propriétaire lu dans la gouvernance ;
   - `supported`.

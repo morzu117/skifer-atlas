@@ -92,6 +92,12 @@ def platforms(ws: str) -> list[dict]:
     return connections.platforms(workspace_or_404(ws).id)
 
 
+@router.get("/platform-catalog")
+def platform_catalog(ws: str) -> list[dict]:
+    """Plateformes du panneau, avec leur disponibilité et leur autorisation."""
+    return connections.platform_catalog(workspace_or_404(ws).id)
+
+
 @router.post("", status_code=201)
 def declare(ws: str, body: DeclareRequest) -> dict:
     """Déclarer ou modifier un point d'accès : une proposition sur `access_points.yaml`,
