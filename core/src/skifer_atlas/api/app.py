@@ -143,6 +143,7 @@ ERROR_STATUS = {
     "aadsts700016": 400,
     "platform_forbidden": 502,
     "query_failed": 502,
+    "table_outside_database": 422,
     "git_missing": 503,
     "index_busy": 503,
     "registry_busy": 503,

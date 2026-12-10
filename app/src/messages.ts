@@ -209,6 +209,10 @@ const KNOWN: Record<string, Explained> = {
     title: "Une connexion OAuth est déjà en cours",
     text: "Le port de retour de la connexion est occupé (l'autre connexion d'Atlas, ou la CLI Databricks). Terminez-la ou fermez-la, puis réessayez.",
   },
+  table_outside_database: {
+    title: "Table hors de la base du point d’accès",
+    text: "Déclarez la source en deux parties dans la déclinaison.",
+  },
   query_failed: {
     title: "La plateforme a refusé la requête",
     text: "Vérifiez vos droits sur le schéma et l'entrepôt de ce point d'accès, puis réessayez.",
@@ -247,7 +251,7 @@ export function explain(error: unknown): Explained {
   if (error instanceof ApiError) {
     // Messages du serveur, en français et sans sortie de git : ils disent quel compte,
     // ou quelle adresse origin (identifiant masqué), est en cause.
-    if (error.code === "remote_partial" || error.code === "origin_conflict" || error.code === "invalid_access_point" || error.code === "workspace_folder_locked" || error.code === "no_access_point" || error.code === "ambiguous_access_point") {
+    if (error.code === "table_outside_database" || error.code === "remote_partial" || error.code === "origin_conflict" || error.code === "invalid_access_point" || error.code === "workspace_folder_locked" || error.code === "no_access_point" || error.code === "ambiguous_access_point") {
       return { title: KNOWN[error.code].title, text: error.message };
     }
     // La raison du refus (décompte, changements demandés, aucun habilité) précède la consigne.
@@ -338,6 +342,9 @@ export function explainComparisonError(raw: string): Explained {
   const match = /^([a-z][a-z0-9_]*):\s*([\s\S]*)$/.exec(raw);
   if (!match) return { title: "La comparaison a échoué", text: raw };
   const [, code, message] = match;
+  if (code === "table_outside_database") {
+    return { title: KNOWN.table_outside_database.title, text: message || KNOWN.table_outside_database.text };
+  }
   if (code === "result_too_large") {
     const limit = /^Le résultat dépasse ([0-9]+) lignes\.$/.exec(message);
     if (limit) {

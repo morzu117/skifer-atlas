@@ -234,7 +234,7 @@ class FabricConnector:
             for table in tree.find_all(exp.Table):
                 if table.catalog and table.catalog.casefold() != self.point.database.casefold():
                     message = f'Fabric : la table {table.sql(dialect="fabric")} désigne une autre base que {self.point.database} ; déclarez la source en deux parties (<schéma>.<table>) dans la déclinaison.'
-                    raise RepoError('query_failed', mask_secrets(message, self._token))
+                    raise RepoError('table_outside_database', mask_secrets(message, self._token))
             # Le compilateur produit un SELECT ; l'AST permet d'ajouter TOP sans sous-requête.
             limit = tree.args.get('limit')
             if limit is None or not limit.expression.is_int or int(limit.expression.this) > max_rows + 1:

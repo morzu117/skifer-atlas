@@ -113,8 +113,10 @@ def test_limit(monkeypatch):
 
 
 def test_cross_database():
-    with pytest.raises(RepoError, match='désigne une autre base'):
+    with pytest.raises(RepoError, match='désigne une autre base') as err:
         fabric.FabricConnector(point(), 'secret').run_aggregate('SELECT * FROM other.finance.t')
+    assert err.value.code == 'table_outside_database'
+    assert 'other.finance.t' in err.value.message and 'lakehouse' in err.value.message
 
 
 @pytest.mark.parametrize(('error', 'code'), [(Exception('login failed'), 'auth'),

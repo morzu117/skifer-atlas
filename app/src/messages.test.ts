@@ -147,6 +147,13 @@ describe("erreurs de comparaison enregistrées", () => {
     },
   );
 
+  it("affiche le message Atlas pour une table hors base", () => {
+    const message = "Fabric : la table other.finance.t désigne une autre base que lakehouse ; déclarez la source en deux parties.";
+    const expected = { title: "Table hors de la base du point d’accès", text: message };
+    expect(explainComparisonError(`table_outside_database: ${message}`)).toEqual(expected);
+    expect(explain(new ApiError(422, "table_outside_database", message))).toEqual(expected);
+  });
+
   it("garde le message d'un code inconnu sans son préfixe", () => {
     expect(explainComparisonError("nouveau_code: Détail du serveur.")).toEqual({ title: "La comparaison a échoué", text: "Détail du serveur." });
     expect(explainComparisonError("Détail sans code.").text).toBe("Détail sans code.");
