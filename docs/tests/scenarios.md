@@ -76,9 +76,10 @@ La CI [tests.yml](../../.github/workflows/tests.yml) lance les trois niveaux (co
 | ADR 0056 | 6 | 6 | 0 | 0 | 0 |
 | ADR 0084 | 7 | 0 | 7 | 0 | 0 |
 | ADR 0086 | 4 | 4 | 0 | 0 | 0 |
+| ADR 0096 | 2 | 2 | 0 | 0 | 0 |
 | RAF | 11 | 7 | 0 | 4 | 0 |
 | CTA | 16 | 16 | 0 | 0 | 0 |
-| **Total** | **432** | **350** | **13** | **69** | **0** |
+| **Total** | **434** | **352** | **13** | **69** | **0** |
 
 Lecture : « Test front e2e » compte les vérifications citées par un parcours Playwright, « Vitest seulement » celles qui n'ont qu'un test de composant. « Sans test front » regroupe les deux sections finales ; « dont testables » en est la part qui a une surface à l'écran.
 
@@ -1613,6 +1614,27 @@ Plan 0029, critère 2 · Test : `app/e2e/sources-communes.spec.ts` › `[S-0029-
 - **Quand** je lance la comparaison, attends « Relancer », puis ouvre « Revenu net × nordis-es : 75 % »
 - **Alors** le détail affiche « Sources communes, lues sur snowflake des deux côtés : n06 · Jours comptables (gold.finance.dim_date). », sans violation axe sérieuse
 - **Et** après un rechargement, la ligne est toujours là, relue depuis la base
+
+**ADR 0096**
+
+`app/e2e/comparaison-message-fabric.spec.ts` : messages rédigés par Atlas dans l'historique (issue #284), sur le serveur 8793, sans données locales : la comparaison choisit vraiment son point d'accès et appelle le connecteur. Chaque test travaille sur une copie isolée de Groupe Nordis. Les textes attendus sont ceux de l'issue, de l'ADR 0096 et de `app/src/messages.ts`.
+
+### S-0096-01 — Une source Fabric en trois parties dans une autre base : l'écran nomme la table, la base du point et la consigne
+ADR 0096 ; issue #284 · Test : `app/e2e/comparaison-message-fabric.spec.ts` › `[S-0096-01]`
+- **Étant donné** Groupe Nordis isolé où Fabric est autorisé, un point fab-es (serveur fictif `atlas-e2e.datawarehouse.fabric.microsoft.com`, base `nordis_es`) pour nordis-es, et la source de la déclinaison nordis-es passée sur Fabric en trois parties (`gold.finance.fact_facturation`)
+- **Quand** je clique « Se connecter avec Microsoft · fab-es » dans Mes connexions et laisse le faux Entra revenir, puis, dans Comparaison, ne laisse cochée que nordis-es (point d'accès fab-es) et clique « Lancer la comparaison »
+- **Alors** à la fin, le bandeau « Comparaison n° N en échec » du panneau de lancement et celui du détail affichent « Table hors de la base du point d’accès » et le message complet « Fabric : la table gold.finance.fact_facturation désigne une autre base que nordis_es ; déclarez la source en deux parties (<schéma>.<table>) dans la déclinaison. », sans code ni texte générique (« Échec de la requête », « La plateforme a refusé la requête ») ; axe-core ne relève aucune violation sérieuse
+- **Quand** je recharge la page, rouvre l'écran Comparaison et clique « n° N · Revenu net » dans « Dernières comparaisons »
+- **Alors** le détail relu depuis l'historique affiche le même titre et le même message
+- Limite : aucun serveur TDS n'est contacté, le refus précède toute connexion. La comparaison finit « en échec » et non « partielle » comme dans la recette : aucun faux de plateforme ne rend de résultat rapprochable (le faux Databricks rend mois/ca, la base DuckDB du faux Snowflake est vide), donc aucune autre déclinaison ne peut réussir à côté. Le rangement du message est vérifié par `core/tests/compare/test_compare.py::test_fabric_cross_database_error_is_stored`.
+
+### S-0096-02 — Un échec de requête au message brut du moteur reste générique
+ADR 0096 ; issue #284 (« Les messages bruts de moteur gardent le texte générique ») · Test : `app/e2e/comparaison-message-fabric.spec.ts` › `[S-0096-02]`
+- **Étant donné** Groupe Nordis isolé, snow-es connecté par paire de clés (`svc_es`) sur le faux Snowflake, dont la base DuckDB ne contient pas `FINANZAS.PUBLIC.FACTURAS`
+- **Quand** je ne laisse cochée que nordis-es et clique « Lancer la comparaison »
+- **Alors** le moteur répond un message brut qui nomme la table absente ; les bandeaux « Comparaison n° N en échec » du panneau et du détail n'affichent que « La plateforme a refusé la requête. Vérifiez vos droits sur le schéma et l'entrepôt de ce point d'accès, puis réessayez. », sans la table, le message du moteur, le code, ni « Table hors de la base du point d’accès »
+- **Et** après rechargement, rouvert depuis « Dernières comparaisons », le détail affiche le même texte générique ; axe-core ne relève aucune violation sérieuse
+- Limite : le message brut vient de DuckDB, derrière le faux Snowflake. La règle est vérifiée côté core par `core/tests/compare/test_compare.py::test_platform_error_does_not_persist_returned_values`.
 
 ## Connexions
 
