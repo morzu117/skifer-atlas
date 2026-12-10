@@ -55,6 +55,8 @@ _STORED_ERRORS = {
 
 def _stored_error(error: RepoError, max_rows: int = MAX_ROWS) -> str:
     """Les messages bruts d'un moteur peuvent contenir des valeurs du résultat."""
+    if error.code == "table_outside_database":
+        return f"{error.code}: {error.message}"
     if error.code == "result_too_large":
         return f"result_too_large: Le résultat dépasse {max_rows} lignes."
     return f"{error.code}: {_STORED_ERRORS.get(error.code, 'Échec de la comparaison.')}"

@@ -183,6 +183,7 @@ describe("comparaison", () => {
 
   it.each([
     ["result_too_large: Le résultat dépasse la limite de lignes.", "Le résultat dépasse la limite de lignes", "Restreignez la période ou les entités"],
+    ["table_outside_database: Fabric : la table other.finance.t désigne une autre base que lakehouse ; déclarez la source en deux parties.", "Table hors de la base du point d’accès", "Fabric : la table other.finance.t désigne une autre base que lakehouse ; déclarez la source en deux parties."],
     ["code_inconnu: Détail du serveur.", "La comparaison a échoué", "Détail du serveur."],
   ])("affiche l'échec enregistré dans le détail : %s", async (error, title, message) => {
     window.location.hash = "#/w/groupe-nordis/comparaison?id=7";
@@ -192,6 +193,14 @@ describe("comparaison", () => {
     expect(screen.getByText(title, { exact: false })).toBeInTheDocument();
     expect(screen.getByText(message, { exact: false })).toBeInTheDocument();
     expect(container.textContent).not.toContain(error.split(":")[0]);
+  });
+
+  it("affiche le refus Fabric complet dans une comparaison partielle enregistrée", async () => {
+    const message = "Fabric : la table other.finance.t désigne une autre base que lakehouse ; déclarez la source en deux parties (<schéma>.<table>) dans la déclinaison.";
+    window.location.hash = "#/w/groupe-nordis/comparaison?id=7";
+    comparisonServer(({ path }) => path === `${API}/7` ? { json: { ...RUN, status: "partial", error: `table_outside_database: ${message}` } } : undefined);
+    render(<Harness />);
+    expect(await screen.findByText(message, { exact: false })).toBeInTheDocument();
   });
 
   it.each([

@@ -24,7 +24,9 @@ from skifer_atlas.compare import (
 )
 from skifer_atlas.compare.reconcile import dimension_value, keyed, summarize
 from skifer_atlas.compare.service import prepare_in
+from skifer_atlas.connectors.access_points import AccessPoint
 from skifer_atlas.connectors.base import QueryResult
+from skifer_atlas.connectors.fabric import FabricConnector
 from skifer_atlas.index.schema import connect as connect_index
 from skifer_atlas.index.summary import _last_comparison
 from skifer_atlas.repo.git import RepoError
@@ -575,13 +577,33 @@ def test_too_many_rows_does_not_persist_engine_message(db):
     assert "12345" not in json.dumps(found, default=str)
 
 
+def test_fabric_cross_database_error_is_stored(db):
+    point = AccessPoint.model_validate({
+        "id": "fabric-test", "platform": "fabric", "host": "x.datawarehouse.fabric.microsoft.com",
+        "owner": "test", "database": "lakehouse", "schema": "finance",
+        "tenant_id": "f318a1aa-88d3-4f25-94f1-95fd8bc13e0c",
+        "oauth_client_id": "f318a1aa-88d3-4f25-94f1-95fd8bc13e0c",
+    })
+
+    def failing(plan, compiled, cancel):
+        return FabricConnector(point, "secret").run_aggregate("SELECT * FROM other.finance.t")
+
+    _, found = compare(EXAMPLE, db, runner=failing)
+    message = found["error"]
+    assert message.startswith("table_outside_database: ")
+    assert "other.finance.t" in message and "lakehouse" in message
+    assert "déclarez la source en deux parties" in message
+    assert all(r["error"] == message for r in found["runs"] if r["status"] == "failed")
+
+
 def test_platform_error_does_not_persist_returned_values(db):
     def failing(plan, compiled, cancel):
         raise RepoError("query_failed", "la valeur secrète est 12345")
 
     _, found = compare(EXAMPLE, db, runner=failing)
     assert found["status"] == "failed"
-    assert found["error"].startswith("query_failed:")
+    assert found["error"] == "query_failed: Échec de la requête sur la plateforme."
+    assert all(r["error"] == found["error"] for r in found["runs"] if r["status"] == "failed")
     assert "12345" not in json.dumps(found, default=str)
 
 
