@@ -35,7 +35,13 @@ export default defineConfig({
   // chacun) ne doit pas la faire tourner des heures en tenant le verrou des ports fixes.
   globalTimeout: 45 * 60_000,
   reporter: "list",
-  use: { baseURL: "http://localhost:1420", viewport: { width: 1280, height: 820 } },
+  // En CI, un échec garde sa trace (réseau, DOM, chronologie) : les échecs isolés de #232
+  // n'étaient pas diagnosticables sans elle. Le job « e2e » la joint à ses artefacts.
+  use: {
+    baseURL: "http://localhost:1420",
+    viewport: { width: 1280, height: 820 },
+    trace: process.env.CI ? "retain-on-failure" : "off",
+  },
   // Chromium pour tous les scénarios ; WebKit, le moteur de la vue Tauri sous macOS, pour
   // les rendus et parcours des plans 0010–0016 et 0024 (*.webkit.spec.ts, plan 0026).
   // WebKit réutilise les serveurs et le dossier de données de Chromium, sans dépendre de
