@@ -24,6 +24,7 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
+import duckdb
 import pytest
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
@@ -282,17 +283,38 @@ def test_frozen_binary_stops_when_the_app_disappears(folders):
 @pytest.fixture
 def snowflake_server(folders, tmp_path, monkeypatch):
     fake = FakeSnowflake()
-    home, data = folders
-    monkeypatch.setenv("ATLAS_DATA_DIR", str(data))
-    snow = {"platform": "snowflake", "host": fake.url, "account": "nordis-de",
-            "warehouse": "WH_FINANCE", "entity": "nordis-de", "owner": "anna.k"}
-    space("nordis", [{"id": "snow-key", "auth": "keypair", **snow},
-                     {"id": "snow-sso", "auth": "sso", **snow}])
-    port = free_port()
-    process = launch(isolated_env(home, data, port))
-    yield port, fake, tmp_path, home
-    stop(process)
-    fake.close()
+    try:
+        home, data = folders
+        monkeypatch.setenv("ATLAS_DATA_DIR", str(data))
+        snow = {"platform": "snowflake", "host": fake.url, "account": "nordis-de",
+                "warehouse": "WH_FINANCE", "entity": "nordis-de", "owner": "anna.k"}
+        space("nordis", [{"id": "snow-key", "auth": "keypair", **snow},
+                         {"id": "snow-sso", "auth": "sso", **snow}])
+        port = free_port()
+        process = launch(isolated_env(home, data, port))
+        try:
+            yield port, fake, tmp_path, home
+        finally:
+            stop(process)
+    finally:
+        fake.close()
+
+
+def test_snowflake_fixture_closes_server_when_launch_is_skipped(tmp_path, monkeypatch):
+    fake = FakeSnowflake()
+    monkeypatch.setattr(sys.modules[__name__], "FakeSnowflake", lambda: fake)
+    monkeypatch.setattr(sys.modules[__name__], "space", lambda *args: None)
+
+    def skip_launch(env):
+        pytest.skip("binaire absent")
+
+    monkeypatch.setattr(sys.modules[__name__], "launch", skip_launch)
+    fixture = snowflake_server.__wrapped__((tmp_path, tmp_path), tmp_path, monkeypatch)
+    with pytest.raises(pytest.skip.Exception):
+        next(fixture)
+    assert not fake.thread.is_alive()
+    with pytest.raises(duckdb.ConnectionException):
+        fake.state.database.execute("SELECT 1")
 
 
 def test_frozen_binary_authenticates_and_runs(snowflake_server):
