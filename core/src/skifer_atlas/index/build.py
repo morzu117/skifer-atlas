@@ -294,8 +294,12 @@ def ensure_index(repo: Path, db: Path) -> duckdb.DuckDBPyConnection:
         lock = _locks.setdefault(db.resolve(), threading.Lock())
     commit = head(repo)
     connection = _reader(db)
-    if index_state(connection) == (commit, SCHEMA_VERSION):
-        return connection
+    try:
+        if index_state(connection) == (commit, SCHEMA_VERSION):
+            return connection
+    except BaseException:
+        connection.close()
+        raise
     connection.close()
     # Sous `without_waiting` (compteurs de l'accueil), une reconstruction en cours ne fait
     # pas attendre non plus : `index_busy` aussitôt.
@@ -304,8 +308,12 @@ def ensure_index(repo: Path, db: Path) -> duckdb.DuckDBPyConnection:
                         "Réessayer dans un instant.")
     try:
         connection = _reader(db)
-        if index_state(connection) == (commit, SCHEMA_VERSION):
-            return connection  # reconstruit pendant qu'on attendait le verrou
+        try:
+            if index_state(connection) == (commit, SCHEMA_VERSION):
+                return connection  # reconstruit pendant qu'on attendait le verrou
+        except BaseException:
+            connection.close()
+            raise
         connection.close()
         build_index(repo, db)
         return _reader(db)

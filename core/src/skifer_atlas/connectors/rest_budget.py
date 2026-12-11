@@ -28,7 +28,11 @@ def _connect(workspace_id):
     db = index_path(workspace_id)
     db.parent.mkdir(parents=True, exist_ok=True)
     connection = open_db(db)
-    connection.execute(_DDL)
+    try:
+        connection.execute(_DDL)
+    except BaseException:
+        connection.close()
+        raise
     return connection
 
 

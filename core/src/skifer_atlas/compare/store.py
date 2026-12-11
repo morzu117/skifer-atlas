@@ -91,7 +91,11 @@ def now() -> datetime:
 def connect(db: Path) -> duckdb.DuckDBPyConnection:
     db.parent.mkdir(parents=True, exist_ok=True)
     connection = open_db(db)
-    ensure_schema(connection)
+    try:
+        ensure_schema(connection)
+    except BaseException:
+        connection.close()
+        raise
     return connection
 
 
