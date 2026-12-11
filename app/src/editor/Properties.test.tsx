@@ -465,6 +465,13 @@ describe("mode surcharge (plan 0015)", () => {
     expect(screen.getByRole("button", { name: "Remplacer ce nœud" })).toBeInTheDocument();
   });
 
+  it("relocalisation : indique la validation légère", () => {
+    const check = { override_classifications: { n01: "relocation" } } as unknown as CheckResult;
+    live(variant([{ node: "n01", replace: node(canonical, "n01") }]), { mode: "override", canonical, selected: "n01", check });
+    expect(screen.getByText("Relocalisation : plateforme et table de l’entité")).toBeInTheDocument();
+    expect(screen.queryByText(/Hors points déclarés :/)).not.toBeInTheDocument();
+  });
+
   it("surcharge hors des points déclarés : bandeau d'avertissement", () => {
     live(variant([{ node: "n04", replace: node(canonical, "n04") }]), { mode: "override", canonical, selected: "n04" });
     const banner = screen.getByRole("alert");

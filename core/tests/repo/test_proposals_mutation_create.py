@@ -315,6 +315,7 @@ def test_proposal_block_exact(client, joined, as_, monkeypatch):
         "mention": None, "warnings": [],
         "diff": {"relation": "version", "identical": True,
                  "summary": {"by_classification": {"override_declared": 0,
+                             "override_relocation": 0,
                              "override_undeclared": 0, "from_scratch": 0, "critical": 0,
                              "cosmetic": 0, "to_verify": 0},
                              "by_severity": {"info": 0, "warn": 0, "critical": 0}},

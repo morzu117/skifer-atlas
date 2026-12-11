@@ -365,3 +365,29 @@ def test_text_report_reads_without_json():
         "  n02       filter       modifié  surcharge hors points · critique",
     ]
     assert "      condition : statut:equals:validée → statut:in:validée,expédiée" in text
+
+
+def test_relocation_diff_report_and_comparison_alert():
+    from skifer_atlas.compare.orchestrate import VariantPlan
+    from skifer_atlas.compare.reconcile import divergent_node
+
+    canonical = build(revenu_net())
+    raw = read_fixture("revenu-net--nordis-de.yaml")
+    source = nodes(revenu_net())["n01"]
+    source["table"] = "local.factures"
+    raw["overrides"] = [{"node": "n01", "replace": source, "justification": "Locale."}]
+    resolved = resolve(build(raw), canonical)
+    report = diff(ResolvedGraph(canonical), resolved, DiffContext("override"))
+    [difference] = report.differences
+    assert difference.classification == "override_relocation"
+    assert "Relocalisation : plateforme et table de l’entité." in difference.message
+    assert "relocalisation" in report_text(report)
+    differences = [difference.model_dump()]
+    plan = VariantPlan(entity="de", variant_id="x", version=1, mode="override", platform="databricks",
+                       access_point=None, canonical=None, variant=None, differences=differences,
+                       divergent=None, bypass=[])
+    assert not plan.alerts()
+    assert divergent_node(differences) is None
+    differences[0]["classification"] = "override_undeclared"
+    assert plan.alerts()[0]["code"] == "undeclared_override"
+    assert divergent_node(differences) is not None

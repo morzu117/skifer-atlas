@@ -241,3 +241,6 @@ Tout nœud porte un libellé et une note facultative (« pourquoi ce nœud »).
 - Formulaires de création d'espace, d'invitation d'utilisateur, de création de domaine.
 - États de chargement et d'erreur réseau (le serveur local est injoignable, une plateforme refuse l'authentification).
 - Historique complet des comparaisons.
+
+
+Une source relocalisée est signalée par « Relocalisation : plateforme et table de l’entité », sur un ton informatif, sans avertissement de validation canonique.

@@ -11,6 +11,7 @@ type Column = GraphLayout & { label: string };
 
 /** Classification écrite à droite d'un nœud (guide 4, diff). */
 function verdict(difference: Difference): string {
+  if (difference.classification === "override_relocation") return "Relocalisation";
   if (difference.classification === "override_declared") return "Normal";
   if (difference.severity === "critical") return "Divergence critique";
   return difference.severity === "warn" ? "À examiner" : "Sans effet";
@@ -31,7 +32,7 @@ export function diffMarks(report: DiffReport) {
       baseNotes[ref.base] = verdict(difference);
     } else if (ref.other) {
       other[ref.other] =
-        difference.kind === "added" ? "added" : difference.classification === "override_declared" ? "overridden" : "modified";
+        difference.kind === "added" ? "added" : ["override_declared", "override_relocation"].includes(difference.classification) ? "overridden" : "modified";
       otherNotes[ref.other] = verdict(difference);
     }
   }

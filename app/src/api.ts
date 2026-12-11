@@ -112,6 +112,7 @@ export type VariantRow = {
   version: number | null;
   override_count: number;
   undeclared_count: number;
+  relocation_count?: number;
   justification: string | null;
 };
 
@@ -464,6 +465,7 @@ export type Compiled =
 export type CheckResult = {
   yaml: string;
   fragments: Record<string, string>;
+  override_classifications?: Record<string, "declared" | "relocation" | "undeclared">;
   issues: Issue[];
   status: { schema: boolean; acyclic: boolean; cycle: string[] | null; compilable: Record<string, Compiled> };
   columns: Record<string, [string, string | null][]>;

@@ -18,7 +18,7 @@ import { GraphView } from "../components/GraphView";
 import { Icon } from "../components/Icon";
 import { Select } from "../components/Select";
 import { TableWrap } from "../components/TableWrap";
-import { entityLabel, ago, KIND_LABELS, longDate, percent, plural, STATUS_LABELS, tolerance } from "../format";
+import { entityLabel, ago, KIND_LABELS, longDate, percent, plural, platformLabel, STATUS_LABELS, tolerance } from "../format";
 import { explain, type Explained } from "../messages";
 import { href, navigate, setParams, type Params } from "../router";
 
@@ -37,7 +37,6 @@ const TABS: { id: Tab; label: string; kpiOnly?: boolean }[] = [
 ];
 
 const SEMANTICS: Record<string, string> = { calendar: "Calendrier", timezone: "Fuseau d'évaluation", currency: "Devise" };
-const PLATFORMS: Record<string, string> = { databricks: "Databricks", snowflake: "Snowflake" };
 const FIDELITY: Record<string, string> = { verified: "vérifiée", differs: "écarts au SQL source", skipped: "non vérifiée" };
 const RUN_STATUS: Record<string, string> = {
   running: "En cours",
@@ -424,7 +423,7 @@ function Variants({ ws, doc }: { ws: Workspace; doc: DocumentSheet }) {
                   <td>
                     {v.mode === "from_scratch"
                       ? "—"
-                      : `${v.override_count}${v.undeclared_count > 0 ? `, dont ${v.undeclared_count} hors points déclarés` : ""}`}
+                      : `${v.override_count}${(v.relocation_count ?? 0) > 0 ? `, dont ${plural(v.relocation_count ?? 0, "relocalisation")} : plateforme et table de l’entité` : ""}${v.undeclared_count > 0 ? `, dont ${v.undeclared_count} hors points déclarés` : ""}`}
                   </td>
                   <td>{v.justification ?? "—"}</td>
                   <td>{v.mode === "from_scratch" ? "Oui" : "Non"}</td>
@@ -641,7 +640,7 @@ function ImplementationCard({ ws, doc, implementation }: { ws: Workspace; doc: D
       .then((value) => setResult({ kind: "ready", value }))
       .catch((reason) => setResult({ kind: "error", error: explain(reason) }));
   };
-  const title = `${entityLabel(ws, implementation.entity)} · ${PLATFORMS[implementation.platform] ?? implementation.platform}`;
+  const title = `${entityLabel(ws, implementation.entity)} · ${platformLabel(implementation.platform)}`;
   return (
     <section className="card implementation" aria-label={title}>
       <div className="panel-head">

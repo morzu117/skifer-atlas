@@ -1,7 +1,8 @@
+import pytest
 from conftest import read_fixture
 from graphs import build, nodes, revenu_net
 
-from skifer_atlas.model.resolve import resolve
+from skifer_atlas.model.resolve import _field_label, resolve
 
 
 def resolved(variant_raw: dict, canonical_raw: dict | None = None):
@@ -124,3 +125,41 @@ def test_from_scratch_graph_is_checked():
     assert [(i.code, i.node_id) for i in result.issues] == [
         ("implicit_timezone_conversion", "n04"),
     ]
+
+
+def test_source_relocation_and_blockers():
+    import copy
+
+    canonical = revenu_net()
+    source = nodes(canonical)["n01"]
+    raw = de()
+    replacement = copy.deepcopy(source)
+    replacement.update(platform="snowflake", table="local.factures", owner="local", label="Local")
+    raw["overrides"] = [{"node": "n01", "replace": replacement, "justification": "Source locale."}]
+    result = resolved(raw, canonical)
+    assert result.overrides[0].classification == "relocation"
+    assert not any(i.code == "undeclared_override" for i in result.issues)
+    for key, value, label in [("columns", source["columns"] + [{"name": "extra", "type": "string"}], "colonnes"),
+                              ("concept", "autre", "concept")]:
+        changed = copy.deepcopy(raw)
+        changed["overrides"][0]["replace"][key] = value
+        result = resolved(changed, canonical)
+        assert result.overrides[0].classification == "undeclared"
+        assert f"Champs différents du canonique : {label}." in next(
+            i.message for i in result.issues if i.code == "undeclared_override"
+        )
+    owner = copy.deepcopy(source)
+    owner["owner"] = "local"
+    raw["overrides"][0]["replace"] = owner
+    assert resolved(raw, canonical).overrides[0].classification == "relocation"
+    canonical["variation_points"].append("n01")
+    assert resolved(raw, canonical).overrides[0].classification == "declared"
+
+
+@pytest.mark.parametrize(("key", "label"), [
+    ("columns", "colonnes"), ("concept", "concept"), ("binding", "rattachement"),
+    ("filters", "filtre"), ("filter", "filtre"), ("inputs", "entrées"),
+    ("note", "note"), ("inconnu", "inconnu"),
+])
+def test_relocation_field_labels(key, label):
+    assert _field_label(key) == label

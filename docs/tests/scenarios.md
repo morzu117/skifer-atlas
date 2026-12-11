@@ -77,9 +77,10 @@ La CI [tests.yml](../../.github/workflows/tests.yml) lance les trois niveaux (co
 | ADR 0084 | 7 | 0 | 7 | 0 | 0 |
 | ADR 0086 | 4 | 4 | 0 | 0 | 0 |
 | ADR 0096 | 2 | 2 | 0 | 0 | 0 |
+| ADR 0097 | 5 | 5 | 0 | 0 | 0 |
 | RAF | 11 | 7 | 0 | 4 | 0 |
 | CTA | 16 | 16 | 0 | 0 | 0 |
-| **Total** | **437** | **355** | **13** | **69** | **0** |
+| **Total** | **442** | **360** | **13** | **69** | **0** |
 
 Lecture : « Test front e2e » compte les vérifications citées par un parcours Playwright, « Vitest seulement » celles qui n'ont qu'un test de composant. « Sans test front » regroupe les deux sections finales ; « dont testables » en est la part qui a une surface à l'écran.
 
@@ -459,6 +460,18 @@ Plan 0012, état d'erreur de la spécification · Test : `app/e2e/ouverture.spec
 - **Alors** le titre « Fiche introuvable » s'affiche avec une alerte qui ne montre ni trace, ni JSON brut, ni `undefined`, et le lien « Catalogue » est présent
 - **Et** aucune erreur de page n'est levée, et axe-core ne relève aucune violation sérieuse
 
+**ADR 0097**
+
+`app/e2e/relocalisation.spec.ts` (Chromium), montage décrit dans la section Éditeur (bloc « ADR 0097 »).
+
+### S-0097-05 — Fiche : la déclinaison relocalisée compte ses relocalisations, et son diff au canonique porte la mention
+ADR 0097 (« visible dans les listes de surcharges et les diffs, sans avertissement hors points ») ; style guide · Test : `app/e2e/relocalisation.spec.ts` › `[S-0097-05]`
+- **Étant donné** nordis-es en surcharge, n01 et n06 relocalisées sur Fabric, n03 remplacé
+- **Quand** j'ouvre l'onglet Déclinaisons de la fiche Revenu net
+- **Alors** la ligne nordis-es affiche « Surcharge · 3 » et, dans Surcharges, « 3, dont 2 relocalisations : plateforme et table de l’entité », sans « hors points déclarés » ; la ligne nordis-de garde « 3, dont 2 hors points déclarés », sans relocalisation ; axe-core ne relève aucune violation sérieuse
+- **Quand** je clique le lien nordis-es, puis « Comparer au canonique »
+- **Alors** dans les écarts du diff, n01 et n06 portent « Relocalisation : plateforme et table de l’entité » et n03 « Normal · point déclaré », sans « Hors points déclarés » ; sur le graphe de la déclinaison, les cartes n01 et n06 disent « Relocalisation » ; axe-core ne relève aucune violation sérieuse
+
 ## Éditeur
 
 **ADR 0084**
@@ -550,6 +563,29 @@ ADR 0086 ; issue #249 (« Les mêmes règles valent pour un KPI ou un concept »
 - **Alors** l'onglet Problèmes est sélectionné avec la même erreur et « Soumission bloquée : 1 erreur à corriger (onglet Problèmes). » s'affiche, sans panneau de soumission
 - **Quand** je rétablis `id: revenu-net` dans la vue YAML, reviens au canevas et clique « Soumettre la proposition »
 - **Alors** l'erreur a disparu et le panneau « Soumettre la proposition » s'ouvre
+
+**ADR 0097**
+
+`app/e2e/relocalisation.spec.ts` (Chromium) et `app/e2e/relocalisation.webkit.spec.ts` (WebKit, S-0097-01), gestes communs dans `app/e2e/relocalisation.shared.ts` : relocalisation d'une source (issue #283, option 2). Chaque test publie sa copie isolée de Groupe Nordis sur le serveur principal (données locales), après avoir autorisé Fabric et réécrit nordis-es en surcharge de Revenu net v4 qui remplace n03 (point déclaré, TVA à 21 %) et, selon le scénario, n01 et n06 relocalisées sur Fabric en deux parties (`finance.fact_facturation`, `finance.dim_date`, propriétaire sofia.r). Oracles : l'ADR 0097, le brief §4.1 et le style guide (« Relocalisation : plateforme et table de l’entité », ton informatif, sans avertissement de validation canonique). Valeurs fictives.
+
+### S-0097-01 — Éditeur : une source relocalisée est signalée « Relocalisation », sans avertissement hors points ; une colonne changée la remet hors points
+ADR 0097 ; issue #283 · Test : `app/e2e/relocalisation.spec.ts` › `[S-0097-01]` ; WebKit : `app/e2e/relocalisation.webkit.spec.ts` › `[S-0097-01]`
+- **Étant donné** l'éditeur de la déclinaison nordis-es en surcharge (« v2 · brouillon »), dont seul n03 est remplacé
+- **Quand** je clique la source n01 sur le canevas, clique « Remplacer ce nœud », puis dans le formulaire choisis la plateforme `fabric`, saisis la table `finance.fact_facturation`, le propriétaire `sofia.r`, le libellé « Facturas » et une justification de surcharge
+- **Alors** le panneau Propriétés affiche, en `role="status"` (ton info), « Relocalisation : plateforme et table de l’entité » et « Cette source suit la validation légère des déclinaisons. », sans alerte, sans « Hors points déclarés : la validation canonique s'appliquera » ni mention de validation canonique ; le panneau « Validation du document » ne dit plus que n01 n'est pas un point de variation déclaré ; axe-core ne relève aucune violation sérieuse
+- **Quand** je change le type de la colonne 8 (`avoirs`) en `double`
+- **Alors** l'alerte « Hors points déclarés : la validation canonique s'appliquera » revient, la mention de relocalisation disparaît, et une seule ligne « AVERT. » de « Validation du document » dit « n01 n'est pas un point de variation déclaré : la validation de niveau canonique s'applique. Champs différents du canonique : columns. »
+- **Quand** je rétablis le type `decimal`
+- **Alors** la mention de relocalisation revient, sans avertissement hors points
+
+### S-0097-02 — Soumission d'une relocalisation avec un point déclaré : validation légère des déclinaisons, diff à la mention de relocalisation
+ADR 0097 ; issue #283 ; brief §4.1 · Test : `app/e2e/relocalisation.spec.ts` › `[S-0097-02]`
+- **Étant donné** l'éditeur de nordis-es en surcharge (n03 remplacé, point déclaré)
+- **Quand** je relocalise n01 et n06 par le geste de S-0097-01 (plateforme `fabric`, tables en deux parties, propriétaire `sofia.r`, justification), puis clique « Soumettre la proposition »
+- **Alors** le panneau « Soumettre la proposition » affiche Nature « Point déclaré », Domaine « finance » et Validations requises « 1 » (niveau déclinaisons), sans « Validation canonique exigée », sans « Hors points déclarés » ni bandeau de validation canonique
+- **Et** dans « Écarts », n01 et n06 portent « Relocalisation : plateforme et table de l’entité » et n03 « Normal · point déclaré » ; axe-core ne relève aucune violation sérieuse
+- **Quand** je saisis une justification et clique « Soumettre »
+- **Alors** « Proposition n° N créée » s'affiche ; dans la file des propositions, l'entrée « Revenu net · nordis-es » porte le badge « Point déclaré » et « Validations : 0 / 1 », sans « (canonique requis) »
 
 **Plan 0001**
 
@@ -1635,6 +1671,23 @@ ADR 0096 ; issue #284 (« Les messages bruts de moteur gardent le texte généri
 - **Alors** le moteur répond un message brut qui nomme la table absente ; les bandeaux « Comparaison n° N en échec » du panneau et du détail n'affichent que « La plateforme a refusé la requête. Vérifiez vos droits sur le schéma et l'entrepôt de ce point d'accès, puis réessayez. », sans la table, le message du moteur, le code, ni « Table hors de la base du point d’accès »
 - **Et** après rechargement, rouvert depuis « Dernières comparaisons », le détail affiche le même texte générique ; axe-core ne relève aucune violation sérieuse
 - Limite : le message brut vient de DuckDB, derrière le faux Snowflake. La règle est vérifiée côté core par `core/tests/compare/test_compare.py::test_platform_error_does_not_persist_returned_values`.
+
+**ADR 0097**
+
+`app/e2e/relocalisation.spec.ts` (Chromium), montage décrit dans la section Éditeur (bloc « ADR 0097 »). Le serveur principal compare en local : l'aperçu n'exige aucun point d'accès Fabric. Le bandeau hors points de nordis-de (n02 et `semantics.timezone`, surcharges hors points de la démo) atteste que l'aperçu des trois déclinaisons est rendu.
+
+### S-0097-03 — Comparaison : des sources relocalisées n'affichent pas « Surcharge hors des points déclarés »
+ADR 0097 ; issue #283 (« bandeau à chaque comparaison ») · Test : `app/e2e/relocalisation.spec.ts` › `[S-0097-03]`
+- **Étant donné** nordis-es en surcharge, n01 et n06 relocalisées sur Fabric, n03 remplacé
+- **Quand** j'ouvre l'écran Comparaison de Revenu net, les trois déclinaisons cochées
+- **Alors** un seul bandeau « Surcharge hors des points déclarés » s'affiche, celui de nordis-de (« … hors des points de variation déclarés : l'écart sera signalé. ») ; aucun texte « nordis-es surcharge » ni alerte qui nomme nordis-es ; axe-core ne relève aucune violation sérieuse
+- Limite : la comparaison n'est pas lancée. Les données locales (`core/tests/fixtures/compare/revenu-net/nordis-es`) n'ont pas les tables relocalisées (`finance.fact_facturation`, `finance.dim_date`), et un point Fabric réel n'est pas atteignable sans plateforme. Le classement `override_relocation` dans le rapport est vérifié par `core/tests/model/test_diff.py::test_relocation_diff_report_and_comparison_alert`.
+
+### S-0097-04 — Comparaison : une source relocalisée dont une colonne change garde le bandeau hors points (non-régression)
+ADR 0097 ; issue #283 (« Tout autre changement de source reste hors points ») · Test : `app/e2e/relocalisation.spec.ts` › `[S-0097-04]`
+- **Étant donné** la même déclinaison, mais la colonne `avoirs` de n01 relocalisée passée en `double`
+- **Quand** j'ouvre l'écran Comparaison de Revenu net
+- **Alors** deux bandeaux « Surcharge hors des points déclarés » s'affichent : celui de nordis-de, et « nordis-es surcharge n01 hors des points de variation déclarés : l'écart sera signalé. », qui ne nomme pas n06 (relocalisation seule) ; axe-core ne relève aucune violation sérieuse
 
 **Plan 0042, extension (issue #282)**
 

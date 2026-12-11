@@ -2,7 +2,8 @@
 
 Une surcharge remplace un nœud entier (même identifiant, même type) ou un attribut de
 `semantics`. Elle est classée `declared` si sa cible est un point de variation du
-canonique, `undeclared` sinon : c'est ce classement qui fixe le niveau de validation.
+canonique, `relocation` pour une source relocalisée, `undeclared` sinon : ce classement
+fixe le niveau de validation.
 """
 
 from __future__ import annotations
@@ -18,7 +19,7 @@ from .errors import Issue, pointer
 from .graph import Library
 from .variants import OverrideVariant
 
-Classification = Literal["declared", "undeclared"]
+Classification = Literal["declared", "relocation", "undeclared"]
 
 
 @dataclass(frozen=True)
@@ -58,6 +59,23 @@ def resolve(variant: Any, canonical: KpiDocument, library: Library | None = None
     return result
 
 
+_FIELD_LABELS = {
+    "columns": "colonnes", "concept": "concept", "binding": "rattachement",
+    "filters": "filtre", "filter": "filtre", "inputs": "entrées", "note": "note",
+}
+
+
+def _field_label(key: str) -> str:
+    return _FIELD_LABELS.get(key, key)
+
+
+def _relocation_differences(original: Any, replacement: Any) -> list[str]:
+    """Champs logiques distincts après validation et normalisation Pydantic."""
+    left = original.model_dump(mode="json", exclude={"platform", "table", "owner", "label"})
+    right = replacement.model_dump(mode="json", exclude={"platform", "table", "owner", "label"})
+    return sorted(key for key in left.keys() | right.keys() if left.get(key) != right.get(key))
+
+
 def _apply_overrides(variant: OverrideVariant, canonical: KpiDocument) -> ResolvedGraph:
     declared = set(canonical.variation_points or [])
     nodes = list(canonical.graph.nodes)
@@ -65,6 +83,8 @@ def _apply_overrides(variant: OverrideVariant, canonical: KpiDocument) -> Resolv
     semantics = canonical.semantics
     result = ResolvedGraph(None)
     for index, override in enumerate(variant.overrides):
+        relocation = False
+        blockers: list[str] = []
         if override.replace is not None:
             if override.node not in position:
                 result.issues.append(Issue(
@@ -73,7 +93,7 @@ def _apply_overrides(variant: OverrideVariant, canonical: KpiDocument) -> Resolv
                     f"Le canonique n'a pas de nœud {override.node}.",
                 ))
                 continue
-            original = nodes[position[override.node]]
+            original = canonical.graph.nodes[position[override.node]]
             if original.type != override.replace.type:
                 result.issues.append(Issue(
                     pointer(["overrides", index, "replace", "type"]), override.node,
@@ -82,6 +102,9 @@ def _apply_overrides(variant: OverrideVariant, canonical: KpiDocument) -> Resolv
                     f"par un nœud du même type, pas {override.replace.type}.",
                 ))
                 continue
+            if original.type == "source":
+                blockers = _relocation_differences(original, override.replace)
+                relocation = not blockers
             nodes[position[override.node]] = override.replace
         else:
             attribute = override.node.removeprefix("semantics.")
@@ -95,7 +118,8 @@ def _apply_overrides(variant: OverrideVariant, canonical: KpiDocument) -> Resolv
                     f"Valeur invalide pour {override.node}.",
                 ))
                 continue
-        classification: Classification = "declared" if override.node in declared else "undeclared"
+        classification: Classification = ("declared" if override.node in declared else
+                                          "relocation" if relocation else "undeclared")
         result.overrides.append(
             ResolvedOverride(override.node, classification, override.justification)
         )
@@ -105,7 +129,9 @@ def _apply_overrides(variant: OverrideVariant, canonical: KpiDocument) -> Resolv
                 override.node if override.replace is not None else None,
                 "undeclared_override",
                 f"{override.node} n'est pas un point de variation déclaré : la validation "
-                "de niveau canonique s'applique.",
+                "de niveau canonique s'applique." +
+                (f" Champs différents du canonique : {', '.join(_field_label(key) for key in blockers)}."
+                 if blockers else ""),
                 "warning",
             ))
     if has_errors(result.issues):

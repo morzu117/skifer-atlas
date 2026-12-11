@@ -19,7 +19,7 @@ import { Banner, RetryAction } from "../components/Banner";
 import { Select } from "../components/Select";
 import { TableWrap } from "../components/TableWrap";
 import { openExternal } from "../external";
-import { entityLabel, amount, dimension, gap, percent, tolerance } from "../format";
+import { entityLabel, amount, dimension, gap, percent, platformLabel, tolerance } from "../format";
 import { explain, explainComparisonError, type Explained } from "../messages";
 import { href, setParams, type Params } from "../router";
 import { tone } from "../thresholds";
@@ -31,7 +31,6 @@ import { tone } from "../thresholds";
 
 export { PASS_THRESHOLD, WARN_THRESHOLD, tone } from "../thresholds";
 
-const PLATFORMS: Record<string, string> = { databricks: "Databricks", snowflake: "Snowflake", duckdb: "DuckDB" };
 const DIMENSIONS: Record<string, string> = { mois_fiscal: "Mois fiscal", entite: "Entité", semaine: "Semaine", pays: "Pays" };
 export const STATUSES: Record<string, string> = {
   running: "en cours",
@@ -85,7 +84,7 @@ function useLoad<T>(load: () => Promise<T>, deps: unknown[], keep = false): Load
 }
 
 const dimensionLabel = (name: string) => DIMENSIONS[name] ?? name;
-const platformLabel = (name: string | null) => (name ? (PLATFORMS[name] ?? name) : "plateforme inconnue");
+const comparisonPlatformLabel = (name: string | null) => name ? platformLabel(name) : "plateforme inconnue";
 
 /** « n06 · Jours comptables (gold.finance.dim_date) », comme la CLI. */
 function commonLabel(source: CommonSource): string {
@@ -373,7 +372,7 @@ function LaunchForm({ ws, setup, onFinished }: { ws: Workspace; setup: Compariso
                   }
                 />
                 {entityLabel(ws, v.entity)}
-                <span className="muted launch-platform"> · {platformLabel(v.platform)}</span>
+                <span className="muted launch-platform"> · {comparisonPlatformLabel(v.platform)}</span>
               </label>
               {Boolean(plan?.perimeter?.length) && <p className="muted">Périmètre : {plan?.perimeter?.join(", ")}</p>}
               {plan?.access_point && <p className="muted">Point d’accès : {plan.access_point}{plan.access_point_group && " · Groupe"}</p>}

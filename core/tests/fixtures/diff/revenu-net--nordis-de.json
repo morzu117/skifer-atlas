@@ -89,6 +89,7 @@
   "summary": {
     "by_classification": {
       "override_declared": 1,
+      "override_relocation": 0,
       "override_undeclared": 1,
       "from_scratch": 0,
       "critical": 0,

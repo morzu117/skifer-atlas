@@ -10,6 +10,7 @@ const CLASSIFICATIONS: Record<string, string> = {
   to_verify: "À examiner",
   cosmetic: "Sans effet",
   override_declared: "Normal · point déclaré",
+  override_relocation: "Relocalisation : plateforme et table de l’entité",
   override_undeclared: "Hors points déclarés",
   from_scratch: "From scratch",
 };

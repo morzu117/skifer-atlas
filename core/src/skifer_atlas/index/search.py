@@ -110,14 +110,14 @@ def document(connection: duckdb.DuckDBPyConnection, document_id: str) -> dict | 
     row["issues"] = json.loads(row["issues"])
     if row["kind"] == "kpi":
         row["variants"] = _records(connection.execute("""
-            SELECT v.id, v.entity, v.mode, v.kpi_version, v.override_count, v.undeclared_count,
+            SELECT v.id, v.entity, v.mode, v.kpi_version, v.override_count, v.undeclared_count, v.relocation_count,
                    d.version, d.owner, d.status
             FROM "index".variants v JOIN "index".documents d ON d.id = v.id
             WHERE v.kpi_id = ? ORDER BY v.entity
         """, [document_id]))
     if row["kind"] == "variant":
         [variant] = _records(connection.execute(
-            'SELECT kpi_id, kpi_version, entity, mode, override_count, undeclared_count '
+            'SELECT kpi_id, kpi_version, entity, mode, override_count, undeclared_count, relocation_count '
             'FROM "index".variants WHERE id = ?', [document_id]))
         row["variant"] = variant
     return row

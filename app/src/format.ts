@@ -119,3 +119,12 @@ export function longDate(iso: string): string {
 export function tolerance(value: number): string {
   return `${String(value).replace(".", ",")} %`;
 }
+
+const PLATFORM_LABELS: Record<string, string> = {
+  rest: "API REST", databricks: "Databricks", snowflake: "Snowflake", bigquery: "BigQuery",
+  fabric: "Microsoft Fabric", redshift: "Redshift", duckdb: "DuckDB",
+};
+
+export function platformLabel(id: string): string {
+  return PLATFORM_LABELS[id] ?? id;
+}

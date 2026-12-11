@@ -1,7 +1,7 @@
 """Classe, gravité et message d'un écart (plan 0003, brief 8.2).
 
 Une seule classe par écart, première règle qui s'applique :
-override_declared, override_undeclared, from_scratch, critical, cosmetic, to_verify.
+override_declared, override_relocation, override_undeclared, from_scratch, critical, cosmetic, to_verify.
 La gravité (info, warn, critical) se calcule indépendamment de la classe, pour que la
 matrice des entités (10.5) puisse filtrer.
 """
@@ -14,7 +14,7 @@ from .align import STRUCTURING
 from .compare import CRITICAL, EQUIVALENT, EXPRESSION, METADATA, RENAME, Change
 
 CLASSIFICATIONS = (
-    "override_declared", "override_undeclared", "from_scratch", "critical", "cosmetic",
+    "override_declared", "override_relocation", "override_undeclared", "from_scratch", "critical", "cosmetic",
     "to_verify",
 )
 SEVERITIES = ("info", "warn", "critical")
@@ -28,6 +28,7 @@ TYPE_LABELS = {
 }
 _SUFFIX = {
     "override_declared": "Surcharge d'un point de variation déclaré.",
+    "override_relocation": "Relocalisation : plateforme et table de l’entité.",
     "override_undeclared": "Surcharge hors des points de variation déclarés : à examiner.",
     "from_scratch": "Variante from scratch : justifiée, à suivre.",
     "critical": "Le résultat change.",
