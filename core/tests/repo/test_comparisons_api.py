@@ -118,6 +118,41 @@ def test_needs_auth_before_any_execution(client, joined):
     assert client.get(COMPARISONS).json() == []
 
 
+def test_missing_point_message_in_setup_preview_and_start(client, joined):
+    root = repo_dir("groupe-nordis")
+    variants = root / "variants/revenu-net"
+    (variants / "nordis-es.yaml").write_text(
+        (variants / "nordis-fr.yaml").read_text().replace("nordis-fr", "nordis-es"), encoding="utf-8")
+    guid = "f318a1aa-88d3-4f25-94f1-95fd8bc13e0c"
+    point = {"id": "fab-es", "platform": "fabric", "entity": "nordis-es",
+             "host": "x.datawarehouse.fabric.microsoft.com", "database": "lakehouse",
+             "tenant_id": guid, "oauth_client_id": guid, "owner": "claire.m"}
+    (root / "access_points.yaml").write_text(yaml.safe_dump({"access_points": [point]}))
+    message = ("Les sources de « nordis-es » (n01, n06, héritées du canonique) sont sur "
+               "databricks, et aucun point databricks n'est déclaré pour cette entité ni pour le Groupe. "
+               "Points déclarés pour nordis-es : fab-es (fabric). Pour lire ces données sur fabric, "
+               "remplacez n01 et n06 dans la déclinaison (plateforme et table).")
+    body = {**BODY, "variants": ["nordis-es"]}
+    for url in (f"{COMPARISONS}/preview", COMPARISONS):
+        response = client.post(url, json=body)
+        assert code(response) == (422, "no_access_point")
+        assert response.json()["detail"]["message"] == message
+    setup = client.get(f"{COMPARISONS}/setup", params={"kpi": "revenu-net"}).json()
+    assert next(v for v in setup["variants"] if v["entity"] == "nordis-es")["unavailable"] == message
+
+
+def test_missing_point_from_scratch_sources_are_not_inherited(client, joined):
+    root = repo_dir("groupe-nordis")
+    point = {"id": "dbx-es", "platform": "databricks", "entity": "nordis-es",
+             "host": "https://adb-1.2.azuredatabricks.net", "warehouse_id": "abc", "owner": "claire.m"}
+    (root / "access_points.yaml").write_text(yaml.safe_dump({"access_points": [point]}))
+    response = client.post(f"{COMPARISONS}/preview", json={**BODY, "variants": ["nordis-es"]})
+    assert code(response) == (422, "no_access_point")
+    message = response.json()["detail"]["message"]
+    assert "héritées" not in message
+    assert "dbx-es (databricks)" in message and "sources de « nordis-es »" in message
+
+
 def test_remote_comparison_uses_my_access(client, joined, monkeypatch):
     """Avec un accès valide, chaque déclinaison passe par le point d'accès de son entité."""
     from skifer_atlas import connections

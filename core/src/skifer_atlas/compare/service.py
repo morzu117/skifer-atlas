@@ -88,8 +88,28 @@ def prepare_in(root: Path, request: CompareRequest, workspace_id: str | None,
                             f"« {platform} ».")
         return platform
 
+    def missing_point(error: RepoError, entity: str, platform: str, variant, document) -> RepoError:
+        target = "rest" if platform == "duckdb" else platform
+        alternatives = sorted((p for p in points.access_points
+                               if p.entity == entity and p.platform != target), key=lambda p: p.id)
+        if not alternatives:
+            return error
+        sources = [n.id for n in document.graph.nodes if n.type == "source"]
+        inherited = (variant.mode == "override" and
+                     not any(o.node in sources for o in variant.overrides))
+        source_description = ", ".join(sources) + (", héritées du canonique" if inherited else "")
+        declared = ", ".join(f"{p.id} ({p.platform})" for p in alternatives)
+        platforms = {p.platform for p in alternatives}
+        destination = next(iter(platforms)) if len(platforms) == 1 else "une autre plateforme"
+        source_names = " et ".join(sources) if len(sources) <= 2 else ", ".join(sources[:-1]) + " et " + sources[-1]
+        return RepoError("no_access_point", f"Les sources de « {entity} » ({source_description}) "
+                         f"sont sur {platform}, et aucun point {platform} n'est déclaré pour "
+                         f"cette entité ni pour le Groupe. Points déclarés pour {entity} : "
+                         f"{declared}. Pour lire ces données sur {destination}, remplacez "
+                         f"{source_names} dans la déclinaison (plateforme et table).")
+
     prepared = orchestrate.prepare(analysis, load_calendars(root / "calendars"), tolerance,
-                                    request, choose, dialect, perimeters, labels)
+                                    request, choose, dialect, perimeters, labels, missing_point)
     rest_plans = [p for p in prepared.plans
                   if connections.access_point(workspace_id, p.access_point).platform == "rest"]
     if rest_plans:

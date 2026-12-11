@@ -106,6 +106,42 @@ def test_no_point(group_space, platform, designated):
         prepare(group_space, {"autre": "absent"} if designated else {})
     assert caught.value.code == "no_access_point"
     assert "entité" in caught.value.message and "Groupe" in caught.value.message
+    assert caught.value.message == (f"Aucun point d'accès {platform} déclaré pour l'entité « exemple » "
+                                    "ni point « Groupe ». Déclarez un point pour cette entité "
+                                    "ou un point « Groupe ».")
+
+
+@pytest.mark.parametrize("replace_source", [False, True])
+def test_missing_point_explains_sources_and_alternative(group_space, monkeypatch, replace_source):
+    configure(group_space, "databricks", [])
+    if replace_source:
+        path = group_space / "variants/cours-total/exemple.yaml"
+        variant = yaml.safe_load(path.read_text())
+        source = yaml.safe_load((group_space / "kpis/cours-total.yaml").read_text())["graph"]["nodes"][0]
+        variant["overrides"].append({"node": "n01", "justification": "Source locale", "replace": source})
+        path.write_text(yaml.safe_dump(variant))
+    point = SimpleNamespace(id="fab-ex", entity="exemple", platform="fabric")
+    monkeypatch.setattr(connections, "registry", lambda _: connections.ConnectionRegistry([point]))
+    with pytest.raises(RepoError) as caught:
+        prepare(group_space)
+    inherited = "" if replace_source else ", héritées du canonique"
+    assert caught.value.code == "no_access_point"
+    assert caught.value.message == (
+        f"Les sources de « exemple » (n01{inherited}) sont sur databricks, et aucun point "
+        "databricks n'est déclaré pour cette entité ni pour le Groupe. Points déclarés pour "
+        "exemple : fab-ex (fabric). Pour lire ces données sur fabric, remplacez n01 dans la "
+        "déclinaison (plateforme et table).")
+
+
+def test_missing_point_lists_multiple_platforms(group_space, monkeypatch):
+    configure(group_space, "databricks", [])
+    points = [SimpleNamespace(id="snow-ex", entity="exemple", platform="snowflake"),
+              SimpleNamespace(id="fab-ex", entity="exemple", platform="fabric")]
+    monkeypatch.setattr(connections, "registry", lambda _: connections.ConnectionRegistry(points))
+    with pytest.raises(RepoError) as caught:
+        prepare(group_space)
+    assert ("Points déclarés pour exemple : fab-ex (fabric), snow-ex (snowflake). "
+            "Pour lire ces données sur une autre plateforme, remplacez n01" in caught.value.message)
 
 
 @pytest.mark.parametrize("platform", ["databricks", "duckdb"])
