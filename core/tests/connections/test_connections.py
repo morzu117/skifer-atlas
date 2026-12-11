@@ -438,7 +438,8 @@ def test_same_access_point_in_two_spaces_gives_two_entries(client, fake):
     mine = client.get("/api/workspaces/nordis/connections").json()
     other = client.get("/api/workspaces/autre-client/connections").json()
     assert (mine[0]["my_access"], other[0]["my_access"]) == ("never", "connected")
-    assert client.post("/api/workspaces/autre-client/connections/dbx-fr/test").json()["ok"]
+    tested = client.post("/api/workspaces/autre-client/connections/dbx-fr/test").json()
+    assert tested["ok"], tested
 
 
 # --- critère 3 : test de connexion ----------------------------------------------------------
@@ -614,7 +615,8 @@ def test_rejected_access_token_is_refreshed_once(client, fake):
     space("nordis", [point(fake)])
     login(client)
     fake.state.valid.clear()  # le jeton d'accès est révoqué côté Databricks
-    assert client.post("/api/workspaces/nordis/connections/dbx-fr/test").json()["ok"]
+    tested = client.post("/api/workspaces/nordis/connections/dbx-fr/test").json()
+    assert tested["ok"], tested
     assert fake.state.token_requests[-1]["grant_type"] == "refresh_token"
 
 
@@ -666,7 +668,8 @@ def test_personal_token_goes_to_the_vault_and_never_comes_back(client, fake):
     assert (response.json()["auth"], response.json()["my_access"],
             response.json()["expires_in_days"]) == ("pat", "connected", 8)
     assert Vault().get("nordis", "dbx-fr").access_token == "dapi-perso-42"
-    assert client.post("/api/workspaces/nordis/connections/dbx-fr/test").json()["ok"]
+    tested = client.post("/api/workspaces/nordis/connections/dbx-fr/test").json()
+    assert tested["ok"], tested
     for path in ("", "/dbx-fr/status"):
         assert "dapi-perso" not in client.get(f"/api/workspaces/nordis/connections{path}").text
 
