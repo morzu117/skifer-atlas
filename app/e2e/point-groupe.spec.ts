@@ -262,13 +262,19 @@ test("[S-0042-04] Aucun point Databricks : nordis-fr et nordis-de non comparable
   await relay(page, AUTH_API);
   const previewed = previewOf(page, ["nordis-es"]);
   await page.goto(`${ws.root}/comparaison`);
-  for (const entity of ["nordis-fr", "nordis-de"]) {
-    const reason = await unavailable(page, entity);
-    await expect(reason).toContainText(entity);
-    await expect(reason).toContainText(/pour (cette|l['’])entité/);
-    await expect(reason).toContainText(/point « Groupe »/);
-    await expect(reason).not.toContainText("no_access_point");
-  }
+  // nordis-fr n'a aucun point : consigne d'origine (point pour l'entité ou point « Groupe »).
+  const fr = await unavailable(page, "nordis-fr");
+  await expect(fr).toContainText("nordis-fr");
+  await expect(fr).toContainText(/pour (cette|l['’])entité/);
+  await expect(fr).toContainText(/point « Groupe »/);
+  await expect(fr).not.toContainText("no_access_point");
+  // nordis-de a un point Snowflake : le refus dit d'où vient la plateforme et cite snow-de
+  // (issue #282, S-0042-05), tout en nommant l'entité et le Groupe.
+  const de = await unavailable(page, "nordis-de");
+  await expect(de).toContainText("nordis-de");
+  await expect(de).toContainText(/pour cette entité ni pour le Groupe/);
+  await expect(de).toContainText("Points déclarés pour nordis-de : snow-de (snowflake).");
+  await expect(de).not.toContainText("no_access_point");
   // nordis-es garde son point propre : comparable, sans mention « Groupe ».
   await expect(page.getByRole("checkbox", { name: /nordis-es/ })).toBeChecked();
   expect((await previewed).status()).toBe(200);
