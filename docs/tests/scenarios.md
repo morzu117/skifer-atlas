@@ -65,7 +65,7 @@ La CI [tests.yml](../../.github/workflows/tests.yml) lance les trois niveaux (co
 | 0039 | 8 | 8 | 0 | 0 | 0 |
 | 0040 | 5 | 5 | 0 | 0 | 0 |
 | 0041 | 6 | 6 | 0 | 0 | 0 |
-| 0042 | 4 | 4 | 0 | 0 | 0 |
+| 0042 | 7 | 7 | 0 | 0 | 0 |
 | 0043 | 5 | 5 | 0 | 0 | 0 |
 | 0044 | 6 | 6 | 0 | 0 | 0 |
 | 0045 | 5 | 5 | 0 | 0 | 0 |
@@ -79,7 +79,7 @@ La CI [tests.yml](../../.github/workflows/tests.yml) lance les trois niveaux (co
 | ADR 0096 | 2 | 2 | 0 | 0 | 0 |
 | RAF | 11 | 7 | 0 | 4 | 0 |
 | CTA | 16 | 16 | 0 | 0 | 0 |
-| **Total** | **434** | **352** | **13** | **69** | **0** |
+| **Total** | **437** | **355** | **13** | **69** | **0** |
 
 Lecture : « Test front e2e » compte les vérifications citées par un parcours Playwright, « Vitest seulement » celles qui n'ont qu'un test de composant. « Sans test front » regroupe les deux sections finales ; « dont testables » en est la part qui a une surface à l'écran.
 
@@ -1636,6 +1636,32 @@ ADR 0096 ; issue #284 (« Les messages bruts de moteur gardent le texte généri
 - **Et** après rechargement, rouvert depuis « Dernières comparaisons », le détail affiche le même texte générique ; axe-core ne relève aucune violation sérieuse
 - Limite : le message brut vient de DuckDB, derrière le faux Snowflake. La règle est vérifiée côté core par `core/tests/compare/test_compare.py::test_platform_error_does_not_persist_returned_values`.
 
+**Plan 0042, extension (issue #282)**
+
+`app/e2e/comparaison-point-absent.spec.ts` (Chromium) : le refus « aucun point d'accès » dit d'où vient la plateforme cherchée et ce qui est déjà déclaré. Chaque test a sa copie isolée de Groupe Nordis sur le serveur 8793 (sans données locales : la comparaison choisit vraiment un point d'accès). Avant publication, la déclinaison nordis-es, `access_points.yaml` et, au besoin, les plateformes autorisées (Fabric) sont réécrits. Le point Fabric `fab-es` est fictif (serveur, tenant et application des parcours Fabric). La case d'une déclinaison non comparable étant inactive, le lancement n'est pas atteignable par le geste : seul le panneau « Lancement » est vérifié.
+
+### S-0042-05 — Surcharge héritant des sources du canonique, point sur une autre plateforme : sources, point et consigne
+Plan 0042, extension (issue #282, « Attendu ») · Test : `app/e2e/comparaison-point-absent.spec.ts` › `[S-0042-05]`
+- **Étant donné** une copie isolée où nordis-es est une surcharge qui ne remplace que n03 (sources n01 et n06 héritées du canonique, sur Databricks), Fabric autorisé, et un seul point pour nordis-es, `fab-es` (Fabric) ; ni point Databricks pour l'entité ni point « Groupe »
+- **Quand** j'ouvre Comparaison et clique la case nordis-es
+- **Alors** la case reste décochée et inactive ; la ligne affiche « · Databricks »
+- **Et** sous la case, mot pour mot : « Non comparable : Les sources de « nordis-es » (n01, n06, héritées du canonique) sont sur databricks, et aucun point databricks n'est déclaré pour cette entité ni pour le Groupe. Points déclarés pour nordis-es : fab-es (fabric). Pour lire ces données sur fabric, remplacez n01 et n06 dans la déclinaison (plateforme et table). » ; ce texte est la description accessible de la case, sans l'ancienne consigne ni code technique ; axe-core ne relève aucune violation sérieuse
+- Limite : le même message au lancement (422 `no_access_point`) est vérifié par `core/tests/repo/test_comparisons_api.py::test_missing_point_message_in_setup_preview_and_start` ; plusieurs plateformes (« une autre plateforme ») par `core/tests/compare/test_group_access.py::test_missing_point_lists_multiple_platforms`.
+
+### S-0042-06 — Entité sans aucun point : le message d'origine reste
+Plan 0042, extension (issue #282, « Attendu », troisième point) · Test : `app/e2e/comparaison-point-absent.spec.ts` › `[S-0042-06]`
+- **Étant donné** la même surcharge de nordis-es, et aucun point d'accès pour nordis-es, sur aucune plateforme
+- **Quand** j'ouvre Comparaison et clique la case nordis-es
+- **Alors** la case reste décochée et inactive ; sous elle, mot pour mot : « Non comparable : Aucun point d'accès databricks déclaré pour l'entité « nordis-es » ni point « Groupe ». Déclarez un point pour cette entité ou un point « Groupe ». », aussi description accessible de la case
+- **Et** ni « héritées du canonique », ni « Points déclarés », ni consigne de remplacement ; axe-core ne relève aucune violation sérieuse
+
+### S-0042-07 — Déclinaison qui déclare ses propres sources : pas de « héritées du canonique »
+Plan 0042, extension (issue #282, « Attendu », deuxième point) · Test : `app/e2e/comparaison-point-absent.spec.ts` › `[S-0042-07]`
+- **Étant donné** nordis-es telle que la démo la déclare (from scratch, source n01 sur Snowflake), son point `snow-es` remplacé par `fab-es` (Fabric)
+- **Quand** j'ouvre Comparaison et clique la case nordis-es
+- **Alors** la case reste décochée et inactive ; la ligne affiche « · Snowflake » ; sous la case : « Les sources de « nordis-es » (n01) sont sur snowflake, et aucun point snowflake n'est déclaré pour cette entité ni pour le Groupe. », « Points déclarés pour nordis-es : fab-es (fabric). » et « Pour lire ces données sur fabric, remplacez n01 dans la déclinaison (plateforme et table). », sans « héritées du canonique » ; axe-core ne relève aucune violation sérieuse
+- Limite : une surcharge qui remplace une source est vérifiée par `core/tests/compare/test_group_access.py::test_missing_point_explains_sources_and_alternative`.
+
 ## Connexions
 
 **Plan 0037 — écrans**
@@ -3136,7 +3162,7 @@ Plan 0042, critère 3 ; ADR 0090 · Test : `app/e2e/point-groupe.spec.ts` › `[
 Plan 0042, critère 4 ; ADR 0090 · Test : `app/e2e/point-groupe.spec.ts` › `[S-0042-04]`
 - **Étant donné** une copie isolée qui ne déclare que snow-de et snow-es, aucun point Databricks
 - **Quand** j'ouvre Comparaison
-- **Alors** nordis-fr et nordis-de sont décochées et inactives ; sous chacune, « Non comparable : … » nomme l'entité et dit qu'on peut déclarer un point pour cette entité ou un point « Groupe », sans code technique ; nordis-es reste cochée et affiche « Point d’accès : snow-es » ; axe-core ne relève aucune violation sérieuse ou critique
+- **Alors** nordis-fr et nordis-de sont décochées et inactives, sans code technique. Sous nordis-fr, « Non comparable : … » nomme l'entité et dit qu'on peut déclarer un point pour cette entité ou un point « Groupe ». Sous nordis-de, qui a le point snow-de, le refus suit l'issue #282 (S-0042-05) : aucun point databricks « pour cette entité ni pour le Groupe », et « Points déclarés pour nordis-de : snow-de (snowflake). » ; nordis-es reste cochée et affiche « Point d’accès : snow-es » ; axe-core ne relève aucune violation sérieuse ou critique
 - **Et** l'aperçu demandé pour nordis-fr et nordis-de répond 422 `no_access_point`, dont le message cite le point « Groupe »
 
 ## Plan 0043 — Modifier ou retirer un point d'accès depuis l'écran Connexions

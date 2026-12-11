@@ -220,7 +220,8 @@ AccessPointChooser = Callable[[str, str, str | None], str | None]
 def prepare(analysis: Analysis, calendars: dict, governance_tolerance: float,
             request: CompareRequest, choose: AccessPointChooser, dialect_for: Callable[
                 [str], str], entity_perimeters: dict[str, list[str]] | None = None,
-            entity_labels: dict[str, str] | None = None) -> Prepared:
+            entity_labels: dict[str, str] | None = None,
+            missing_point: Callable[[RepoError, str, str, Any, Any], RepoError] | None = None) -> Prepared:
     entry = analysis.entry(request.kpi_id)
     if entry is None or entry.file.kind != "kpi":
         raise RepoError("not_found", f"KPI « {request.kpi_id} » introuvable.")
@@ -262,7 +263,12 @@ def prepare(analysis: Analysis, calendars: dict, governance_tolerance: float,
                             "pas.", [i.to_dict() for i in resolved.issues
                                      if i.severity == "error"])
         platform = platform_of(resolved.document, entity)
-        access_point = choose(entity, platform, request.access_points.get(entity))
+        try:
+            access_point = choose(entity, platform, request.access_points.get(entity))
+        except RepoError as error:
+            if error.code == "no_access_point" and missing_point:
+                raise missing_point(error, entity, platform, variant, resolved.document) from None
+            raise
         dialect = dialect_for(platform)
         rebound = rebind(kpi, resolved, analysis.library)
         perimeter = (entity_perimeters or {}).get(entity, [])
