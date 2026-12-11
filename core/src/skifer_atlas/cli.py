@@ -128,7 +128,8 @@ def _check(args: argparse.Namespace) -> int:
                 f"{counts['info']} info(s)"
             )
             for override in overrides:
-                kind = "point déclaré" if override.classification == "declared" else "hors points"
+                kind = {"declared": "point déclaré", "relocation": "relocalisation",
+                        "undeclared": "hors points"}[override.classification]
                 print(f"  surcharge     {override.node} ({kind}) : {override.justification}")
             _print_issues(issues)
     return 1 if any(has_errors(issues) for _, _, issues, _ in reports) else 0

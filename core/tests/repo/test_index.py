@@ -10,7 +10,7 @@ import yaml
 from workspace_helpers import EXAMPLE, REVENU_NET, atlas_env, commit_all, git, remote
 
 from skifer_atlas.index import build_index, catalog, dependencies, document, ensure_index
-from skifer_atlas.index.schema import connect
+from skifer_atlas.index.schema import SCHEMA_VERSION, connect
 from skifer_atlas.index.search import _convergence
 
 __all__ = ["atlas_env", "remote"]  # fixtures importées
@@ -157,7 +157,7 @@ def test_every_document_is_indexed(index):
     assert len(rows) == 10
     assert {status for _, _, status, _ in rows} == {"validated"}
     [meta] = index.execute('SELECT schema_version FROM "index".index_meta').fetchall()
-    assert meta == (1,)
+    assert meta == (SCHEMA_VERSION,)
     variants = index.execute(
         'SELECT entity, mode, override_count, undeclared_count FROM "index".variants '
         "ORDER BY entity").fetchall()
@@ -466,3 +466,31 @@ def test_reference_versions_and_missing_targets(index):
     assert next(r for r in dependencies(index, "marge-brute")["references"]
                 if r["id"] == "revenu-net")["outdated"] is False
     assert all(not r["outdated"] for r in dependencies(index, "revenu-net")["referenced_by"])
+
+
+def test_relocation_count_is_indexed(repo, tmp_path):
+    path = repo / "variants/revenu-net/nordis-fr.yaml"
+    raw = yaml.safe_load(path.read_text())
+    canonical = yaml.safe_load((repo / REVENU_NET).read_text())
+    source = next(n for n in canonical["graph"]["nodes"] if n["id"] == "n01")
+    source["table"] = "local.factures"
+    raw["overrides"] = [{"node": "n01", "replace": source, "justification": "Locale."}]
+    path.write_text(yaml.safe_dump(raw, allow_unicode=True))
+    commit_all(repo, "Relocalisation")
+    from skifer_atlas.governance.model import validate_governance
+    from skifer_atlas.governance.rules import requirement
+    from skifer_atlas.index.build import analyze
+    from skifer_atlas.proposals.create import _nature
+
+    entry = analyze(repo).entry("revenu-net--nordis-fr")
+    nature = _nature({"kind": "variant"}, entry)
+    governance, issues = validate_governance(yaml.safe_load((repo / "governance.yaml").read_text()))
+    assert governance is not None, issues
+    need = requirement(governance, nature, "finance")
+    assert (nature, need.required, need.mention) == ("declared_point", 1, None)
+    connection = ensure_index(repo, tmp_path / "atlas.duckdb")
+    try:
+        variant = document(connection, "revenu-net--nordis-fr")["variant"]
+        assert (variant["relocation_count"], variant["undeclared_count"]) == (1, 0)
+    finally:
+        connection.close()

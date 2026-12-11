@@ -106,15 +106,15 @@ def sheet(connection: duckdb.DuckDBPyConnection, repo: Path, document_id: str) -
 
     variants = []
     for row in connection.execute("""
-        SELECT v.id, v.entity, v.mode, v.override_count, v.undeclared_count, d.version, d.path
+        SELECT v.id, v.entity, v.mode, v.override_count, v.undeclared_count, v.relocation_count, d.version, d.path
         FROM "index".variants v JOIN "index".documents d ON d.id = v.id
         WHERE v.kpi_id = ? ORDER BY v.entity
     """, [document_id]).fetchall() if kpi else []:
-        variant_id, entity, mode, overrides, undeclared, version, variant_path = row
+        variant_id, entity, mode, overrides, undeclared, relocations, version, variant_path = row
         justification = _raw(repo, variant_path).get("justification")
         variants.append({
             "id": variant_id, "entity": entity, "mode": mode, "version": version,
-            "override_count": overrides, "undeclared_count": undeclared,
+            "override_count": overrides, "undeclared_count": undeclared, "relocation_count": relocations,
             "justification": justification if isinstance(justification, str) else None,
         })
 

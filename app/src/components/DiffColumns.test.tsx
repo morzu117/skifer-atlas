@@ -2,7 +2,7 @@ import { fireEvent, render, screen, within } from "@testing-library/react";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import type { DiffReport, GraphLayout, GraphNode } from "../api";
 import { mockReactFlow } from "../test/reactFlow";
-import { DiffColumns } from "./DiffColumns";
+import { diffMarks, DiffColumns } from "./DiffColumns";
 
 // Diff deux colonnes (guide 4) : défiler un graphe fait défiler l'autre, le nœud désigné
 // est amené dans la zone visible, la liste des écarts suit les graphes.
@@ -45,6 +45,13 @@ const columns = (props: Partial<Parameters<typeof DiffColumns>[0]> = {}) =>
   );
 
 describe("DiffColumns", () => {
+  it("marque une relocalisation comme une surcharge normale", () => {
+    const report = { ...REPORT, differences: [{ ...REPORT.differences[0], classification: "override_relocation" }] };
+    const marks = diffMarks(report);
+    expect(marks.other.n02).toBe("overridden");
+    expect(marks.otherNotes.n02).toBe("Relocalisation");
+  });
+
   it("défiler un graphe aligne l'autre, une seule fois par image", () => {
     const frames: FrameRequestCallback[] = [];
     vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => frames.push(callback));

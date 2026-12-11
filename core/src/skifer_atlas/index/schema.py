@@ -13,7 +13,7 @@ import duckdb
 
 from ..dbfile import open_db
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 
 DDL = """
 CREATE SCHEMA "index";
@@ -38,7 +38,8 @@ CREATE TABLE "index".variants (
     entity VARCHAR NOT NULL,
     mode VARCHAR NOT NULL,          -- override | from_scratch
     override_count INTEGER NOT NULL,
-    undeclared_count INTEGER NOT NULL
+    undeclared_count INTEGER NOT NULL,
+    relocation_count INTEGER NOT NULL
 );
 CREATE TABLE "index".dependencies (
     from_id VARCHAR NOT NULL,

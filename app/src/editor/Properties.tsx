@@ -157,6 +157,7 @@ function NodePanel(props: PropertiesProps & { node: NodeRaw }) {
   const info = typeInfo(node.type);
   const overridden = mode === "override" && overriddenIds(doc).includes(node.id);
   const readOnly = mode === "override" && !overridden;
+  const relocation = check?.override_classifications?.[node.id] === "relocation";
   const declared = canonical ? variationPoints(canonical).includes(node.id) : false;
   const set = (path: (string | number)[], value: unknown) => dispatch({ kind: "set_field", id: node.id, path, value });
   const Form = FORMS[node.type];
@@ -183,9 +184,14 @@ function NodePanel(props: PropertiesProps & { node: NodeRaw }) {
           <h2>{info.label}</h2>
           <span className="mono muted">{node.id}</span>
         </div>
-        {mode === "override" && overridden && !declared && (
+        {mode === "override" && overridden && !declared && !relocation && (
           <Banner tone="warn" title="Hors points déclarés : la validation canonique s'appliquera">
             {node.id} n'est pas un point de variation du canonique : le référent du domaine valide la surcharge.
+          </Banner>
+        )}
+        {mode === "override" && overridden && !declared && relocation && (
+          <Banner tone="info" title="Relocalisation : plateforme et table de l’entité">
+            Cette source suit la validation légère des déclinaisons.
           </Banner>
         )}
         {tab === "props" && (

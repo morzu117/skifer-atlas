@@ -301,6 +301,7 @@ def check(raw: Any, library: Library, calendars: dict, node_id: str | None = Non
     nodes, canonical = _view_nodes(raw, library)
 
     graph_document = None
+    override_classifications = {}
     if document is not None and document.kind == "variant":
         canonical = library.kpi(document.variant_of.id, document.variant_of.version)
         if canonical is None:
@@ -310,6 +311,7 @@ def check(raw: Any, library: Library, calendars: dict, node_id: str | None = Non
         else:
             resolved = resolve(document, canonical, library)
             issues.extend(resolved.issues)
+            override_classifications = {o.node: o.classification for o in resolved.overrides}
             graph_document = resolved.document
     elif document is not None and getattr(document, "graph", None) is not None:
         issues.extend(check_document(document, library))
@@ -364,6 +366,7 @@ def check(raw: Any, library: Library, calendars: dict, node_id: str | None = Non
     return {
         "yaml": text,
         "fragments": _fragments(text),
+        "override_classifications": override_classifications,
         "issues": [i.to_dict() for i in issues],
         "status": {
             "schema": schema_valid,

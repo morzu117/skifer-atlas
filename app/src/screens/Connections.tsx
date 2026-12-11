@@ -20,7 +20,7 @@ import { TableWrap } from "../components/TableWrap";
 import { canPickFile, openExternal, pickFile } from "../external";
 import { explain, translated, type Explained } from "../messages";
 import { href } from "../router";
-import { entityLabel } from "../format";
+import { entityLabel, platformLabel } from "../format";
 
 // Mes connexions (guide 10.6, plan 0016) : les points d'accès de l'espace courant et mon
 // accès à chacun ; à droite, un nouveau point d'accès, connecté et testé avant d'être
@@ -33,15 +33,6 @@ import { entityLabel } from "../format";
 export const OAUTH_POLL_MS = 1000;
 export const OAUTH_TIMEOUT_MS = 5 * 60 * 1000;
 
-const PLATFORMS: Record<string, string> = {
-  rest: "API REST",
-  databricks: "Databricks",
-  snowflake: "Snowflake",
-  bigquery: "BigQuery",
-  fabric: "Microsoft Fabric",
-  redshift: "Redshift",
-  duckdb: "DuckDB",
-};
 const AUTHS: Record<string, string> = { apikey: "clé d'API", oauth: "OAuth", pat: "token personnel", sso: "SSO", keypair: "paire de clés" };
 const PREFIXES: Record<string, string> = { databricks: "dbx", snowflake: "snow", bigquery: "bq", fabric: "fab", redshift: "rs" };
 
@@ -64,8 +55,6 @@ function useLoad<T>(load: () => Promise<T>, deps: unknown[], keep = false): Load
   }, deps);
   return state;
 }
-
-const platformLabel = (id: string) => PLATFORMS[id] ?? id;
 
 /** « Connecté » et son détail (« expire dans 11 j », « session OAuth », « session SSO »),
  * « Token expiré », « Jamais connecté ». */

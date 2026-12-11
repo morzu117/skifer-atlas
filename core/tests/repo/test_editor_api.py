@@ -587,3 +587,18 @@ def test_check_compares_open_document_id(client, document_id):
     issues = [i for i in result["issues"] if i["code"] == "identity_mismatch"]
     assert bool(issues) == (document_id != "revenu-net")
     assert result["submittable"] == (document_id == "revenu-net")
+
+
+def test_relocation_preview_uses_variant_governance(client):
+    info = opened(client, "revenu-net--nordis-fr")
+    document = info["document"]
+    source = copy.deepcopy(node(info["canonical"], "n01"))
+    source["table"] = "local.factures"
+    document["overrides"] = [{"node": "n01", "replace": source, "justification": "Locale."}]
+    result = check(client, document)
+    assert result["override_classifications"]["n01"] == "relocation"
+    assert not any(i["code"] == "undeclared_override" for i in result["issues"])
+    preview = client.post(f"{EDITOR}/preview", json={"document": document}).json()
+    assert preview["nature"] == "declared_point"
+    assert preview["mention"] is None
+    assert any(d["classification"] == "override_relocation" for d in preview["diff"]["differences"])

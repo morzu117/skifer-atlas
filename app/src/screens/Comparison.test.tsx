@@ -163,6 +163,14 @@ afterEach(() => {
   vi.mocked(openExternal).mockClear();
 });
 
+it("affiche le libellé Microsoft Fabric dans le lancement", async () => {
+  comparisonServer(({ path }) => path.startsWith(`${API}/setup`)
+    ? { json: { ...SETUP, variants: SETUP.variants.map((v) => v.entity === "nordis-es" ? { ...v, platform: "fabric" } : v) } }
+    : undefined);
+  render(<Harness />);
+  expect(await screen.findByText("· Microsoft Fabric")).toBeInTheDocument();
+});
+
 describe("seuils de la matrice", () => {
   it("99 % et plus en vert, 90 % et plus en orange, en dessous en rouge", () => {
     expect([100, 99, 98.9, 90, 89.9, null].map(tone)).toEqual(["pass", "pass", "warn", "warn", "bad", "bad"]);

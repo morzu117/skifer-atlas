@@ -58,7 +58,7 @@ class Difference(_Model):
     node_type: str
     changes: list[ChangeOut]
     classification: Literal[
-        "override_declared", "override_undeclared", "from_scratch", "critical", "cosmetic",
+        "override_declared", "override_relocation", "override_undeclared", "from_scratch", "critical", "cosmetic",
         "to_verify",
     ]
     severity: Literal["info", "warn", "critical"]
@@ -288,6 +288,7 @@ _RELATION_LABELS = {
     "free": "graphes libres",
 }
 _CLASS_LABELS = {
+    "override_relocation": "relocalisation",
     "override_declared": "surcharge déclarée", "override_undeclared": "surcharge hors points",
     "from_scratch": "from scratch", "critical": "critique", "cosmetic": "cosmétique",
     "to_verify": "à vérifier",

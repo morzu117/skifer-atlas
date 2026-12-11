@@ -39,7 +39,7 @@ const SHEET: DocumentSheet = {
   variants: [
     { id: "revenu-net--nordis-de", entity: "nordis-de", mode: "override", version: 3, override_count: 3, undeclared_count: 2, justification: "TVA à 19 %." },
     { id: "revenu-net--nordis-es", entity: "nordis-es", mode: "from_scratch", version: 1, override_count: 0, undeclared_count: 0, justification: null },
-    { id: "revenu-net--nordis-fr", entity: "nordis-fr", mode: "override", version: 2, override_count: 2, undeclared_count: 0, justification: null },
+    { id: "revenu-net--nordis-fr", entity: "nordis-fr", mode: "override", version: 2, override_count: 2, undeclared_count: 0, relocation_count: 1, justification: null },
   ],
   dependencies: {
     references: [],
@@ -297,6 +297,7 @@ describe("fiche", () => {
     fiche();
     const row = (await screen.findByRole("rowheader", { name: "nordis-de" })).closest("tr")!;
     expect(row).toHaveTextContent("3, dont 2 hors points déclarés");
+    expect(screen.getByText(/1 relocalisation : plateforme et table de l’entité/)).toBeInTheDocument();
     expect(row).toHaveTextContent("TVA à 19 %.");
     expect(screen.getByRole("rowheader", { name: "nordis-es" }).closest("tr")).toHaveTextContent("Oui");
   });

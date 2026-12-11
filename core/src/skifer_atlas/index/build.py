@@ -49,6 +49,7 @@ class Entry:
     fingerprint: str | None = None
     override_count: int = 0
     undeclared_count: int = 0
+    relocation_count: int = 0
 
 
 def _text(value: Any) -> str | None:
@@ -160,6 +161,8 @@ def _check(repo: Path, entries: list[Entry]) -> Library:
         entry.issues.extend(resolved.issues)
         entry.undeclared_count = sum(o.classification == "undeclared"
                                      for o in resolved.overrides)
+        entry.relocation_count = sum(o.classification == "relocation"
+                                     for o in resolved.overrides)
         if resolved.valid:
             entry.fingerprint = fingerprint(resolved.document)
     return library
@@ -205,7 +208,7 @@ def _rows(entries: list[Entry]) -> tuple[list, list, list]:
             variants.append((
                 file.expected_id, kpi_id, _int(_mapping(raw.get("variant_of")).get("version")),
                 entity, _text(raw.get("mode")) or "unknown", entry.override_count,
-                entry.undeclared_count,
+                entry.undeclared_count, entry.relocation_count,
             ))
         synonyms = [s for s in _list(raw.get("synonyms")) if _text(s)]
         documents.append((
@@ -261,7 +264,7 @@ def build_index(repo: Path, db: Path) -> str:
                 'INSERT INTO "index".documents VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
                 documents)
         if variants:
-            connection.executemany('INSERT INTO "index".variants VALUES (?, ?, ?, ?, ?, ?, ?)',
+            connection.executemany('INSERT INTO "index".variants VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
                                    variants)
         if dependencies:
             connection.executemany('INSERT INTO "index".dependencies VALUES (?, ?, ?, ?)',

@@ -85,6 +85,7 @@ Deux modes coexistent, parce que dans les organisations où les outils divergent
 
 - Le canonique **déclare à l'avance les nœuds surchargeables** (par exemple calendrier, fuseau, devise, déduction des taxes).
 - Une surcharge sur un point de variation déclaré passe avec la **validation légère** des déclinaisons.
+- Une relocalisation de source qui ne change que la plateforme, la table et le propriétaire suit la validation légère des déclinaisons.
 - Une surcharge **hors des points déclarés** reste possible, mais exige la **validation de niveau canonique** et est signalée comme écart à examiner.
 - Si une même surcharge hors points déclarés revient souvent, c'est le signal qu'il faut ajouter un point de variation au canonique.
 
