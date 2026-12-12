@@ -369,7 +369,10 @@ class FakeSnowflake:
 
     def close(self) -> None:
         self.server.shutdown()
+        self.thread.join()
         self.server.server_close()
+        with self.state.lock:
+            self.state.database.close()
 
 
 DEMO_USER = "svc_es"
