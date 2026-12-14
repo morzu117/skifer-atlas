@@ -34,9 +34,12 @@ Plan 51 du moteur : D4, 51.9, 51.11. Issue #270 (graphe « dernier score par tic
   `graph`) est compté comme ignoré, jamais une erreur fatale. Un YAML illisible est compté comme
   illisible. Aucun chemin codé en dur, aucun accès réseau.
 - **Unité de compte.** Un document à graphe (`kpi`, `concept`, variante `from_scratch` ; une
-  variante `override` compte pour ses nœuds remplacés et ajoutés). Un KPI dépend d'un mécanisme
-  si un nœud de son graphe le porte, en amont de la sortie (les nœuds non reliés à `output` sont
-  comptés à part).
+  variante `override` ne porte que des remplacements `overrides[].replace` : aucun format d'ajout
+  n'existe). Un KPI dépend d'un mécanisme si un nœud de son graphe le porte, en amont de la sortie
+  (les nœuds non reliés à `output` sont comptés à part). Une variante `override` dont le canonique
+  (même `data_product.id`, document `kpi`) est dans l'ensemble lu est mesurée sur le graphe
+  canonique où ses remplacements sont appliqués ; sinon ses nœuds de remplacement sont mesurés
+  seuls, sans contrôle d'atteinte de la sortie, dans une ligne à part « variante sans canonique ».
 - **Trois mécanismes.**
   1. *Dédoublonnage explicite* : un nœud `deduplicate`. Le rang se déduit de `keep` (premier ou
      dernier selon l'ordre déclaré) ; sinon « indéterminé ».
