@@ -50,6 +50,7 @@ Statut : plans validés le 30 octobre 2026, développement lancé par le plan 00
 | 0044 | Entités : nom lisible et périmètre | forme objet {id, label, perimeter} dans atlas.yaml, périmètre d'entité ajouté au scope des deux côtés de la comparaison, saisie dans l'Administration ; puis nom affiché partout ; ADR 0092 | 0012, 0041, 0042 | M + S |
 | 0045 | Retirer une entité inutilisée | refus tant qu'une déclinaison, un membre, un point d'accès ou une proposition ouverte la référence (liste affichée) ; retrait par la proposition de gouvernance ; ADR 0093 | 0041, 0043, 0044 | S-M |
 | 0046 | Connecteur Microsoft Fabric | dialecte fabric (semaine ISO, moyenne convertie, refus), connecteur TDS python-tds corrigé (redirection, TLS), OAuth Entra par client, écrans, recette sur Lakehouse ; ADR 0094, mode opératoire | 0007, 0008, 0009, 0037 | L |
+| 0048 | Mesurer la dépendance à une ligne de rang k (Plan 51.11 du moteur) | `scripts/mesure_rang_k.py` autonome : trois mécanismes, tableau agrégé sans nom de page, hors réseau | — | S |
 
 **Chemin critique** : 0001 → 0002 → 0003 → 0005 → 0006 → 0010 → 0011 → 0012 → 0013 → 0014. La branche « chiffrée » 0007 → 0008 → 0009 → 0018 peut avancer en parallèle dès 0002, et l'extraction 0004 dès 0003.
 
