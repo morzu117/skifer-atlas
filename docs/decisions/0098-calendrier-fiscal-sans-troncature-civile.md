@@ -51,6 +51,22 @@ Option A.
   51.5 ; il importera alors `skifer.semantic.calendar` plutôt que de maintenir une copie (D1 :
   un seul format, à terme un seul code).
 
+## Précisions (14 décembre 2026, après l'arrêt de l'agent de dev)
+
+- **Couverture d'un nœud `day` sur un calendrier fiscal** : la garde de couverture (ADR 0010)
+  est conservée ; une date doit appartenir à une période de **chaque** grain que le calendrier
+  définit. Pour un calendrier historique à un grain, c'est exactement la garde actuelle ; pour un
+  calendrier à grains déclarés dont les grains couvrent des intervalles différents, la règle la
+  plus stricte l'emporte. Pour un autre grain défini, la couverture porte sur les périodes de ce
+  grain.
+- **Clé de calendrier** : la règle actuelle d'Atlas sur la clé est inchangée dans ce point
+  (`fiscal-nordis` reste valide). L'exigence D1 d'une clé identifiant SQL relève de l'export
+  (51.6), avec la migration de la démo.
+- **Fuseau** : un fuseau IANA, contrôlé comme celui des colonnes (`zoneinfo`).
+- **`grains` présent mais vide ou nul** : refusé. Atlas est ici plus strict que le parseur du
+  moteur, qui lit `grains: null` comme historique ; l'écart est à résoudre quand Atlas importera
+  ce parseur.
+
 ## Conséquences
 
 - Les six documents de la démo restent valides et rendent les mêmes chiffres ; leur SQL compilé
