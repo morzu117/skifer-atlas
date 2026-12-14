@@ -96,6 +96,10 @@ Ce qu'on doit voir dans Propositions, en `claire.m` (référente Finance) :
 
 ## Compiler et exécuter (plan 0007)
 
+Le calendrier `fiscal-nordis` déclare douze mois et quatre trimestres en `Europe/Paris`.
+L’exercice va du 1er octobre 2025 au 30 septembre 2026. Revenu net, Marge brute et Panier
+moyen utilisent ces mois. Taux de service utilise le calendrier `civil`.
+
 Depuis `core/` :
 
 ```sh
@@ -106,9 +110,9 @@ uv run atlas run ../examples/espace-nordis/kpis/revenu-net.yaml --data tests/fix
 
 Ce qu'on doit voir :
 
-- **SQL** : une CTE par nœud (`n01` à `n07`), la CTE `cal_fiscal_nordis` tirée de `calendars/fiscal-nordis.yaml`, puis deux contrôles :
+- **SQL** : une CTE par nœud (`n01` à `n07`), la CTE mensuelle `cal_fiscal_nordis_month` tirée de `calendars/fiscal-nordis.yaml`, puis deux contrôles :
   - `chk_n07_right` vérifie que la date comptable est unique par jour ;
-  - `chk_n04_calendar` vérifie que chaque date tombe dans le calendrier.
+  - `chk_n04_calendar` vérifie que chaque date renseignée tombe dans un mois fiscal déclaré.
 - **Exécution** : le revenu net par mois et par entité. La facture du 31 octobre compte en novembre, mois de sa date comptable.
 
 ## Déclarer un point d'accès et s'y connecter (plan 0008)

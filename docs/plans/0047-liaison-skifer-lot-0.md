@@ -132,3 +132,90 @@ rétrocompatibilité des calendriers à un grain et aux écrans qui affichent un
 - Rejeu de #270 avec skifer 4.2.0 : `atlas validate` valide, `atlas check` 0 erreur,
   0 avertissement, 0 info, `atlas run --data` égal à `expected.json` les deux jours
   (3,667 / 3 et 6,333 / 3).
+
+## Mise en œuvre — Point 2
+
+`core/src/skifer_atlas/compile/calendar.py` lit le format D1 et conserve le lecteur historique.
+`compile/builder.py` partage une CTE entre les nœuds qui utilisent le même calendrier, la même
+version et le même grain. La jointure et la garde interrogent les mêmes périodes. Pour `day`,
+chaque grain doit couvrir la date. La recherche d’une période nommée dans `compile/scope.py`
+continue de porter sur tout le calendrier, y compris pour filtrer un résultat mensuel par trimestre.
+
+`cli.py` applique à `atlas check` le contrôle du grain utilisé par le compilateur, après résolution
+des variantes et avec les calendriers de l’espace ou du dossier `--calendars`. L’éditeur expose
+déjà la clé et la version. Le service de comparaison lit le même fichier que la CLI.
+
+### Inventaire des verdicts
+
+**Liste des documents qui changent de verdict après migration de Nordis : vide.** Comparaison avec
+`59bd9ef` sur les 37 fichiers de type KPI, concept ou variante (13 sous `examples/`, 24 sous
+`core/tests/fixtures/`). Les extraits de `docs/` sont des fragments de spécification. Aucun
+document Atlas autonome n’y est stocké. Les canoniques et les KPI référencés ont été fournis
+avec `--with`, et les calendriers des fixtures ou de Nordis explicitement pour les documents
+hors espace qui les utilisent.
+
+| Contrôle | Avant | Après |
+|---|---:|---:|
+| `atlas check`, documents acceptés | 32/37 | 32/37 |
+| `atlas compile`, couples document × dialecte acceptés | 133/185 | 133/185 |
+
+Les verdicts individuels coïncident pour les cinq dialectes. Le calendrier historique de la
+fixture `compile/fuseau` continue de définir ses mois par leur durée. Dans le test de constat,
+un mois demandé sur des trimestres historiques alignés passait sur la base. Il est désormais
+refusé à `check` et à la compilation (`calendar_grain_unsupported`, nœud `n04`, grain `month`).
+
+### Preuve DuckDB sur la démo
+
+`examples/espace-nordis/calendars/fiscal-nordis.yaml` contient les douze mois d’octobre 2025
+à septembre 2026 et les quatre trimestres d’origine. Parmi les six documents cités au point 2,
+**cinq utilisent ce calendrier**. Le sixième, Taux de service, utilise `civil`. La variante DE
+hérite aussi du calendrier du canonique et figure dans le contrôle ci-dessous.
+
+`atlas run` a exécuté les documents d’origine et les mêmes documents après migration, avec
+`revenu-net.yaml` en argument de `--with`. Toutes les colonnes du CSV et chaque ligne ont été
+comparées après tri, sans arrondir les nombres.
+
+| Document | Lignes identiques | Valeurs vérifiées |
+|---|---:|---|
+| Revenu net | 5 | 100, 100, 190, 180, 50 |
+| Marge brute | 5 | 70, 80, 130, 180, 50 |
+| Panier moyen | 3 | 100, 100, 95 |
+| Taux de service | 2 | 0,5 et 1 |
+| Revenu net FR / ES / DE | 8 / 8 / 16 | Tous les montants par mois et entité |
+
+Les sources proviennent de `core/tests/fixtures/compile/revenu-net/` pour les KPI et de
+`core/tests/fixtures/compare/revenu-net/<entité>/` pour les variantes. Trois tables absentes
+du dépôt ont été fournies dans des CSV temporaires identiques pour les deux exécutions.
+
+| Table complémentaire | Données en ordre des colonnes source du document |
+|---|---|
+| `gold.finance.fact_couts` | FR, 2025-10-15, 30 · FR, 2025-11-02, 60 · DE, 2025-11-30, 20 |
+| `gold.ventes.fact_commande` | C1, FR, 2025-10-15 · C2, FR, 2025-11-01 · C3, FR, 2025-11-30 · C4, DE, 2025-11-30 |
+| `SUPPLY.PUBLIC.LIVRAISONS` | L1, FR, 2025-10-15, 1 · L2, FR, 2025-10-31, 0 · L3, DE, 2025-11-01, 1 |
+
+La commande suivante, depuis `core/`, a rendu les mêmes 32 cellules (dimensions, montants
+canoniques et locaux, écarts et respect de la tolérance). FR compte 8 cellules sur 8 dans la
+tolérance, ES 6 sur 8 et DE 15 sur 16. Le relevé JSON des lignes des sept exécutions et
+des cellules des trois entités a la même empreinte SHA-256 avant et après
+(`aeef896a22870760d5d5457c80145f2027054a469d09e690b4ffb27e6ecccd64`).
+
+```sh
+uv run atlas compare ../examples/espace-nordis revenu-net --variants nordis-de,nordis-fr,nordis-es \
+  --scope fy2026-mois-entite --duckdb-data tests/fixtures/compare/revenu-net --format json
+```
+
+### Tests et alignement avec le moteur
+
+Les tests de `core/tests/compile/test_calendar.py` et `test_compile.py` vérifient le format,
+le refus du mois non défini et la couverture par grain, y compris aux bornes. Rétablir la
+troncature sur les trimestres alignés dans une copie temporaire fait échouer
+`test_month_on_aligned_historical_quarters_is_refused` avec `DID NOT RAISE CompileError`.
+Les cinq fichiers `golden/revenu-net.<dialecte>.sql` ont été régénérés par les tests avec
+`ATLAS_UPDATE_GOLDEN=1`. Le nœud `n04` joint les mois et sélectionne `c.start_date`.
+
+Le parseur du moteur 51.5 exige une clé identifiant SQL, accepte `grains: null` comme historique,
+vérifie la forme du fuseau par expression régulière et ignore les champs supplémentaires. Atlas
+conserve ses clés historiques (dont `fiscal-nordis`), refuse `grains` nul ou vide, consulte
+`zoneinfo` et lit les champs D1 en lecture fermée. En format historique, Atlas conserve aussi
+son contrôle du chevauchement et ses règles de nommage et de lecture des dates. Le format est
+documenté dans `core/README.md` et la démo dans `examples/espace-nordis/README.md`.

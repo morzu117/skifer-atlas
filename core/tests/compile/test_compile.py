@@ -1,5 +1,6 @@
 """Compilation SQL multi-dialecte (plan 0007) : critères d'acceptation 1 à 8."""
 
+import json
 import os
 import re
 import subprocess
@@ -231,6 +232,86 @@ def test_missing_calendar_is_a_compile_error():
     assert error.value.issues[0].code == "unknown_calendar"
 
 
+def test_month_on_aligned_historical_quarters_is_refused():
+    document, _ = nordis_revenue()
+    calendar = parse_calendar("key: fiscal-nordis\nversion: '2026.1'\nperiods:\n"
+                              "  - {name: Q1, start: '2025-10-01', end: '2025-12-31'}\n")
+    with pytest.raises(CompileError) as error:
+        compiled(document, calendars={calendar.key: calendar})
+    [issue] = error.value.issues
+    assert (issue.code, issue.node_id) == ("calendar_grain_unsupported", "n04")
+    assert "month" in issue.message
+
+
+def fiscal_nodes(grains):
+    nodes = []
+    for index, grain in enumerate(grains, 2):
+        nodes.append({"id": f"n0{index}", "type": "temporal", "inputs": [f"n0{index - 1}"],
+                      "operation": "period", "column": "ouvert_le", "target": grain,
+                      "grain": grain})
+    nodes.append({"id": "n09", "type": "aggregate", "inputs": [nodes[-1]["id"]],
+                  "group_by": grains, "measures": [["*", "lignes", "count"]]})
+    return nodes
+
+
+@pytest.fixture
+def fiscal_calendar():
+    return parse_calendar("""
+key: fiscal
+version: '1'
+grains: [quarter, month]
+timezone: Europe/Paris
+periods:
+  - {name: Q1, grain: quarter, start: '2025-10-15', end: '2026-01-14', value: '2025-10-01'}
+  - {name: M1, grain: month, start: '2025-10-03', end: '2025-11-02', value: '2025-10-01'}
+""")
+
+
+def fiscal_run(tmp_path, calendar, dates, grains):
+    (tmp_path / "ventes.clients.csv").write_text(
+        "id_client,pays,age,actif,ouvert_le\n" +
+        "".join(f"C{i},FR,20,true,{day}\n" for i, day in enumerate(dates)), encoding="utf-8")
+    document = kpi(fiscal_nodes(grains), "n09", {"key": calendar.key})
+    return run(document, tmp_path, calendars={calendar.key: calendar})
+
+
+def test_each_join_uses_its_grain_and_emits_start_not_value(tmp_path, fiscal_calendar):
+    assert fiscal_run(tmp_path, fiscal_calendar, ["2025-10-15", "2025-11-02"],
+                      ["month", "quarter"]) == [
+        {"month": "2025-10-03", "quarter": "2025-10-15", "lignes": "2"}]
+
+
+@pytest.mark.parametrize(("grain", "day", "start"), [
+    ("month", "2025-10-03", "2025-10-03"), ("quarter", "2025-11-03", "2025-10-15"),
+    ("day", "2025-10-27", "2025-10-27"),
+])
+def test_fiscal_grain_coverage(tmp_path, fiscal_calendar, grain, day, start):
+    assert fiscal_run(tmp_path, fiscal_calendar, [day], [grain]) == [{grain: start, "lignes": "1"}]
+
+
+@pytest.mark.parametrize(("grain", "day"), [
+    ("month", "2025-11-03"), ("quarter", "2025-10-03"),
+    ("day", "2025-11-03"), ("day", "2025-10-03"),
+])
+def test_coverage_fails_even_if_another_grain_covers_the_date(tmp_path, fiscal_calendar, grain, day):
+    with pytest.raises(duckdb.Error, match="hors du calendrier fiscal 1 en n02"):
+        fiscal_run(tmp_path, fiscal_calendar, [day], [grain])
+
+
+def test_historical_quarters_admit_days_and_check_coverage(tmp_path):
+    calendar = parse_calendar("key: fiscal\nversion: '1'\nperiods:\n"
+                              "- {name: Q1, start: 2025-10-01, end: 2025-12-31}")
+    assert fiscal_run(tmp_path, calendar, ["2025-11-23"], ["day"]) == [
+        {"day": "2025-11-23", "lignes": "1"}]
+    with pytest.raises(duckdb.Error, match="hors du calendrier fiscal 1 en n02"):
+        fiscal_run(tmp_path, calendar, ["2026-01-01"], ["day"])
+
+
+def test_civil_month_still_truncates():
+    sql = compiled(kpi(fiscal_nodes(["month"]), "n09"))
+    assert "DATE_TRUNC('MONTH'" in sql.upper()
+
+
 def test_grain_coarser_than_the_calendar_or_misaligned_does_not_compile():
     calendars = load_calendars(FIXTURES / "fuseau" / "calendars")
     for grain in ("quarter", "week"):
@@ -433,6 +514,24 @@ def test_generated_sql_parses_in_its_dialect(dialect):
 def atlas(*args):
     return subprocess.run([ATLAS, *map(str, args)], capture_output=True, text=True,
                           encoding="utf-8", check=False)
+
+
+def test_cli_check_reports_the_missing_grain_in_the_space(tmp_path):
+    (tmp_path / "atlas.yaml").touch()
+    (tmp_path / "calendars").mkdir()
+    (tmp_path / "calendars/fiscal-nordis.yaml").write_text(
+        "key: fiscal-nordis\nversion: '2026.1'\nperiods:\n"
+        "  - {name: Q1, start: 2025-10-01, end: 2025-12-31}\n")
+    (tmp_path / "kpis").mkdir()
+    path = tmp_path / "kpis/revenu-net.yaml"
+    path.write_bytes((NORDIS / "kpis/revenu-net.yaml").read_bytes())
+    result = atlas("check", path, "--format", "json")
+    assert result.returncode == 1
+    [report] = json.loads(result.stdout)
+    assert not report["valid"]
+    [issue] = [i for i in report["issues"] if i["code"] == "calendar_grain_unsupported"]
+    assert issue["node_id"] == "n04" and "month" in issue["message"]
+    assert atlas("check", path, "--calendars", NORDIS / "calendars").returncode == 0
 
 
 def test_cli_compile_finds_the_space_calendars():
