@@ -22,6 +22,7 @@ import duckdb
 from . import extract
 from .compile import (
     DIALECTS,
+    Calendar,
     CompileError,
     NotCompilable,
     Scope,
@@ -29,6 +30,7 @@ from .compile import (
     compile_document,
     load_calendars,
 )
+from .compile.calendar import CIVIL
 from .diff import RELATIONS, DiffContext, diff, diff_schema_text, report_text
 from .model import DocumentError, Issue, load_document, validate_file
 from .model.check import check_document, has_errors
@@ -107,9 +109,42 @@ def _target(path: str, library: Library) -> tuple[object | None, list[Issue], li
     return resolved.document, resolved.issues, resolved.overrides
 
 
+def _calendar_issues(document, library: Library, calendars: dict[str, Calendar]) -> list[Issue]:
+    issues = []
+    pending = [document]
+    visited = set()
+    while pending:
+        target = pending.pop()
+        key = (target.data_product.id, target.data_product.version)
+        if key in visited or target.graph is None:
+            continue
+        visited.add(key)
+        reference = getattr(getattr(target, "semantics", None), "calendar", None)
+        calendar = calendars.get(getattr(reference, "key", None))
+        for node in target.graph.nodes:
+            if node.type == "kpi_ref":
+                dependency = library.kpi(node.kpi, node.version)
+                if dependency is not None:
+                    pending.append(dependency)
+            elif (calendar is not None and reference.key != CIVIL
+                  and node.type == "temporal" and node.operation == "period"):
+                issue = calendar.grain_issue(node.grain, node.id)
+                if issue:
+                    issues.append(issue)
+    return issues
+
+
 def _check(args: argparse.Namespace) -> int:
     library = _library(args.with_)
-    reports = [(path, *_target(path, library)) for path in args.files]
+    reports = []
+    for path in args.files:
+        document, issues, overrides = _target(path, library)
+        if document is not None and document.graph is not None:
+            try:
+                issues.extend(_calendar_issues(document, library, _calendars(args, path)))
+            except CompileError as error:
+                issues.extend(error.issues)
+        reports.append((path, document, issues, overrides))
     if args.format == "json":
         print(json.dumps([
             {
@@ -625,6 +660,8 @@ def build_parser() -> argparse.ArgumentParser:
     check.add_argument("files", nargs="+", metavar="fichier")
     check.add_argument("--with", dest="with_", action="append", default=[], metavar="fichier",
                        help="document référencé (kpi_ref) ou canonique d'une variante")
+    check.add_argument("--calendars", metavar="dossier",
+                       help="calendriers ; par défaut le dossier calendars/ de l'espace")
     check.add_argument("--format", choices=("text", "json"), default="text")
     check.set_defaults(handler=_check)
 

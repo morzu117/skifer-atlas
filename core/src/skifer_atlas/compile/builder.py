@@ -29,7 +29,7 @@ from ..model.functions import infer_type, parse_sql, referenced_columns
 from ..model.graph import GraphView, Library, node_inputs
 from ..model.nodes import TODO
 from . import cardinality
-from .calendar import CIVIL, Calendar, aligned
+from .calendar import CIVIL, Calendar
 from .dialects import (
     DIALECTS,
     WALL_CLOCK,
@@ -95,22 +95,24 @@ class _Builder:
         self.bypassed: list[str] = []
         self.sources: dict[str, SourceTable] = {}
         self.references: dict[tuple[str, int], _Output] = {}
-        self.calendar_ctes: dict[tuple[str, str], str] = {}
+        self.calendar_ctes: dict[tuple[str, str, str | None], str] = {}
         self.window = None
 
     def add(self, name: str, query: exp.Expression) -> None:
         self.ctes.append((name, query))
 
-    def calendar_cte(self, calendar: Calendar) -> str:
-        key = (calendar.key, calendar.version)
+    def calendar_cte(self, calendar: Calendar, grain: str | None) -> str:
+        key = (calendar.key, calendar.version, grain)
         if key not in self.calendar_ctes:
             name = "cal_" + re.sub(r"[^a-z0-9]", "_", calendar.key.lower())
+            if calendar.grains:
+                name += f"_{grain}"
             if name in self.calendar_ctes.values():
                 name += f"_{len(self.calendar_ctes)}"
             rows = [exp.tuple_(exp.Literal.string(p.name),
                                exp.cast(exp.Literal.string(p.start.isoformat()), "date"),
                                exp.cast(exp.Literal.string(p.end.isoformat()), "date"))
-                    for p in calendar.periods]
+                    for p in calendar.periods_for(grain)]
             values = exp.Values(expressions=rows, alias=exp.TableAlias(
                 this=exp.to_identifier("c"),
                 columns=[exp.to_identifier(c) for c in ("period_name", "start_date",
@@ -493,8 +495,11 @@ class _Unit:
             day = exp.cast(day, "date")
         calendar = self._calendar(node.id)
         source = exp.to_table(self.name(node.inputs[0])).as_("i")
-        if calendar is not None and calendar.grain == node.grain:
-            name = self.builder.calendar_cte(calendar)
+        if calendar is not None and node.grain != "day":
+            issue = calendar.grain_issue(node.grain, node.id)
+            if issue:
+                raise CompileError([issue])
+            name = self.builder.calendar_cte(calendar, node.grain)
             value: exp.Expression = exp.column("start_date", table="c")
             query = exp.select().from_(source).join(
                 exp.to_table(name).as_("c"),
@@ -502,13 +507,6 @@ class _Unit:
                                high=exp.column("end_date", table="c")),
                 join_type="left")
         else:
-            if calendar is not None and (calendar.grain is None or GRAIN_RANK[node.grain]
-                                         > GRAIN_RANK[calendar.grain] or not aligned(
-                                             calendar, node.grain)):
-                raise compile_error("calendar_grain_unsupported", f"Le calendrier "
-                                    f"« {calendar.key} » ne se découpe pas en {node.grain} : "
-                                    "grain plus large que ses périodes, ou périodes non "
-                                    "alignées sur ce grain.", node.id)
             if node.grain == "day":
                 value = day.copy()
             elif node.grain == "week":
@@ -530,14 +528,18 @@ class _Unit:
         return query
 
     def _coverage(self, node: Any, calendar: Calendar, day: exp.Expression) -> None:
-        name = self.builder.calendar_cte(calendar)
-        inside = exp.Exists(this=exp.select(exp.Literal.number(1)).from_(
-            exp.to_table(name).as_("c")).where(exp.Between(
-                this=day.copy(), low=exp.column("start_date", table="c"),
-                high=exp.column("end_date", table="c"))))
+        grains = (calendar.grains or (calendar.grain,)) if node.grain == "day" else (node.grain,)
+        outside = []
+        for grain in grains:
+            name = self.builder.calendar_cte(calendar, grain)
+            inside = exp.Exists(this=exp.select(exp.Literal.number(1)).from_(
+                exp.to_table(name).as_("c")).where(exp.Between(
+                    this=day.copy(), low=exp.column("start_date", table="c"),
+                    high=exp.column("end_date", table="c"))))
+            outside.append(inside.not_())
         query = exp.select(exp.Count(this=exp.Star()).as_("problems")).from_(
             exp.to_table(self.name(node.inputs[0])).as_("i")).where(
-            exp.and_(day.copy().is_(exp.null()).not_(), inside.not_()))
+            exp.and_(day.copy().is_(exp.null()).not_(), exp.or_(*outside)))
         self.builder.checks.append(cardinality.Check(
             f"chk_{self.name(node.id)}_calendar", self.name(node.id),
             f"atlas: dates hors du calendrier {calendar.key} {calendar.version} en "
@@ -609,7 +611,6 @@ class _Unit:
         return query.group_by(*block.group_by) if block.group_by else query
 
 
-GRAIN_RANK = {"day": 0, "week": 1, "month": 2, "quarter": 3, "year": 4}
 _SQL_TYPES = {"string": "text", "integer": "bigint", "decimal": "decimal(38, 10)",
               "double": "double", "boolean": "boolean", "date": "date",
               "timestamp": WALL_CLOCK}
