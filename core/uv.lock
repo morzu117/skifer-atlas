@@ -1,5 +1,5 @@
 version = 1
-revision = 3
+revision = 5
 requires-python = ">=3.11"
 resolution-markers = [
     "python_full_version >= '3.12' and sys_platform == 'emscripten'",
@@ -1310,8 +1310,8 @@ wheels = [
 
 [[package]]
 name = "skifer"
-version = "4.0.0"
-source = { git = "https://github.com/morzu117/skifer.git?rev=v4.0.0#ffbf8f40688f76f78edf1689b4154924b9c2579b" }
+version = "4.2.0"
+source = { git = "https://github.com/morzu117/skifer.git?rev=v4.2.0#e2e36b74a62be48d0b3af180ee68b7bffe7a5081" }
 dependencies = [
     { name = "python-dotenv" },
     { name = "pyyaml" },
@@ -1364,7 +1364,7 @@ requires-dist = [
     { name = "pyopenssl", specifier = ">=24.3" },
     { name = "python-tds", specifier = "==1.17.1" },
     { name = "pyyaml", specifier = ">=6.0" },
-    { name = "skifer", git = "https://github.com/morzu117/skifer.git?rev=v4.0.0" },
+    { name = "skifer", git = "https://github.com/morzu117/skifer.git?rev=v4.2.0" },
     { name = "snowflake-connector-python", specifier = ">=5.1" },
     { name = "sqlglot", specifier = ">=26.30" },
     { name = "truststore", specifier = ">=0.10" },
