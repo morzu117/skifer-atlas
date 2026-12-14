@@ -129,3 +129,70 @@ rétrocompatibilité des calendriers à un grain et aux écrans qui affichent un
 - Rejeu de #270 avec skifer 4.2.0 : `atlas validate` valide, `atlas check` 0 erreur,
   0 avertissement, 0 info, `atlas run --data` égal à `expected.json` les deux jours
   (3,667 / 3 et 6,333 / 3).
+
+### Point 3 (14 décembre 2026)
+
+Le rejeu utilise les versions verrouillées sur cette branche (Skifer 4.0.0 et SQLGlot 30.26.0).
+Le KPI, le concept doté d'un graphe et la variante `from_scratch` portent leurs nœuds sous
+`graph.nodes[]`. La variante `override` utilise le même type `Node` sous `overrides[].replace`.
+Dans le tableau, le type du nœud précède le champ YAML relatif à ces deux chemins.
+`nodes._parse_sql` appelle `functions.parse_sql`, qui appelle `sqlglot.parse_one` en dialecte neutre.
+
+| Type de nœud et champ YAML | Fonction qui analyse le champ | Garde à la validation | Tests du modèle, témoin accepté et API éditeur |
+|---|---|---|---|
+| `compute` · `expr` | `_check_computation → _parse_sql` | Racine `exp.Condition` | `test_non_expression_sql_root_is_refused[compute]`, `test_sql_expression_roots_are_accepted`, `test_non_expression_sql_is_reported_by_editor`. La CLI couvre `validate` et `check` dans `test_expression_validation_and_check`. |
+| `metric_op` · `metrics[].expr` | `_check_computation → _parse_sql` | Racine `exp.Condition` | `test_non_expression_sql_root_is_refused[metric_op]`, `test_minimal_node_is_valid[metric_op]`, `test_editor_reports_sql_field`. |
+| `filter` · `condition.expr` | `ExprCondition.expr → _check_sql → _parse_sql` | Racine `exp.Condition` | `test_non_expression_sql_root_is_refused[filter]`, `test_filter_accepts_sql_expression`, `test_editor_reports_sql_field`. |
+| `aggregate` · `having[].expr` | `ExprCondition.expr → _check_sql → _parse_sql` | Racine `exp.Condition` | `test_non_expression_sql_root_is_refused[having]`, `test_having_accepts_sql_expression`, `test_editor_reports_sql_field`. |
+| `temporal` (`window`) · `frame` | `Window._valid_frame → _parse_sql` dans `SUM(x) OVER (ORDER BY y …)` | Syntaxe de la fenêtre (seule étape atteinte par les trois chaînes de #226, prouvée par les nouveaux tests), puis racine `exp.Condition` et exigence d'une `Window` avec `spec` (prouvées par `test_invalid_window_frame_is_node_error`, inchangé) | `test_window_frame_refuses_statement`, `test_temporal_operations` (cadre `ROWS BETWEEN …`), `test_invalid_window_frame_is_node_error` (API). |
+
+`test_sql_fields_in_concept_and_variants` rejoue les cinq lignes dans un concept et dans les deux
+modes de variante. Il vérifie chaque chemin d'erreur, ainsi qu'un témoin valide au même endroit.
+`test_editor_reports_sql_in_override` vérifie le chemin de remplacement renvoyé par l'API.
+Pour les quatre expressions libres, le bloc Python, `DROP TABLE ventes` et `SELECT 1` ont pour
+racines `Command`, `Drop` et `Select`. Tous rendent `invalid_value` avec le message
+« Cette expression n'est pas une expression SQL. ». Dans `frame`, les trois chaînes provoquent
+une erreur de syntaxe dans l'enveloppe et rendent `invalid_value` (« Expression SQL illisible… »).
+
+Le compilateur transmet aussi des chaînes aux constructeurs SQLGlot. Le tableau suivant donne
+les chemins qui fournissent les noms et les conditions simples. Pour chacun des 24 chemins testés,
+`test_typed_sql_fields_refuse_statement` valide le document témoin puis remplace une seule
+valeur par chacune des trois entrées. `test_editor_reports_typed_sql_fields` vérifie le chemin
+et le code correspondants via `/editor/check`.
+
+| Champs YAML | Fonction qui les utilise | Garde |
+|---|---|---|
+| `source.table` | `_Unit._source → exp.to_table` | `TABLE_PATTERN` impose deux ou trois identifiants qualifiés. |
+| `aggregate.group_by[]`, `metric_op.aggregate.group_by[]`, `join.keys[][]`, `scopes[].granularity[]` | `_aggregate`, `_metric_op`, `cardinality.duplicates` et, après `apply_granularity`, `exp.select` et `group_by` | `ColumnName` |
+| `source.columns[].name`, `union.columns[].name`, `compute.column`, `temporal.target`, `aggregate.measures[][1]`, `metric_op.metrics[].name`, `metric_op.aggregate.measures[][1]`, `kpi_ref.columns[]` | Projection des noms du schéma propagé par `exp.select`, notamment dans `compile_document` | `ColumnName` |
+| `id`, `inputs[]`, `join.inputs.left`, `join.inputs.right`, `graph.output`, `kpi_ref.kpi` | `_Unit.name` et préfixe de `_kpi_ref` pour les noms de CTE transmis à `from_`, `to_table` et `with_` | `NodeId`, et `Slug` pour le KPI référencé |
+| `filter.condition` et `aggregate.having[]` sous forme texte, `scopes[].perimeter[]` | `_check_condition_text`, puis `_Unit.condition → _predicate` construit l'AST à partir de la colonne, de l'opérateur et des littéraux | Grammaire Skifer `colonne:opérateur[:valeur]` |
+
+La propagation (`model/columns.py`), la normalisation (`normalized_sql`), le diff
+(`_sql_columns`, `_rename_sql`, `_canonical_tree`) et la compilation (`_Unit.expression`,
+`_metric_op`, `_window`) relisent les champs déjà validés. Les formats de date, fuseaux et
+valeurs de filtre entrent dans des nœuds d'AST comme littéraux. `builder.reparse`,
+`editor._cte_sql` et `FabricConnector.run_aggregate` relisent des requêtes complètes.
+
+Une implémentation est un fichier `implementations/<kpi>/<entité>/<plateforme>.sql`.
+`sheet.extract_implementation` passe par `extract.parse.read_statements`, qui appelle
+`sqlglot.parse_one` par instruction dans le dialecte de la plateforme. Lors du rejeu en
+Databricks et Snowflake, le bloc Python et le `DROP` donnent le résidu `unsupported_statement`.
+`SELECT 1` produit un brouillon `needs_curation` pour un SELECT sans FROM. Le brouillon passe
+ensuite par le modèle Atlas. Le parcours de fichier est couvert par `test_extract_implementation`
+et le tri des instructions par `test_other_statements_get_no_draft`.
+
+**Mutation.** En retirant uniquement le test de racine `exp.Condition` de `nodes._parse_sql`,
+les **83 cas qui exigent son refus échouent**. Le modèle en compte 40 sur le KPI
+(4 champs × 10 racines) et 36 sur le concept et les variantes (3 formes × 4 champs × 3 racines).
+S'y ajoutent les 2 refus CLI et les 5 refus de l'éditeur (4 champs et un remplacement).
+Les 62 autres cas de la sélection passent, dont les 12 refus syntaxiques de `frame` au modèle
+(4 formes × 3 entrées) et les contrôles de champs typés. Ils exercent des contraintes
+indépendantes du test de racine. Le garde a été rétabli à l'identique.
+
+Relecture (`claude -p`, sonnet, sans outil) : ACCEPT_WITH_FIXES. Retenu : la ligne `frame` du tableau
+distingue l'étape syntaxique, seule exercée par les chaînes de #226, de l'étape racine ; le cas
+`"SELECT total FROM ventes"` de `test_nodes.py` est remplacé par `"SELECT 1"` de `ISSUE_ROOTS`
+(même racine `Select`) ; la mutation ci-dessus est une manipulation manuelle, non rejouée par la CI.
+Écarté avec preuve : le mode `override` est bien exercé (`revenu-net--nordis-de.yaml` porte
+`mode: override` et fait partie du paramétrage).

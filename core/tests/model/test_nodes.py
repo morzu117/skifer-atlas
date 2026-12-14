@@ -1,5 +1,6 @@
 import pytest
-from conftest import MINIMAL_NODES, codes, kpi_with
+from conftest import MINIMAL_NODES, codes, kpi_with, read_fixture
+from sql_guard_cases import ISSUE_ROOTS, typed_sql_cases, typed_sql_document
 
 from skifer_atlas.model import NODE_TYPES, validate_data
 
@@ -199,10 +200,9 @@ def test_union_needs_two_inputs():
 
 
 REJECTED_SQL_ROOTS = [
-    "if total > 100:\n    palier = 1\nelse:\n    palier = 0",
-    "DROP TABLE ventes", "DELETE FROM ventes", "INSERT INTO ventes VALUES (1)",
+    *ISSUE_ROOTS, "DELETE FROM ventes", "INSERT INTO ventes VALUES (1)",
     "UPDATE ventes SET total = 1", "COMMIT", "USE ventes", "VALUES (1)",
-    "GRANT SELECT ON ventes TO lecteur", "SELECT total FROM ventes",
+    "GRANT SELECT ON ventes TO lecteur",
 ]
 
 
@@ -236,3 +236,62 @@ def test_sql_expression_roots_are_accepted(expr):
     node, _ = expression_node("compute", expr)
     result = validate_data(kpi_with(node))
     assert result.valid, result.issues
+
+
+def test_having_accepts_sql_expression():
+    node, _ = expression_node("having", "n > 0")
+    result = validate_data(kpi_with(node))
+    assert result.valid, result.issues
+
+
+def window_node(frame):
+    return {"id": "n01", "type": "temporal", "operation": "window", "inputs": ["n00"],
+            "column": "x", "target": "total", "function": "sum", "order_by": [["d", "asc"]],
+            "frame": frame}
+
+
+@pytest.mark.parametrize("text", ISSUE_ROOTS)
+def test_window_frame_refuses_statement(text):
+    result = validate_data(kpi_with(window_node(text)))
+    assert codes(result) == [("/graph/nodes/0/frame", "n01", "invalid_value")]
+    assert result.issues[0].message.startswith("Expression SQL illisible")
+
+
+@pytest.mark.parametrize("fixture", [
+    "commande.yaml", "revenu-net--nordis-es.yaml", "revenu-net--nordis-de.yaml",
+])
+@pytest.mark.parametrize(("field", "accepted"), [
+    ("compute", "a + 1"), ("metric_op", "a - b"), ("filter", "x > 0"), ("having", "n > 0"),
+    ("frame", "ROWS BETWEEN 1 PRECEDING AND CURRENT ROW"),
+])
+@pytest.mark.parametrize("rejected", [None, *ISSUE_ROOTS], ids=["valid", "python", "drop", "select"])
+def test_sql_fields_in_concept_and_variants(fixture, field, accepted, rejected):
+    document = read_fixture(fixture)
+    text = rejected if rejected is not None else accepted
+    if field == "frame":
+        node, suffix = window_node(text), "/frame"
+    else:
+        node, suffix = expression_node(field, text)
+    if document.get("mode") == "override":
+        document["overrides"] = [{"node": "n01", "justification": "Test", "replace": node}]
+        path = "/overrides/0/replace" + suffix
+    else:
+        document["graph"] = {"nodes": [node], "output": "n01"}
+        path = "/graph/nodes/0" + suffix
+    result = validate_data(document)
+    if rejected is None:
+        assert result.valid, result.issues
+    else:
+        assert codes(result) == [(path, "n01", "invalid_value")]
+        if field != "frame":
+            assert result.issues[0].message == "Cette expression n'est pas une expression SQL."
+
+
+@pytest.mark.parametrize("text", ISSUE_ROOTS)
+def test_typed_sql_fields_refuse_statement(text):
+    document = typed_sql_document()
+    result = validate_data(document)
+    assert result.valid, result.issues
+    for path, changed in typed_sql_cases(document, text):
+        issues = validate_data(changed).issues
+        assert any(i.path == path and i.code == "invalid_value" for i in issues), (path, issues)
