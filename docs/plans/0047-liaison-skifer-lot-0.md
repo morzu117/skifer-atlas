@@ -1,7 +1,7 @@
 # Plan 0047 — Liaison Skifer, lot 0 : moteur 4.2, pas de troncature au calendrier civil, garde SQL prouvé
 
-> **Bloquant pour le point 2** — décision produit attendue (voir « Question ouverte »). Les
-> points 1 et 3 n'en dépendent pas et avancent seuls.
+> **Point 2 débloqué le 14 décembre 2026** : le propriétaire retient l'option A (voir « Question
+> ouverte » et ADR 0098).
 
 ## Objectif
 Atlas tourne sur le moteur Skifer 4.2, refuse un découpage temporel que son calendrier fiscal ne
@@ -81,6 +81,9 @@ Que deviennent les six documents de la démo ?
 | C — Refus seul ; les six documents deviennent invalides jusqu'à décision. | La démo ne compile plus. | S, inacceptable en l'état. |
 
 Hypothèse de travail par défaut : **A**. Un ADR consigne la décision avant le code.
+
+**Décision (14 décembre 2026)** : option A, consignée dans l'ADR 0098 (format, règle,
+compilation par grain, démo et import futur du parseur du moteur).
 
 ### Point 3 — Garde SQL prouvé emplacement par emplacement
 Question restée ouverte après #226 : le garde qui refuse une expression qui n'est pas du SQL
