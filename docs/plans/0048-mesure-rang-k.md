@@ -83,3 +83,35 @@ Aucune.
 
 ## Estimation
 S. Incertitude : la détection de la séquence fournie par la source est heuristique par nature.
+
+## Mise en œuvre
+
+Chaque document compte une fois par mécanisme, par combinaison exacte et par classe de rang ou
+de sens observée. Le premier terme de tri fixe le sens. Un décalage relatif (`LAG`, `LEAD`)
+laisse le rang absolu indéterminé. Pour la séquence de source, les noms reconnus par défaut
+sont `sequence`, `seq`, `row_num` et `row_number`. L’option `--sequence-columns` remplace cette
+liste. Le type ou la description peuvent également déclarer le rôle de séquence.
+
+### Graphe de l’issue #270
+
+Version 1.0 · Lecture SQL SQLGlot
+
+Lus 1 · Ignorés 0 · Illisibles 0
+
+| Périmètre | Documents | Dépendants | Nœuds hors sortie | Dédoublonnage explicite | Rang fenêtré par entité | Séquence de source (heuristique) | Combinaisons observées (effectif) | k (1 / 2 / 3+ / indéterminé) | Sens (premier / dernier / indéterminé) |
+|---|---|---|---|---|---|---|---|---|---|
+| Graphe résolu | 1 | 1 | 0 | 1 | 0 | 0 | Dédoublonnage explicite (1) | 1 / 0 / 0 / 0 | 0 / 1 / 0 |
+| Variante sans canonique | 0 | 0 | 0 | 0 | 0 | 0 | Aucune | 0 / 0 / 0 / 0 | 0 / 0 / 0 |
+
+Le critère 4 est satisfait. Le document dépend du seul dédoublonnage explicite, avec k = 1 et le sens « dernier ».
+
+### Espace d’exemple du dépôt
+
+Version 1.0 · Lecture SQL SQLGlot
+
+Lus 8 · Ignorés 5 · Illisibles 0
+
+| Périmètre | Documents | Dépendants | Nœuds hors sortie | Dédoublonnage explicite | Rang fenêtré par entité | Séquence de source (heuristique) | Combinaisons observées (effectif) | k (1 / 2 / 3+ / indéterminé) | Sens (premier / dernier / indéterminé) |
+|---|---|---|---|---|---|---|---|---|---|
+| Graphe résolu | 8 | 0 | 0 | 0 | 0 | 0 | Aucune | 0 / 0 / 0 / 0 | 0 / 0 / 0 |
+| Variante sans canonique | 0 | 0 | 0 | 0 | 0 | 0 | Aucune | 0 / 0 / 0 / 0 | 0 / 0 / 0 |

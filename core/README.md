@@ -2,6 +2,8 @@
 
 Cœur Python du module Skifer Atlas et API locale servie en sidecar de l'application de bureau. Voir le README à la racine du dépôt.
 
+Depuis la racine, `python scripts/mesure_rang_k.py <dossier>` mesure la dépendance à une ligne de rang k par entité et produit un tableau agrégé.
+
 ## CLI `atlas`
 
 ```sh
