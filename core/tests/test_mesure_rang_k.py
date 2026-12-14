@@ -317,3 +317,46 @@ def test_inputs_and_usage(tmp_path, run):
     assert run("pages")["Fichiers"] == {"Lus": 2, "Ignorés": 2, "Illisibles": 1}
     run("absent", status=2)
     run(status=2)
+
+
+def test_unexpected_error_prints_no_path_or_content(tmp_path, monkeypatch, capsys):
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location("mesure_rang_k", SCRIPT)
+    module = importlib.util.module_from_spec(spec)
+    monkeypatch.setitem(sys.modules, spec.name, module)  # dataclasses lit le module
+    spec.loader.exec_module(module)
+    secret = str(tmp_path / "pages-privees" / "kpi-secret.yaml")
+
+    def boom(*_):
+        raise OSError(13, "Permission denied", secret)
+
+    monkeypatch.setattr(module, "report", boom)
+    monkeypatch.setattr(sys, "argv", ["mesure_rang_k.py", str(tmp_path)])
+    with pytest.raises(SystemExit) as stop:
+        module.main()
+    assert stop.value.code == 1
+    captured = capsys.readouterr()
+    assert "kpi-secret" not in captured.err + captured.out
+    assert "pages-privees" not in captured.err + captured.out
+
+
+def test_unreadable_entry_during_walk_is_counted_without_path(tmp_path, monkeypatch):
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location("mesure_rang_k", SCRIPT)
+    module = importlib.util.module_from_spec(spec)
+    monkeypatch.setitem(sys.modules, spec.name, module)  # dataclasses lit le module
+    spec.loader.exec_module(module)
+    (tmp_path / "page.yaml").write_text("kind: kpi\n", encoding="utf-8")
+    real = Path.is_file
+
+    def is_file(self):
+        if self.name == "page.yaml":
+            raise OSError(40, "Too many levels of symbolic links", str(self))
+        return real(self)
+
+    monkeypatch.setattr(Path, "is_file", is_file)
+    counts = dict.fromkeys(("Lus", "Ignorés", "Illisibles"), 0)
+    module.read_pages([tmp_path], counts)
+    assert counts["Illisibles"] == 1

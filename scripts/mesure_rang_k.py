@@ -11,6 +11,7 @@ import json
 import logging
 import os
 import re
+import sys
 from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 from graphlib import CycleError, TopologicalSorter
@@ -343,8 +344,12 @@ def read_pages(paths, counts):
             dirs[:] = [d for d in dirs if not (Path(folder) / d).is_symlink()]
             for name in names:
                 file = Path(folder) / name
-                if file.suffix in (".yaml", ".yml") and not file.is_symlink() and file.is_file():
-                    files.add(file.resolve())
+                try:
+                    if file.suffix in (".yaml", ".yml") and not file.is_symlink() and file.is_file():
+                        files.add(file.resolve())
+                except OSError:
+                    # Aucune trace : elle citerait le chemin.
+                    counts["Illisibles"] += 1
     for file in sorted(files):
         try:
             page = yaml.safe_load(file.read_text(encoding="utf-8"))
@@ -512,7 +517,12 @@ def main():
     # Un avertissement du parseur SQL pourrait citer l'expression source sur stderr.
     logging.getLogger("sqlglot").disabled = True
     names = {name.strip().lower() for name in args.sequence_columns.split(",") if name.strip()}
-    result = report(args.folders, names, args.details)
+    try:
+        result = report(args.folders, names, args.details)
+    except Exception:  # noqa: BLE001 — une trace citerait un chemin ou un contenu de page.
+        print("Mesure interrompue par une erreur inattendue ; aucun détail n'est affiché.",
+              file=sys.stderr)
+        sys.exit(1)
     if args.format == "json":
         print(json.dumps(result, ensure_ascii=False, indent=2))
     else:
