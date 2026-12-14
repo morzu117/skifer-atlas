@@ -13,6 +13,7 @@ from types import SimpleNamespace
 import pytest
 import yaml
 from fastapi.testclient import TestClient
+from sql_guard_cases import typed_sql_cases, typed_sql_document
 from workspace_helpers import EXAMPLE, atlas_env
 
 from skifer_atlas.api.app import create_app
@@ -602,3 +603,46 @@ def test_relocation_preview_uses_variant_governance(client):
     assert preview["nature"] == "declared_point"
     assert preview["mention"] is None
     assert any(d["classification"] == "override_relocation" for d in preview["diff"]["differences"])
+
+
+@pytest.mark.parametrize(("node_type", "field", "suffix"), [
+    ("filter", {"condition": {"expr": "SELECT 1"}}, "/condition/expr"),
+    ("aggregate", {"having": [{"expr": "SELECT 1"}]}, "/having/0/expr"),
+    ("metric_op", {"metrics": [{"name": "m", "expr": "SELECT 1"}],
+                   "order": "aggregate_first"}, "/metrics/0/expr"),
+])
+def test_editor_reports_sql_field(client, node_type, field, suffix):
+    document = opened(client)["document"]
+    nodes = document["graph"]["nodes"]
+    if node_type == "metric_op":
+        nodes.append({"id": "n08", "type": node_type, "inputs": ["n05"]})
+        document["graph"]["output"] = "n08"
+    index, target = next((i, n) for i, n in enumerate(nodes) if n["type"] == node_type)
+    target.update(field)
+    result = check(client, document)
+    assert not result["submittable"]
+    errors = [i for i in result["issues"] if i["severity"] == "error"]
+    assert [(i["path"], i["node_id"], i["code"], i["message"]) for i in errors] == [
+        (f"/graph/nodes/{index}{suffix}", target["id"], "invalid_value",
+         "Cette expression n'est pas une expression SQL."),
+    ]
+
+
+def test_editor_reports_sql_in_override(client):
+    document = opened(client, "revenu-net--nordis-fr")["document"]
+    index, override = next((i, o) for i, o in enumerate(document["overrides"])
+                           if o.get("replace", {}).get("type") == "compute")
+    override["replace"]["expr"] = "SELECT 1"
+    result = check(client, document)
+    assert not result["submittable"]
+    assert any(i["path"] == f"/overrides/{index}/replace/expr" and i["node_id"] == override["node"]
+               and i["code"] == "invalid_value" and i["message"] ==
+               "Cette expression n'est pas une expression SQL." for i in result["issues"])
+
+
+def test_editor_reports_typed_sql_fields(client):
+    document = typed_sql_document()
+    for path, changed in typed_sql_cases(document, "SELECT 1"):
+        result = check(client, changed)
+        assert not result["submittable"]
+        assert any(i["path"] == path and i["code"] == "invalid_value" for i in result["issues"]), path
