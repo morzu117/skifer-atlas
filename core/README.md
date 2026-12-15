@@ -49,6 +49,33 @@ Le modèle des documents (dix types de nœuds, concept, KPI, déclinaison) est d
 
 `atlas compile` produit le SQL Databricks, Snowflake ou DuckDB d'un document : une CTE par nœud, et des contrôles de cardinalité qui font échouer la requête en citant le nœud. Les calendriers fiscaux sont lus dans le dossier `calendars/` de l'espace, ou dans celui que désigne `--calendars`. `atlas run` charge chaque source depuis `<dossier>/<table>.csv` (ou `.parquet`) dans une base DuckDB en mémoire, puis exécute le SQL DuckDB. Pour un même résultat sur les trois moteurs, une division se calcule en `DOUBLE` et rend `NULL` sur un diviseur nul (`CAST(a AS DOUBLE) / NULLIF(b, 0)`), la semaine commence au lundi sans dépendre de `WEEK_START` en Snowflake, et la garde des contrôles est évaluée même sur une sortie vide. Les horodatages ne dépendent d'aucun paramètre de session : les casts portent le type sans fuseau (`TIMESTAMP_NTZ`, `TIMESTAMPNTZ`), et une source Databricks ou Snowflake lit chaque colonne `timestamp` en heure murale de son fuseau déclaré, qu'elle soit stockée comme instant (`TIMESTAMP` Databricks, `TIMESTAMP_LTZ` ou `TIMESTAMP_TZ` Snowflake) ou non. Une colonne sans fuseau (`TIMESTAMP_NTZ`) est supposée écrite dans son fuseau déclaré : si l'outil de chargement y écrit de l'UTC, la colonne déclare `timezone: UTC`. Spécification : `docs/plans/0007-*.md`, `0021-*.md`, `0030-*.md` et `0031-*.md`, choix de forme : ADR 0010, 0025, 0034 et 0036.
 
+Un fichier `calendars/<clé>.yaml` peut déclarer une liste `grains` non vide, sans doublon,
+parmi `day`, `week`, `month`, `quarter` et `year`. Il porte alors une version textuelle
+et un fuseau IANA. Chaque période a un nom unique dans le calendrier, un grain déclaré et
+trois dates ISO entre guillemets. Exemple de mois fiscal avec des bornes décalées par rapport au mois civil.
+
+```yaml
+key: fiscal
+version: "2026.1"
+timezone: Europe/Paris
+grains: [month, quarter]
+periods:
+  - {name: M01, grain: month, start: "2025-10-06", end: "2025-11-02", value: "2025-10-06"}
+  - {name: Q1, grain: quarter, start: "2025-10-06", end: "2026-01-04", value: "2025-10-06"}
+```
+
+Chaque grain contient au moins une période. Les bornes sont inclusives. Deux périodes successives
+du même grain se suivent au jour près. Chaque `value` est unique dans son grain. Un trimestre peut
+recouvrir plusieurs mois. Un nœud `period` écrit la date de début de la période de son grain.
+Une date hors des périodes de ce grain fait échouer l'exécution. Au grain `day`, le nœud écrit
+la date elle-même et vérifie qu'elle appartient à une période de chaque grain du calendrier.
+
+Sans la clé `grains`, Atlas conserve le format historique et déduit le grain de la durée des
+périodes. Pour les deux formats, `atlas check` et `atlas compile` signalent
+`calendar_grain_unsupported` si le nœud demande un grain fiscal absent, sauf `day`.
+Les deux commandes et `atlas run` utilisent le même dossier `calendars/` ou celui passé avec
+`--calendars`. Le calendrier `civil` découpe toujours les dates selon les bornes civiles.
+
 `atlas compare` exécute le canonique, rebranché sur les sources de chaque déclinaison, puis la déclinaison, sur le scope choisi. Il compare ensuite les deux, cellule par cellule. Avec `--duckdb-data`, tout tourne dans DuckDB : chaque table se lit dans `<dossier>/<entité>/<table>.csv`. Sinon, chaque déclinaison passe par le point d'accès de son entité, avec les identifiants de l'utilisateur. Les résultats vont dans `atlas.duckdb`, schéma `results` (dans un fichier temporaire pour un dossier, sauf `--db`). En mode `from_scratch`, une colonne du canonique se retrouve par l'attribut de concept que lui donne son `binding` (sinon son nom). Seules les colonnes lues par le canonique ou rattachées au concept sont exigées, et une source sans équivalent dans la déclinaison reste commune. Sinon : `canonical_not_rebindable`, avec les colonnes manquantes. Une source commune est annoncée par l'aperçu (alerte `common_source`) et gardée avec le résultat (`common_sources`, plan 0029, ADR 0033). Spécification : `docs/plans/0009-*.md` et `docs/plans/0022-*.md`, choix : ADR 0012 et 0026.
 
 ## API locale
