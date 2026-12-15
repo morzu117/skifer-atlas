@@ -1,15 +1,85 @@
 key: fiscal-nordis
 version: "2026.1"
+grains: [month, quarter]
+timezone: Europe/Paris
 periods:
   - name: FY2026_Q1
+    grain: quarter
+    value: "2025-10-01"
     start: "2025-10-01"
     end: "2025-12-31"
   - name: FY2026_Q2
+    grain: quarter
+    value: "2026-01-01"
     start: "2026-01-01"
     end: "2026-03-31"
   - name: FY2026_Q3
+    grain: quarter
+    value: "2026-04-01"
     start: "2026-04-01"
     end: "2026-06-30"
   - name: FY2026_Q4
+    grain: quarter
+    value: "2026-07-01"
     start: "2026-07-01"
+    end: "2026-09-30"
+  - name: FY2026_M01
+    grain: month
+    value: "2025-10-01"
+    start: "2025-10-01"
+    end: "2025-10-31"
+  - name: FY2026_M02
+    grain: month
+    value: "2025-11-01"
+    start: "2025-11-01"
+    end: "2025-11-30"
+  - name: FY2026_M03
+    grain: month
+    value: "2025-12-01"
+    start: "2025-12-01"
+    end: "2025-12-31"
+  - name: FY2026_M04
+    grain: month
+    value: "2026-01-01"
+    start: "2026-01-01"
+    end: "2026-01-31"
+  - name: FY2026_M05
+    grain: month
+    value: "2026-02-01"
+    start: "2026-02-01"
+    end: "2026-02-28"
+  - name: FY2026_M06
+    grain: month
+    value: "2026-03-01"
+    start: "2026-03-01"
+    end: "2026-03-31"
+  - name: FY2026_M07
+    grain: month
+    value: "2026-04-01"
+    start: "2026-04-01"
+    end: "2026-04-30"
+  - name: FY2026_M08
+    grain: month
+    value: "2026-05-01"
+    start: "2026-05-01"
+    end: "2026-05-31"
+  - name: FY2026_M09
+    grain: month
+    value: "2026-06-01"
+    start: "2026-06-01"
+    end: "2026-06-30"
+  - name: FY2026_M10
+    grain: month
+    value: "2026-07-01"
+    start: "2026-07-01"
+    end: "2026-07-31"
+  - name: FY2026_M11
+    grain: month
+    value: "2026-08-01"
+    start: "2026-08-01"
+    end: "2026-08-31"
+  - name: FY2026_M12
+    grain: month
+    value: "2026-09-01"
+    start: "2026-09-01"
     end: "2026-09-30"

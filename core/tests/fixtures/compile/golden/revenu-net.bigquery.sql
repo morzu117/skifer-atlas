@@ -56,30 +56,70 @@ WITH n01 AS (
   FROM n03 AS l
   INNER JOIN n06 AS r
     ON l.date_facture = r.date_jour
-), cal_fiscal_nordis AS (
+), cal_fiscal_nordis_month AS (
   SELECT
     period_name,
     start_date,
     end_date
   FROM UNNEST([
     STRUCT(
-      'FY2026_Q1' AS period_name,
+      'FY2026_M01' AS period_name,
       CAST('2025-10-01' AS DATE) AS start_date,
+      CAST('2025-10-31' AS DATE) AS end_date
+    ),
+    STRUCT(
+      'FY2026_M02' AS period_name,
+      CAST('2025-11-01' AS DATE) AS start_date,
+      CAST('2025-11-30' AS DATE) AS end_date
+    ),
+    STRUCT(
+      'FY2026_M03' AS period_name,
+      CAST('2025-12-01' AS DATE) AS start_date,
       CAST('2025-12-31' AS DATE) AS end_date
     ),
     STRUCT(
-      'FY2026_Q2' AS period_name,
+      'FY2026_M04' AS period_name,
       CAST('2026-01-01' AS DATE) AS start_date,
+      CAST('2026-01-31' AS DATE) AS end_date
+    ),
+    STRUCT(
+      'FY2026_M05' AS period_name,
+      CAST('2026-02-01' AS DATE) AS start_date,
+      CAST('2026-02-28' AS DATE) AS end_date
+    ),
+    STRUCT(
+      'FY2026_M06' AS period_name,
+      CAST('2026-03-01' AS DATE) AS start_date,
       CAST('2026-03-31' AS DATE) AS end_date
     ),
     STRUCT(
-      'FY2026_Q3' AS period_name,
+      'FY2026_M07' AS period_name,
       CAST('2026-04-01' AS DATE) AS start_date,
+      CAST('2026-04-30' AS DATE) AS end_date
+    ),
+    STRUCT(
+      'FY2026_M08' AS period_name,
+      CAST('2026-05-01' AS DATE) AS start_date,
+      CAST('2026-05-31' AS DATE) AS end_date
+    ),
+    STRUCT(
+      'FY2026_M09' AS period_name,
+      CAST('2026-06-01' AS DATE) AS start_date,
       CAST('2026-06-30' AS DATE) AS end_date
     ),
     STRUCT(
-      'FY2026_Q4' AS period_name,
+      'FY2026_M10' AS period_name,
       CAST('2026-07-01' AS DATE) AS start_date,
+      CAST('2026-07-31' AS DATE) AS end_date
+    ),
+    STRUCT(
+      'FY2026_M11' AS period_name,
+      CAST('2026-08-01' AS DATE) AS start_date,
+      CAST('2026-08-31' AS DATE) AS end_date
+    ),
+    STRUCT(
+      'FY2026_M12' AS period_name,
+      CAST('2026-09-01' AS DATE) AS start_date,
       CAST('2026-09-30' AS DATE) AS end_date
     )
   ]) AS c
@@ -96,8 +136,10 @@ WITH n01 AS (
     i.montant_ht,
     i.date_jour,
     i.date_comptable,
-    CAST(TIMESTAMP_TRUNC(i.date_comptable, MONTH) AS DATE) AS mois_fiscal
+    c.start_date AS mois_fiscal
   FROM n07 AS i
+  LEFT JOIN cal_fiscal_nordis_month AS c
+    ON i.date_comptable BETWEEN c.start_date AND c.end_date
 ), n05 AS (
   SELECT
     mois_fiscal,
@@ -130,7 +172,7 @@ WITH n01 AS (
     AND NOT EXISTS(
       SELECT
         1
-      FROM cal_fiscal_nordis AS c
+      FROM cal_fiscal_nordis_month AS c
       WHERE
         i.date_comptable BETWEEN c.start_date AND c.end_date
     )

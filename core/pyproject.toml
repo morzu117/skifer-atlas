@@ -69,7 +69,7 @@ markers = [
 addopts = "-m 'not slow'"
 
 [tool.uv.sources]
-skifer = { git = "https://github.com/morzu117/skifer.git", rev = "v4.0.0" }
+skifer = { git = "https://github.com/morzu117/skifer.git", rev = "v4.2.0" }
 
 [tool.mutmut]
 paths_to_mutate = ["src/skifer_atlas/governance/", "src/skifer_atlas/proposals/", "src/skifer_atlas/connectors/rest_access_points.py", "src/skifer_atlas/connectors/rest_budget.py", "src/skifer_atlas/connectors/rest_cache.py", "src/skifer_atlas/connectors/rest_datasets.py", "src/skifer_atlas/connectors/rest_errors.py", "src/skifer_atlas/compare/rest_runner.py"]

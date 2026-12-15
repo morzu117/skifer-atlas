@@ -56,16 +56,24 @@ WITH n01 AS (
   FROM n03 AS l
   INNER JOIN n06 AS r
     ON l.date_facture = r.date_jour
-), cal_fiscal_nordis AS (
+), cal_fiscal_nordis_month AS (
   SELECT
     period_name AS period_name,
     start_date AS start_date,
     end_date AS end_date
   FROM (VALUES
-    ('FY2026_Q1', CAST('2025-10-01' AS DATE), CAST('2025-12-31' AS DATE)),
-    ('FY2026_Q2', CAST('2026-01-01' AS DATE), CAST('2026-03-31' AS DATE)),
-    ('FY2026_Q3', CAST('2026-04-01' AS DATE), CAST('2026-06-30' AS DATE)),
-    ('FY2026_Q4', CAST('2026-07-01' AS DATE), CAST('2026-09-30' AS DATE))) AS c(period_name, start_date, end_date)
+    ('FY2026_M01', CAST('2025-10-01' AS DATE), CAST('2025-10-31' AS DATE)),
+    ('FY2026_M02', CAST('2025-11-01' AS DATE), CAST('2025-11-30' AS DATE)),
+    ('FY2026_M03', CAST('2025-12-01' AS DATE), CAST('2025-12-31' AS DATE)),
+    ('FY2026_M04', CAST('2026-01-01' AS DATE), CAST('2026-01-31' AS DATE)),
+    ('FY2026_M05', CAST('2026-02-01' AS DATE), CAST('2026-02-28' AS DATE)),
+    ('FY2026_M06', CAST('2026-03-01' AS DATE), CAST('2026-03-31' AS DATE)),
+    ('FY2026_M07', CAST('2026-04-01' AS DATE), CAST('2026-04-30' AS DATE)),
+    ('FY2026_M08', CAST('2026-05-01' AS DATE), CAST('2026-05-31' AS DATE)),
+    ('FY2026_M09', CAST('2026-06-01' AS DATE), CAST('2026-06-30' AS DATE)),
+    ('FY2026_M10', CAST('2026-07-01' AS DATE), CAST('2026-07-31' AS DATE)),
+    ('FY2026_M11', CAST('2026-08-01' AS DATE), CAST('2026-08-31' AS DATE)),
+    ('FY2026_M12', CAST('2026-09-01' AS DATE), CAST('2026-09-30' AS DATE))) AS c(period_name, start_date, end_date)
 ), n04 AS (
   SELECT
     i.facture_id AS facture_id,
@@ -79,8 +87,10 @@ WITH n01 AS (
     i.montant_ht AS montant_ht,
     i.date_jour AS date_jour,
     i.date_comptable AS date_comptable,
-    CAST(DATETRUNC(MONTH, i.date_comptable) AS DATE) AS mois_fiscal
+    c.start_date AS mois_fiscal
   FROM n07 AS i
+  LEFT JOIN cal_fiscal_nordis_month AS c
+    ON i.date_comptable BETWEEN c.start_date AND c.end_date
 ), n05 AS (
   SELECT
     mois_fiscal AS mois_fiscal,
@@ -113,7 +123,7 @@ WITH n01 AS (
     AND NOT EXISTS(
       SELECT
         1
-      FROM cal_fiscal_nordis AS c
+      FROM cal_fiscal_nordis_month AS c
       WHERE
         i.date_comptable BETWEEN c.start_date AND c.end_date
     )
