@@ -1,0 +1,60 @@
+# Plan 0049 — `atlas export` : un KPI exporté au contrat `atlas-export/v1`, recalculé par Skifer
+
+> **Décisions produit attendues avant tout code** (section « Décisions ») : le sens d'un KPI se
+> décide dans Atlas, et l'export exige des informations que le modèle d'Atlas ne porte pas encore.
+
+## Objectif
+`atlas export` écrit, pour un KPI, la vue nommée, le modèle sémantique, le pont, le calendrier et
+le manifeste `atlas-export/v1`, de façon déterministe (même définition et même exporteur → mêmes
+octets). Un projet Skifer vide lit ces fichiers, crée la vue et retrouve les valeurs attendues.
+
+## Contexte
+Point 51.6 du Plan 51 du moteur (`skifer/docs/roadmap/51_atlas_liaison_plan.md`, §8 et jalon A1).
+Côté moteur, le contrat est livré et élargi (51.3, 51.4, 51.5, 51.7, 51.8, 51.9) ; le vérificateur
+des règles R1–R15 devient une commande du moteur, `skifer atlas check-export` (51.6 partie A, côté
+`skifer`). Côté Atlas : moteur `v4.2.0`, calendrier fiscal à grains déclarés (plan 0047, ADR 0098),
+script de mesure 51.11 (plan 0048).
+
+## Constat : ce que le manifeste exige et qu'Atlas ne porte pas
+| Exigence du manifeste | Dans Atlas aujourd'hui |
+|---|---|
+| Par métrique : `unit`, `additivity` (D2 : obligatoire pour un modèle livré par Atlas), `non_additive_dimensions`, `multi_entity` (D5 : déclaré par métrique dans Atlas), conversion de devise, `last_value` (D4) | Rien : une mesure est `[source, cible, fonction]`. |
+| Périmètre : dimension entité, entités attendues avec devise et calendrier | Entités déclarées par l'espace (`atlas.yaml`), devise et calendrier par `semantics` du KPI et surcharge de déclinaison. |
+| Complétude : lignes attendues par entité et période, seuil, délai (51.9) | Rien. |
+| Clé de calendrier identifiant SQL (D1, R3) | `fiscal-nordis` (tiret). |
+| Dimension de temps, dimension entité dans la sortie (R6) | Sortie du KPI groupée par la période ; l'entité est implicite (une déclinaison par entité). |
+
+## Décisions (à valider — recommandation en gras)
+| # | Question | Recommandation | Alternative |
+|---|---|---|---|
+| E1 | Où déclarer le sens de chaque métrique ? | **Un bloc `metrics:` facultatif du KPI, indexé par les mesures de la sortie : `unit`, `additivity`, `non_additive_dimensions`, `multi_entity`, `currency_conversion`. Facultatif à `check` (une info), obligatoire à `export` (refus nommant la métrique).** | Le rendre obligatoire à `check` : tous les KPI existants deviendraient invalides. |
+| E2 | Que couvre un export ? | **Un KPI × les entités de l'espace qui ont une déclinaison (ou le canonique) sur la plateforme cible ; la vue est l'union des SQL résolus par entité, chacun avec une colonne entité constante.** Une entité dont la source est sur une autre plateforme est refusée en la nommant (montage `single_provider`, D5). | Un export par entité : le moteur ne verrait jamais le périmètre Groupe. |
+| E3 | Quel chemin de construction ? | **`view` en v1** (SQL compilé par Atlas pour la cible), comme prévu ; le chemin `pipeline` arrive avec le mode construction (51.13). Un KPI qui dépend d'une ligne de rang k (dédoublonnage, rang fenêtré) est **refusé** à l'export : R14 l'exige en `pipeline` (D4). | Exporter quand même en `view` : contredit D4. |
+| E4 | Clé de calendrier (D1) | **Migration unique des clés de la démo en identifiants SQL (`fiscal-nordis` → `fiscal_nordis`), et `check` avertit sur une clé non conforme ; l'export la refuse.** | Traduction automatique à l'export : la définition exportée ne nommerait plus le calendrier qu'elle cite (R3). |
+| E5 | Complétude | **Un bloc `completeness:` facultatif du KPI (lignes attendues par entité et période, seuil, délai), obligatoire à l'export.** | Une valeur par défaut : un seuil inventé certifierait des périodes à tort. |
+| E6 | Version du moteur pour la CI d'Atlas | **Une version publiée du moteur qui porte 51.3 – 51.9 et `check-export` (décision de version de Julien) ; d'ici là, la branche épingle le commit de `main`.** | Épingler un commit de façon durable : écart à l'ADR 0003. |
+| E7 | Forme de la commande | **`atlas export <kpi> --target <dialecte> --out <dossier>` en CLI seulement en v1 ; refus d'un arbre Git non propre (la provenance cite le commit).** | Un écran d'export dès la v1. |
+
+## Spécification (sous réserve des décisions)
+- Déterminisme : YAML trié et formaté de façon stable, fins de ligne `\n`, hashes SHA-256 de chaque
+  artefact, provenance (commit de l'espace, chemin et hash de la définition, exporteur, versions du
+  moteur SQL et du parseur SQL).
+- Le manifeste porte les cibles avec le verdict de la matrice de capacités du moteur (R12), le
+  calendrier au format du moteur, le périmètre, les modèles et leurs métriques.
+- `skifer atlas check-export` et `skifer semantic validate --schema` passent sur chaque export, en CI.
+
+## Critères d'acceptation
+1. Deux exports successifs d'une même définition sont identiques à l'octet.
+2. L'export de la démo (Revenu net, après E1, E4 et E5) passe `skifer atlas check-export`.
+3. Un projet Skifer vide crée la vue sur DuckDB et retrouve les chiffres de la comparaison Atlas.
+4. Côté moteur, la fixture reconstruite de 46.5 est remplacée par une sortie réelle de l'exporteur,
+   sans changer ses assertions de valeurs (point 51.6 partie B, dépôt `skifer`).
+5. Chaque refus (métrique sans sens déclaré, entité sur une autre plateforme, ligne de rang k,
+   clé de calendrier, complétude absente, arbre non propre) a son test.
+
+## Dépendances
+Plans 0007, 0044, 0047 ; moteur : 51.3 – 51.9 et 51.6 A.
+
+## Estimation
+L. Incertitudes : l'union par entité de SQL compilés séparément (colonnes alignées), la
+correspondance entre les fixtures du moteur et un espace Atlas réel.

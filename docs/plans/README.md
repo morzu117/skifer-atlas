@@ -52,6 +52,7 @@ Statut : plans validés le 30 octobre 2026, développement lancé par le plan 00
 | 0046 | Connecteur Microsoft Fabric | dialecte fabric (semaine ISO, moyenne convertie, refus), connecteur TDS python-tds corrigé (redirection, TLS), OAuth Entra par client, écrans, recette sur Lakehouse ; ADR 0094, mode opératoire | 0007, 0008, 0009, 0037 | L |
 | 0047 | Liaison Skifer, lot 0 (Plan 51.0 – 51.2 du moteur) | moteur `v4.2.0` et imports du moteur testés ; refus du découpage qu'un calendrier fiscal ne définit pas (décision produit attendue) ; garde SQL prouvé par emplacement | 0002, 0007 | S (point 2 : M en option A) |
 | 0048 | Mesurer la dépendance à une ligne de rang k (Plan 51.11 du moteur) | `scripts/mesure_rang_k.py` autonome : trois mécanismes, tableau agrégé sans nom de page, hors réseau | — | S |
+| 0049 | `atlas export` (Plan 51.6 du moteur) | un KPI exporté au contrat `atlas-export/v1` (vue, modèle, pont, calendrier, manifeste), déterministe, validé par `skifer atlas check-export` ; décisions E1 – E7 attendues | 0007, 0044, 0047 | L |
 
 **Chemin critique** : 0001 → 0002 → 0003 → 0005 → 0006 → 0010 → 0011 → 0012 → 0013 → 0014. La branche « chiffrée » 0007 → 0008 → 0009 → 0018 peut avancer en parallèle dès 0002, et l'extraction 0004 dès 0003.
 
