@@ -53,6 +53,87 @@ def files(out):
     return {f.relative_to(out): f.read_bytes() for f in out.rglob("*") if f.is_file()}
 
 
+def write_kpi(identifier, *references, version=1):
+    doc = read(FIXTURE / KPI)
+    doc["data_product"].update(id=identifier, version=version)
+    source, _, output = doc["graph"]["nodes"]
+    output.update(group_by=["entite", "jour"], inputs=["n01"])
+    nodes = [source]
+    if references:
+        nodes = [{"id": f"n{i:02}", "type": "kpi_ref", "kpi": kpi, "version": v}
+                 for i, (kpi, v) in enumerate(references, 1)]
+        output["measures"] = [["revenu_net", "revenu_net", "sum"]]
+        if len(nodes) > 1:
+            inputs = [node["id"] for node in nodes]
+            columns = [{"name": col, "from": dict.fromkeys(inputs, col)} for col in ("entite", "jour", "revenu_net")]
+            nodes.append({"id": "n10", "type": "union", "mode": "all", "inputs": inputs, "columns": columns})
+            output["inputs"] = ["n10"]
+    doc["graph"]["nodes"] = [*nodes, output]
+    data = ("# Définition de " + identifier + "\n" + yaml.safe_dump(doc)).replace("\n", "\r\n").encode()
+    Path(f"kpis/{identifier}.yaml").write_bytes(data)
+    return data
+
+
+@pytest.mark.parametrize("historical", [False, True], ids=["head", "tag"])
+def test_referenced_definition_bytes_and_distinct_paths(workspace, tmp_path, historical):
+    Path(".gitattributes").write_text("kpis/*.yaml -text\n", encoding="utf-8")
+    ventes = write_kpi("ventes")
+    if historical:
+        commit_all(workspace, "Première version de ventes")
+        git(workspace, "tag", "doc/ventes/v1")
+        write_kpi("ventes", version=2)
+    root = write_kpi("ventes-v1", ("ventes", 1))
+    commit_all(workspace, "ventes-v1 référence ventes v1")
+    out = tmp_path / "export"
+    args = ["export", "ventes-v1", "--target", "duckdb", "--out"]
+    assert main([*args, str(out)]) == 0
+    manifest = verify(out)
+    expected = []
+    for kpi, path, data in [("ventes", "kpi/ventes/v1.yaml", ventes), ("ventes-v1", "kpi/ventes-v1.yaml", root)]:
+        assert (out / path).read_bytes() == data
+        expected.append({"kpi": kpi, "version": 1, "path": path, "sha256": hashlib.sha256(data).hexdigest()})
+    assert manifest["provenance"]["definitions"] == expected
+    assert [a for a in manifest["artifacts"] if a["role"] == "definition"] == sorted(
+        ({"path": d["path"], "role": "definition", "sha256": d["sha256"]} for d in expected),
+        key=lambda a: a["path"])
+    second = tmp_path / "second"
+    assert main([*args, str(second)]) == 0
+    assert files(second) == files(out)
+
+
+def test_transitive_and_shared_definitions(workspace, tmp_path):
+    write_kpi("ventes")
+    write_kpi("base", ("ventes", 1))
+    write_kpi("total", ("base", 1))
+    write_kpi("revenu-net", ("total", 1), ("ventes", 1))
+    commit_all(workspace, "Référence directe et transitive à ventes")
+    out = tmp_path / "export"
+    assert export(out) == 0
+    definitions = verify(out)["provenance"]["definitions"]
+    assert [d["kpi"] for d in definitions] == ["base", "revenu-net", "total", "ventes"]
+    for entry in definitions:
+        assert (out / entry["path"]).read_bytes() == Path(f"kpis/{entry['kpi']}.yaml").read_bytes()
+
+
+@pytest.mark.parametrize("conflict", ["revenu-net", "ventes"])
+def test_two_versions_refused_before_writing(workspace, tmp_path, capsys, conflict):
+    write_kpi(conflict)
+    commit_all(workspace, "Première version")
+    git(workspace, "tag", f"doc/{conflict}/v1")
+    if conflict == "revenu-net":
+        write_kpi("revenu-net", ("revenu-net", 1), version=2)
+    else:
+        write_kpi("ventes", version=2)
+        write_kpi("base", ("ventes", 1))
+        write_kpi("revenu-net", ("base", 1), ("ventes", 2))
+    commit_all(workspace, "Deux versions dans le même graphe")
+    out = tmp_path / "nouveau" / "export"
+    assert export(out) == 1
+    message = capsys.readouterr().err
+    assert all(value in message for value in (conflict, "v1", "v2"))
+    assert not out.parent.exists()
+
+
 def test_complete_export_and_duckdb_values(workspace, tmp_path, capsys):
     out = tmp_path / "export"
     out.mkdir()

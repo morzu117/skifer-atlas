@@ -24,9 +24,9 @@ from .model.functions import parse_sql
 from .model.graph import GraphView, Library
 from .model.io import load_document, read_yaml
 from .model.nodes import COLUMN_PATTERN, SLUG_PATTERN, TODO, Aggregate, CalendarRef
-from .repo.git import head, run_git
+from .repo.git import RepoError, head, run_git, show_bytes
 from .repo.layout import WorkspaceMeta
-from .repo.versions import document_at
+from .repo.versions import tag_name
 
 FORMAT = "atlas-export/v1"
 TARGETS = ("duckdb", "databricks", "snowflake", "fabric")
@@ -103,9 +103,11 @@ def _expressions(node):
             yield condition.expr
 
 
-def _graph_inputs(root: Path, document: KpiDocument, target: str) -> Library:
+def _graph_inputs(root: Path, document: KpiDocument, definition: bytes,
+                  target: str) -> tuple[Library, dict[str, tuple[int, bytes]]]:
     """Charge uniquement les références du graphe canonique, sans résoudre de déclinaison."""
     library = Library([document])
+    definitions = {document.data_product.id: (document.data_product.version, definition)}
     pending = [document]
     while pending:
         current = pending.pop()
@@ -119,17 +121,29 @@ def _graph_inputs(root: Path, document: KpiDocument, target: str) -> Library:
                 for window in parse_sql(expression).find_all(exp.Window)
             ):
                 raise ExportError(f"Nœud {node.id} : la ligne de rang k exige le chemin pipeline.")
-            if node.type == "kpi_ref" and library.kpi(node.kpi, node.version) is None:
+            if node.type == "kpi_ref":
+                if node.kpi in definitions:
+                    version, _ = definitions[node.kpi]
+                    if version != node.version:
+                        raise ExportError(f"Le graphe utilise le KPI « {node.kpi} » en v{version} et v{node.version}.")
+                    continue
                 path = f"kpis/{node.kpi}.yaml"
-                dependency = load_document(_tracked(root, path))
+                data = _tracked(root, path).read_bytes()
+                dependency = load_document(data.decode("utf-8"))
                 if dependency.data_product.version != node.version:
-                    dependency = load_document(document_at(root, node.kpi, node.version, "./" + path))
+                    tag = tag_name(node.kpi, node.version)
+                    try:
+                        data = show_bytes(root, f"refs/tags/{tag}", "./" + path)
+                    except RepoError as error:
+                        raise ExportError(f"Version {node.version} de « {node.kpi} » introuvable.") from error
+                    dependency = load_document(data.decode("utf-8"))
                 if (not isinstance(dependency, KpiDocument) or dependency.data_product.id != node.kpi
                         or dependency.data_product.version != node.version):
                     raise ExportError(f"{node.id} : référence {node.kpi} v{node.version} introuvable.")
                 library.add(dependency)
+                definitions[node.kpi] = (node.version, data)
                 pending.append(dependency)
-    return library
+    return library, definitions
 
 
 def _output(document: KpiDocument) -> tuple[Aggregate, str, list[dict]]:
@@ -225,13 +239,12 @@ def _bridge(document, key, relation, dimensions, period, members, types):
 
 def _bundle(root: Path, kpi: str, target: str, schema: str, selected: str | None,
             commit: str) -> tuple[dict, dict[str, bytes]]:
-    definition_path = f"kpi/{kpi}.yaml"
     definition = _tracked(root, f"kpis/{kpi}.yaml").read_bytes()
     document = load_document(definition.decode("utf-8"))
     if not isinstance(document, KpiDocument) or document.data_product.id != kpi:
         raise ExportError(f"Définition canonique attendue pour « {kpi} ».")
     output, period, measures = _output(document)
-    library = _graph_inputs(root, document, target)
+    library, definitions = _graph_inputs(root, document, definition, target)
     members = _members(root, document.entity_column, selected)
     ref = document.semantics.calendar
     if not isinstance(ref, CalendarRef) or not re.fullmatch(COLUMN_PATTERN, ref.key):
@@ -261,12 +274,17 @@ def _bundle(root: Path, kpi: str, target: str, schema: str, selected: str | None
         raise ExportError(f"{model_path} : " + " ; ".join(validation.errors))
     bridge = _bridge(document, key, relation, output.group_by, period, members, types)
     files = {
-        definition_path: ("definition", definition),
         calendar_path: ("calendar", _calendar_file(calendar)),
         view_path: ("view", f"CREATE VIEW {relation} AS\n{compiled.sql.rstrip()};\n".encode()),
         model_path: ("semantic_model", _yaml(model)),
         "bridge.yaml": ("pipeline", _yaml(bridge)),
     }
+    provenance_definitions = []
+    for identifier, (version, data) in sorted(definitions.items()):
+        path = f"kpi/{identifier}.yaml" if identifier == kpi else f"kpi/{identifier}/v{version}.yaml"
+        files[path] = ("definition", data)
+        provenance_definitions.append({"kpi": identifier, "version": version, "path": path,
+                                       "sha256": hashlib.sha256(data).hexdigest()})
     entity_defaults = {"calendar": calendar.key}
     if document.semantics.currency:
         entity_defaults["currency"] = document.semantics.currency
@@ -287,8 +305,7 @@ def _bundle(root: Path, kpi: str, target: str, schema: str, selected: str | None
         "provenance": {
             "atlas_commit": commit,
             "exporter": {"name": "skifer-atlas", "version": __version__},
-            "definitions": [{"kpi": kpi, "version": document.data_product.version,
-                             "path": definition_path, "sha256": hashlib.sha256(definition).hexdigest()}],
+            "definitions": provenance_definitions,
             "components": {"sql_engine": {"name": target, "version": "unpinned"},
                            "sql_parser": {"name": "sqlglot", "version": sqlglot.__version__}},
         },

@@ -137,6 +137,9 @@ L’unique champ de provenance marqué `unpinned` est `provenance.components.sql
 La certification 51.15 relèvera sa valeur. L’exporteur et SQLGlot donnent leur version
 au moment de la compilation.
 
+La provenance cite chaque KPI référencé, même transitivement, avec le SHA-256 des octets copiés depuis le fichier courant ou le tag demandé sous `kpi/<id>/v<version>.yaml`.
+Si le graphe utilise deux versions du même KPI, l’export nomme le KPI et les deux versions et s’arrête avant toute écriture.
+
 La CI Ubuntu produit les six fichiers pour Revenu net en Databricks et les vérifie
 avec Skifer à `f6afd88`. Les entités attendues sont `FR`, `DE` et `AT`. La comparaison
 sur les CSV de la démo, avant et après P2, donne les mêmes dimensions, valeurs, écarts
