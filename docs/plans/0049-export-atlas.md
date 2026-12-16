@@ -47,6 +47,15 @@ script de mesure 51.11 (plan 0048).
   calendrier au format du moteur, le périmètre, les modèles et leurs métriques.
 - `skifer atlas check-export` et `skifer semantic validate --schema` passent sur chaque export, en CI.
 
+### Précisions de mise en œuvre (16 décembre 2026)
+- La démo garde ses sources `platform: databricks` ; la CI l'exporte avec `--target databricks`
+  (vérification par le moteur sans exécution). Le recalcul sur DuckDB se fait sur un espace de
+  test synthétique en `platform: duckdb`.
+- `provenance.components.sql_engine` : le moteur d'exécution de la plateforme n'est pas connu à
+  un export hors connexion. L'export écrit `{name: <cible>, version: unpinned}` — une absence
+  dite, jamais une version inventée ; `sql_parser` porte la version de SQLGlot réellement
+  utilisée par Atlas. La version effective du moteur est relevée à la certification (51.15).
+
 ## Critères d'acceptation
 1. Deux exports successifs d'une même définition sont identiques à l'octet.
 2. L'export de la démo (Revenu net, après E1, E4 et E5) passe `skifer atlas check-export`.
