@@ -122,3 +122,30 @@ mois et dimension `entite` vaut avant et après
 `dce63b6216577eb810fecf851bb64ed09b499f16483e8dba2a1e542a2d512e43`.
 Les cinq SQL de référence régénérés changent uniquement le nom du calendrier dans
 le message du contrôle de couverture des dates.
+
+## Mise en œuvre — P2
+
+Depuis un espace Git propre, `atlas export` compile une fois le canonique pour la cible
+et filtre sa colonne d’entité avant l’agrégation de sortie. Le compilateur fournit le nom
+de la CTE de calendrier et la colonne datée qu’elle joint. Le modèle expose les dimensions
+dans l’ordre du `group_by`. Une déclinaison `from_scratch` conserve sa propre colonne
+physique, comme `sociedad` pour l’Espagne.
+
+Le pont projette les colonnes de la vue par `op:col` et déclare la complétude au grain
+entité et période. Le manifeste reprend le verdict de la matrice pour cette projection.
+L’unique champ de provenance marqué `unpinned` est `provenance.components.sql_engine.version`.
+La certification 51.15 relèvera sa valeur. L’exporteur et SQLGlot donnent leur version
+au moment de la compilation.
+
+La CI Ubuntu produit les six fichiers pour Revenu net en Databricks et les vérifie
+avec Skifer à `f6afd88`. Les entités attendues sont `FR`, `DE` et `AT`. La comparaison
+sur les CSV de la démo, avant et après P2, donne les mêmes dimensions, valeurs, écarts
+et verdicts pour les 32 cellules. FR compte 8/8 cellules dans la tolérance, DE 15/16 et
+ES 6/8. L’empreinte SHA-256 des cellules JSON triées par entité puis par contenu vaut
+`3fa1297cd2169541fccd8878744a452aad8019a5a101d31c49f49242f82706c9` dans les deux cas.
+
+L’espace synthétique `core/tests/fixtures/export/` fournit une table DuckDB de trois
+ventes. Le test crée la vue en mémoire, compile la projection avec Skifer et retrouve
+les deux lignes de `atlas run`, 5 pour A et 7 pour B. Une vente ajoutée pour une
+entité hors périmètre est exclue. Les deux exports successifs sont comparés fichier
+par fichier, octet par octet.

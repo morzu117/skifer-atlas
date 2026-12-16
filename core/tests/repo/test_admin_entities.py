@@ -34,8 +34,8 @@ def test_entity_only_is_merged_and_preserves_every_other_byte(client, joined, as
     assert result.json()["changes"] == ["Entité « nordis-uk » ajoutée."]
     after = git(bare, "show", "main:atlas.yaml")
     assert after == _append_entities(before, ["nordis-uk"])
-    assert after.replace(", nordis-uk", "") == before
-    assert yaml.safe_load(after)["entities"] == [*state["entities"], "nordis-uk"]
+    assert after.replace("  - nordis-uk\n", "") == before
+    assert yaml.safe_load(after)["entities"] == [*yaml.safe_load(before)["entities"], "nordis-uk"]
     assert client.get(ADMIN).json()["entities"] == [*state["entities"], "nordis-uk"]
     assert "atlas.yaml" in git(bare, "diff", "--name-only", base, "main")
     assert post(client, client.get(ADMIN).json(), []).json()["detail"]["code"] == "no_change"
@@ -108,7 +108,8 @@ def test_sync_and_commit_preserve_crlf_bytes(client, joined, as_):
     bare, work = joined
     as_("julien.h")
     path = work / "atlas.yaml"
-    original = path.read_bytes().replace(b"nordis-es]", b"nordis-es, nordis-it]")
+    original = path.read_bytes().replace(b"\r\n", b"\n")
+    original = original.replace(b"main_branch:", b"  - nordis-it\nmain_branch:")
     path.write_bytes(original.replace(b"\n", b"\r\n"))
     commit_all(work, "Entité distante et fins de ligne")
     git(work, "push", "origin", "main")
@@ -119,7 +120,7 @@ def test_sync_and_commit_preserve_crlf_bytes(client, joined, as_):
     response = post(client, state, ["nordis-uk"])
     assert response.status_code == 201, response.text
     after = subprocess.check_output(["git", "show", "main:atlas.yaml"], cwd=bare)
-    assert after.replace(b", nordis-uk", b"") == before
+    assert after.replace(b"  - nordis-uk\r\n", b"") == before
     assert b"\r\n" in after
 
 
@@ -155,7 +156,7 @@ def test_null_entities_in_workspace_can_be_saved(client, joined, as_, value):
     as_("julien.h")
     path = work / "atlas.yaml"
     before = path.read_text(encoding="utf-8")
-    text = re.sub(r"(?m)^entities:.*$", f"entities: {value} # vide", before)
+    text = re.sub(r"(?m)^entities:.*(?:\n  - .*)*", f"entities: {value} # vide", before)
     path.write_text(text, encoding="utf-8")
     commit_all(work, "Entités nulles")
     git(work, "push", "origin", "main")
@@ -205,7 +206,9 @@ def test_entity_object_edit_and_invalid_perimeter(client, joined, as_):
     assert "Entité « nordis-de » : nom « Nordis Allemagne », périmètre entite:equals:DE." in result.json()["changes"]
     after = git(bare, "show", "main:atlas.yaml")
     assert yaml.safe_load(after)["entities"][1] == body["entities_changed"][0]
-    assert after.replace("{id: nordis-de, label: Nordis Allemagne, perimeter: ['entite:equals:DE']}", "nordis-de") == before
+    old_line = next(line for line in before.splitlines() if "{id: nordis-de," in line)
+    new_line = next(line for line in after.splitlines() if "{id: nordis-de," in line)
+    assert after.replace(new_line, old_line) == before
 
 
 def test_entity_metadata_validation_and_yaml_preservation(tmp_path):
@@ -246,10 +249,10 @@ def test_entity_edit_preserves_another_multiline_object(client, joined, as_):
     path = work / "atlas.yaml"
     # La copie de travail peut être en CRLF (core.autocrlf sous Windows) : partir de LF.
     original = path.read_bytes().replace(b"\r\n", b"\n")
-    before = original.replace(
-        b"entities: [nordis-fr, nordis-de, nordis-es]\n",
+    before = re.sub(
+        rb"(?m)^entities:.*(?:\n  - .*)*\n",
         b"entities:\n  - nordis-fr\n  - id: nordis-it\n    label: Nordis Italie\n"
-        b"    perimeter:\n      - entite:equals:IT\n  - nordis-de\n  - nordis-es\n")
+        b"    perimeter:\n      - entite:equals:IT\n  - nordis-de\n  - nordis-es\n", original)
     assert before != original
     path.write_bytes(before)
     commit_all(work, "Entité au format bloc")

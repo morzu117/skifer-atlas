@@ -1,9 +1,7 @@
 """Ce qu'Atlas importe du moteur Skifer (plan 0047, point 1 — Plan 51.0 du moteur).
 
-Atlas n'importe que deux modules du moteur. Les tests ci-dessous le prouvent sur le code
-source, puis vérifient que ces deux modules restent importables sans Spark et qu'ils sont
-contrôlés par l'autotest du binaire figé : un import ajouté sans y penser casse ici, pas
-chez l'utilisateur.
+Les tests recensent les imports du moteur dans le code source et vérifient que chaque
+module se charge sans Spark et figure dans l'autotest du binaire figé.
 """
 
 from __future__ import annotations
@@ -16,7 +14,13 @@ from pathlib import Path
 from skifer_atlas.selftest import DYNAMIC_MODULES
 
 SRC = Path(__file__).resolve().parents[1] / "src" / "skifer_atlas"
-EXPECTED = {"skifer.core.op_catalog", "skifer.analyzer.frontends"}
+EXPECTED = {
+    "skifer.core.op_catalog", "skifer.analyzer.frontends",
+    "skifer.core.capability_matrix",  # Verdict R12 du pont.
+    "skifer.semantic.json_schema",  # Schéma publié du modèle livré par Atlas.
+    "skifer.semantic.validator",  # Cohérence des dimensions et des métriques du modèle.
+    "skifer.semantic.atlas_export",  # Vérification R1–R15 du dossier produit.
+}
 
 
 def _engine_imports() -> dict[str, list[str]]:
@@ -36,7 +40,7 @@ def _engine_imports() -> dict[str, list[str]]:
     return found
 
 
-def test_atlas_imports_exactly_two_engine_modules():
+def test_atlas_imports_only_declared_engine_modules():
     imports = _engine_imports()
     assert set(imports) == EXPECTED, imports
 

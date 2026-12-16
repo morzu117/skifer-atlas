@@ -38,6 +38,14 @@ jobs:
       - run: uv sync --locked
       - run: uv run ruff check .
       - run: uv run ruff check --preview --select E301,E302,E303,E304,E305,E306 .
+      - name: Exporter et vérifier Revenu net
+        if: runner.os == 'Linux'
+        working-directory: examples/espace-nordis
+        run: |
+          dossier="$(mktemp -d)"
+          uv run --project ../../core atlas export revenu-net --target databricks --entities nordis-fr,nordis-de --out "$dossier"
+          uv run --project ../../core skifer atlas check-export "$dossier"
+          uv run --project ../../core skifer semantic validate --schema "$dossier/models/revenu_net.yaml"
       - name: Pytest et couverture
         run: |
           set -o pipefail

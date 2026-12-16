@@ -14,6 +14,7 @@ import {
   openAdmin,
   save,
   typeEntity,
+  useEntityIds,
 } from "./entites.gestes";
 import { labelField, parsedEntities, perimeterField, typeInto } from "./entites-perimetre.gestes";
 import {
@@ -262,7 +263,10 @@ test("[S-0045-05] l'historique local des comparaisons de nordis-es, retirée sur
   test.setTimeout(150_000);
   // Copie isolée sur le serveur principal (anna.k, comparaison locale) ; nordis-es y porte un nom
   // lisible, sous la forme objet compacte qu'écrit l'Administration (plan 0044).
-  const ws = await isolatedDemo(request, API, (work) => patch(work, "atlas.yaml", (text) => text.replace("- nordis-es\n", "- {id: nordis-es, label: Nordis Espagne}\n")));
+  const ws = await isolatedDemo(request, API, (work) => {
+    useEntityIds(work);
+    patch(work, "atlas.yaml", (text) => text.replace("- nordis-es\n", "- {id: nordis-es, label: Nordis Espagne}\n"));
+  });
   await page.goto(`${ws.root}/comparaison`);
   await expect(page.getByRole("heading", { level: 1, name: "Comparaison" })).toBeVisible();
   await page.getByRole("button", { name: /Lancer la comparaison|Relancer/ }).click();

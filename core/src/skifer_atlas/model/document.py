@@ -207,6 +207,7 @@ class KpiDocument(_Model):
     label: NonEmptyStr
     synonyms: list[NonEmptyStr] | None = None
     semantics: Semantics
+    entity_column: Omittable[ColumnName]
     metrics: Omittable[list[KpiMetric]]
     completeness: Omittable[Completeness]
     variation_points: list[VariationPoint] | None = None

@@ -1,6 +1,5 @@
 import { execFileSync } from "node:child_process";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
 import { expect, type APIRequestContext, type Page } from "@playwright/test";
 import { git, isolatedDemo, python, relay } from "./isolation";
 
@@ -15,7 +14,6 @@ export const HINT = "Minuscules, chiffres et tirets, ex. nordis-de.";
 /** Entité libre dans l'espace de démonstration (nordis-fr, nordis-de et nordis-es existent). */
 export const NEW = "nordis-it";
 const DATA = process.env.ATLAS_E2E_DATA!;
-const NORDIS_META = fileURLToPath(new URL("../../examples/espace-nordis/atlas.yaml", import.meta.url));
 
 type Ws = Awaited<ReturnType<typeof isolatedDemo>>;
 
@@ -36,13 +34,24 @@ export const blob = (repo: string, ref: string, path: string) => execFileSync("g
 /** La liste `entities` d'un `atlas.yaml`, lue par un vrai parseur YAML. */
 export const metaEntities = (text: string) => JSON.parse(python("import sys,json,yaml; print(json.dumps(yaml.safe_load(sys.argv[1])['entities']))", text)) as string[];
 
-/** Copie isolée de Groupe Nordis sur le serveur de julien.h. `atlas.yaml` reprend, à
- * l'identifiant près, le fichier de l'exemple (liste compacte `entities: [ … ]`) si `compact`. */
+/** Point de départ des scénarios qui ajoutent eux-mêmes un nom ou un périmètre. */
+export function useEntityIds(work: string, compact = false) {
+  python(`import sys,yaml
+from pathlib import Path
+from skifer_atlas.repo.layout import read_meta
+root=Path(sys.argv[1])
+path=root/"atlas.yaml"
+data=yaml.safe_load(path.read_text(encoding="utf-8"))
+data["entities"]=read_meta(root).entity_ids
+path.write_text(yaml.safe_dump(data, sort_keys=False, allow_unicode=True,
+                              default_flow_style=None if sys.argv[2]=="compact" else False), encoding="utf-8")`,
+    work, compact ? "compact" : "bloc");
+}
+
+/** Copie isolée sur le serveur de julien.h, avec la liste d'identifiants en bloc ou compacte. */
 export async function nordis(request: APIRequestContext, options: { compact?: boolean; secondReferent?: boolean } = {}) {
   return isolatedDemo(request, JULIEN, (work) => {
-    if (options.compact) {
-      python("import sys,yaml; from pathlib import Path; p=Path(sys.argv[1])/'atlas.yaml'; i=yaml.safe_load(p.read_text())['id']; p.write_text(Path(sys.argv[2]).read_text().replace('id: groupe-nordis','id: '+i,1))", work, NORDIS_META);
-    }
+    useEntityIds(work, options.compact);
     if (options.secondReferent) {
       // Claire M. devient référente de tout l'espace : julien.h n'est plus seul référent.
       python("import sys,yaml; from pathlib import Path; p=Path(sys.argv[1])/'governance.yaml'; d=yaml.safe_load(p.read_text()); [m.update(roles=[{'role':'referent'}]) for m in d['members'] if m['account']=='claire.m']; p.write_text(yaml.safe_dump(d,allow_unicode=True,sort_keys=False))", work);

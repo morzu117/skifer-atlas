@@ -12,6 +12,7 @@ semantics:
   calendar: {key: fiscal_nordis, version: '2026.1'}
   timezone: Europe/Paris
   currency: EUR
+entity_column: entite
 metrics:
   - {name: revenu_net, unit: currency, additivity: additive, multi_entity: union_rows}
 completeness: {rows_per_entity_period: 1, threshold: 1.0, delay: P3D}

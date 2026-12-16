@@ -247,3 +247,7 @@ En `julien.h`, seul référent de l'espace : Administration n'apparaît que pour
 - **Plateformes** : Databricks et Snowflake cochées, avec leur mode d'authentification.
 - **Après « + Domaine » Data et « Enregistrer et fusionner »** : la proposition « Gouvernance de l'espace » est fusionnée sans revue. Seuls `governance.yaml` et `.github/CODEOWNERS` changent, et Data s'affiche « Aucun référent ».
 - **Après avoir donné à Claire M. le rôle de référent d'espace** (rôle Référent, aucun domaine) : le bandeau disparaît. Le rappel « Require review from Code Owners » s'affiche, et l'enregistrement suivant ouvre une proposition à relire.
+
+L’export pour Skifer utilise le KPI canonique Databricks et les périmètres
+`nordis-fr,nordis-de`. Les commandes de génération et de vérification figurent
+dans le [guide de la démo](../demo/README.md#exporter-revenu-net-pour-skifer).

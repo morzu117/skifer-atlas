@@ -13,7 +13,7 @@ dependencies = [
     "fastapi>=0.115",
     "uvicorn>=0.30",
     "platformdirs>=4.0",
-    "skifer",
+    "skifer[schema,dialects]",
     "tzdata>=2024.1 ; sys_platform == 'win32'",
     "keyring>=25.0",
     "snowflake-connector-python>=5.1",
@@ -69,7 +69,7 @@ markers = [
 addopts = "-m 'not slow'"
 
 [tool.uv.sources]
-skifer = { git = "https://github.com/morzu117/skifer.git", rev = "v4.2.0" }
+skifer = { git = "https://github.com/morzu117/skifer.git", rev = "f6afd889e10ad35b3f14105555c5836ded4d7b4b" }
 
 [tool.mutmut]
 paths_to_mutate = ["src/skifer_atlas/governance/", "src/skifer_atlas/proposals/", "src/skifer_atlas/connectors/rest_access_points.py", "src/skifer_atlas/connectors/rest_budget.py", "src/skifer_atlas/connectors/rest_cache.py", "src/skifer_atlas/connectors/rest_datasets.py", "src/skifer_atlas/connectors/rest_errors.py", "src/skifer_atlas/compare/rest_runner.py"]

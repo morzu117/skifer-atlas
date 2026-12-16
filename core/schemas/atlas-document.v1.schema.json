@@ -1235,6 +1235,11 @@
         "semantics": {
           "$ref": "#/$defs/Semantics"
         },
+        "entity_column": {
+          "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+          "title": "Entity Column",
+          "type": "string"
+        },
         "metrics": {
           "items": {
             "$ref": "#/$defs/KpiMetric"

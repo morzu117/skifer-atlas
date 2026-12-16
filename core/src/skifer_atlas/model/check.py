@@ -16,6 +16,11 @@ from .nodes import COLUMN_PATTERN, Aggregate, CalendarRef, Node
 def _metric_issues(document: KpiDocument, output: Node, columns: Collection[str] | None) -> list[Issue]:
     measures = [name for _, name, _ in output.measures] if isinstance(output, Aggregate) else []
     issues: list[Issue] = []
+    if document.entity_column and (
+        not isinstance(output, Aggregate) or document.entity_column not in output.group_by
+    ):
+        issues.append(Issue("/entity_column", output.id, "invalid_entity_column",
+                            f"« {document.entity_column} » doit figurer dans le group_by de {output.id}."))
     declared: set[str] = set()
     for index, metric in enumerate(document.metrics or []):
         path = pointer(["metrics", index, "name"])

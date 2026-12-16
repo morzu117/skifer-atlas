@@ -23,7 +23,7 @@ __all__ = ["atlas_env", "remote"]  # fixtures importées
 # --- disposition --------------------------------------------------------------------------
 
 def test_layout_of_the_demo_workspace():
-    assert read_meta(EXAMPLE).entities == ["nordis-fr", "nordis-de", "nordis-es"]
+    assert read_meta(EXAMPLE).entity_ids == ["nordis-fr", "nordis-de", "nordis-es"]
     files = [(f.kind, f.expected_id, f.path) for f in document_files(EXAMPLE)]
     assert files[0] == ("concept", "client-actif", "concepts/client-actif.yaml")
     assert [f[1] for f in files if f[0] == "variant"] == [

@@ -1,0 +1,36 @@
+schema_version: 1
+kind: kpi
+data_product: {id: revenu-net, version: 1, owner: exemple, domain: finance}
+label: Revenu net
+semantics:
+  calendar: {key: mensuel, version: "1"}
+  timezone: UTC
+  currency: EUR
+entity_column: entite
+metrics:
+  - {name: revenu_net, unit: currency, additivity: additive, multi_entity: union_rows}
+completeness: {rows_per_entity_period: 1, threshold: 1.0, delay: P3D}
+graph:
+  nodes:
+    - id: n01
+      type: source
+      platform: duckdb
+      table: main.ventes
+      owner: exemple
+      columns:
+        - {name: entite, type: string}
+        - {name: jour, type: date, timezone: UTC, format: yyyy-MM-dd}
+        - {name: montant, type: integer}
+    - id: n02
+      type: temporal
+      inputs: [n01]
+      operation: period
+      column: jour
+      target: mois
+      grain: month
+    - id: n03
+      type: aggregate
+      inputs: [n02]
+      group_by: [mois, entite]
+      measures: [[montant, revenu_net, sum]]
+  output: n03

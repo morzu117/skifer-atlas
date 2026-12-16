@@ -78,6 +78,25 @@ Les deux commandes et `atlas run` utilisent le même dossier `calendars/` ou cel
 
 `atlas compare` exécute le canonique, rebranché sur les sources de chaque déclinaison, puis la déclinaison, sur le scope choisi. Il compare ensuite les deux, cellule par cellule. Avec `--duckdb-data`, tout tourne dans DuckDB : chaque table se lit dans `<dossier>/<entité>/<table>.csv`. Sinon, chaque déclinaison passe par le point d'accès de son entité, avec les identifiants de l'utilisateur. Les résultats vont dans `atlas.duckdb`, schéma `results` (dans un fichier temporaire pour un dossier, sauf `--db`). En mode `from_scratch`, une colonne du canonique se retrouve par l'attribut de concept que lui donne son `binding` (sinon son nom). Seules les colonnes lues par le canonique ou rattachées au concept sont exigées, et une source sans équivalent dans la déclinaison reste commune. Sinon : `canonical_not_rebindable`, avec les colonnes manquantes. Une source commune est annoncée par l'aperçu (alerte `common_source`) et gardée avec le résultat (`common_sources`, plan 0029, ADR 0033). Spécification : `docs/plans/0009-*.md` et `docs/plans/0022-*.md`, choix : ADR 0012 et 0026.
 
+### Export local pour Skifer
+
+Depuis le dossier contenant `atlas.yaml`, exécuter la commande sur un arbre Git propre.
+
+```sh
+atlas export <kpi-id> --target <duckdb|databricks|snowflake|fabric> --out <dossier> [--schema main] [--entities id1,id2]
+```
+
+`--out` désigne un dossier vide ou à créer. La vue `<schema>.atlas_<kpi>`
+filtre les valeurs d’entité avant de grouper les lignes. Le manifeste énumère par
+défaut toutes les entités de l’espace, dans leur ordre de déclaration.
+`--entities` sélectionne leurs identifiants dans `atlas.yaml`. Chaque périmètre
+doit porter une condition `equals` ou `in` sur la colonne `entity_column` du KPI.
+
+Le dossier contient la définition canonique, son calendrier, la vue SQL, le modèle
+sémantique, le pont et `export.yaml`. Atlas contrôle ces fichiers avec le moteur
+avant de rendre le dossier disponible. Le code de sortie vaut 0 pour un export
+écrit, 1 pour un refus et 2 pour une erreur d’usage.
+
 ## API locale
 
 Le serveur n'écoute que sur `127.0.0.1` et refuse de démarrer sans token de session : dans l'application, Tauri choisit le port et génère le token (`ATLAS_PORT`, `ATLAS_TOKEN`). Les données (registre des espaces, clones, index `atlas.duckdb`) sont dans le dossier de données de l'utilisateur, ou dans `ATLAS_DATA_DIR` s'il est défini. La CLI et le serveur peuvent ouvrir la même base : DuckDB verrouille le fichier, l'un attend que l'autre l'ait refermé, au plus 10 s, puis répond `index_busy` (503) ; plan 0028, ADR 0032.

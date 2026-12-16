@@ -1,0 +1,6 @@
+key: mensuel
+version: "1"
+timezone: UTC
+grains: [month]
+periods:
+  - {name: janvier, grain: month, value: "2026-01-01", start: "2026-01-01", end: "2026-01-31"}

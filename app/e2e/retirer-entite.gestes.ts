@@ -2,7 +2,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, type APIRequestContext, type Page } from "@playwright/test";
 import { isolatedDemo, python } from "./isolation";
-import { blob, entities, entityItem, JULIEN, localRepo, NEW, openAdmin, refs, save, saveAndWait } from "./entites.gestes";
+import { blob, entities, entityItem, JULIEN, localRepo, NEW, openAdmin, refs, save, saveAndWait, useEntityIds } from "./entites.gestes";
 
 // Plan 0045 (ADR 0093) : retirer depuis l'Administration une entité inutilisée, et dire ce
 // qui retient une entité encore utilisée. Gestes partagés par retirer-entite.spec.ts
@@ -84,6 +84,7 @@ export const appendNew = (text: string) => text.replace("- nordis-es\n", `- nord
 export async function prepared(request: APIRequestContext, meta: (text: string) => string, options: { base?: (text: string) => string; edit?: (work: string) => void } = {}) {
   let original = "";
   const ws = await isolatedDemo(request, JULIEN, (work) => {
+    useEntityIds(work);
     // `base` donne la forme du fichier (liste compacte, CRLF…) avant l'entité à retirer.
     if (options.base) patch(work, "atlas.yaml", options.base);
     original = readFileSync(join(work, "atlas.yaml"), "utf8");

@@ -113,3 +113,21 @@ atlas diff "$DEMO/brouillons/revenu-net-databricks.yaml" "$DEMO/brouillons/reven
 - « Le port 1420 est pris » : une autre app Atlas ou les tests e2e tournent. Les fermer, puis relancer.
 - Fenêtre blanche au premier lancement : attendre la fin de la compilation Rust dans le terminal.
 - Pour revenir à l'état de départ, par exemple après une fusion pendant une répétition, il suffit de relancer le script.
+
+## Exporter Revenu net pour Skifer
+
+Depuis la racine du dépôt, ces commandes préparent et vérifient les fichiers pour
+Databricks. La connexion à un entrepôt est inutile. L’espace doit être à un commit Git propre.
+
+```sh
+cd examples/espace-nordis
+dossier=$(mktemp -d)
+uv run --project ../../core atlas export revenu-net --target databricks --out "$dossier" \
+  --entities nordis-fr,nordis-de
+uv run --project ../../core skifer atlas check-export "$dossier"
+uv run --project ../../core skifer semantic validate --schema "$dossier/models/revenu_net.yaml"
+```
+
+Dans `export.yaml`, les entités attendues sont `FR`, `DE` et `AT`. La vue décrit le
+calcul canonique, au grain mois fiscal et entité. L’Espagne utilise une déclinaison
+Snowflake dans la comparaison de la démo.
