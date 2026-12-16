@@ -123,13 +123,14 @@ class _Builder:
                 name += f"_{len(self.calendar_ctes)}"
             rows = [exp.tuple_(exp.Literal.string(p.name),
                                exp.cast(exp.Literal.string(p.start.isoformat()), "date"),
-                               exp.cast(exp.Literal.string(p.end.isoformat()), "date"))
+                               exp.cast(exp.Literal.string(p.end.isoformat()), "date"),
+                               exp.cast(exp.Literal.string((p.value or p.start).isoformat()), "date"))
                     for p in calendar.periods_for(grain)]
+            columns = ("period_name", "start_date", "end_date", "period_value")
             values = exp.Values(expressions=rows, alias=exp.TableAlias(
                 this=exp.to_identifier("c"),
-                columns=[exp.to_identifier(c) for c in ("period_name", "start_date",
-                                                         "end_date")]))
-            self.add(name, exp.select("period_name", "start_date", "end_date").from_(values))
+                columns=[exp.to_identifier(c) for c in columns]))
+            self.add(name, exp.select(*columns).from_(values))
             self.calendar_ctes[key] = name
         return self.calendar_ctes[key]
 
@@ -513,9 +514,7 @@ class _Unit:
             day = exp.cast(day, "date")
         calendar = self._calendar(node.id)
         source = exp.to_table(self.name(node.inputs[0])).as_("i")
-        # R4/R11 demandent aussi la relation réellement jointe pour un jour fiscal déclaré.
-        export_day = self.entity_values and calendar is not None and "day" in calendar.grains
-        if calendar is not None and (node.grain != "day" or export_day):
+        if calendar is not None and (node.grain != "day" or "day" in calendar.grains):
             issue = calendar.grain_issue(node.grain, node.id)
             if issue:
                 raise CompileError([issue])
@@ -523,7 +522,7 @@ class _Unit:
             self.builder.calendar_joins.append(CalendarJoin(
                 calendar.key, node.grain, name, self.name(node.inputs[0]), node.column,
                 self.zones[node.inputs[0]].get(node.column)))
-            value: exp.Expression = day.copy() if node.grain == "day" else exp.column("start_date", table="c")
+            value: exp.Expression = exp.column("period_value", table="c")
             query = exp.select().from_(source).join(
                 exp.to_table(name).as_("c"),
                 on=exp.Between(this=day.copy(), low=exp.column("start_date", table="c"),

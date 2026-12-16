@@ -152,3 +152,31 @@ ventes. Le test crée la vue en mémoire, compile la projection avec Skifer et r
 les deux lignes de `atlas run`, 5 pour A et 7 pour B. Une vente ajoutée pour une
 entité hors périmètre est exclue. Les deux exports successifs sont comparés fichier
 par fichier, octet par octet.
+
+## Mise en œuvre — P3
+
+L’espace `core/tests/fixtures/export/contrat-moteur/` reprend les cinq nœuds de
+Revenu net et le calendrier `fiscal_nordis` de la fixture du moteur. Il lit les
+factures de `main.fact_facturation` sur DuckDB. Les entités A et B ont le même
+calendrier. Le mois de janvier commence le 26 décembre, celui de février le
+26 janvier. La colonne `mois_fiscal` porte leur `value` selon D1.
+
+`core/tests/fixtures/export/contrat-moteur.expected/` est la sortie de
+`atlas export revenu-net --target duckdb --schema main` que le moteur reprendra
+en 51.6 B (critère 4). Le test réexporte depuis un dépôt Git temporaire et compare
+les six fichiers à l’octet. Seule la valeur de `provenance.atlas_commit` dans
+`export.yaml` est normalisée. Les cinq empreintes d’artefacts sont indépendantes
+de ce champ. La référence passe `skifer atlas check-export` et la validation du
+modèle sémantique. Sur les données synthétiques de `atlas_runtime`, la vue rend
+exactement les trois lignes du test moteur.
+
+| mois_fiscal | entite | revenu_net |
+|---|---|---:|
+| 2026-01-01 | A | 140.00 |
+| 2026-01-01 | B | 180.00 |
+| 2026-02-01 | A | 75.00 |
+
+Sur la démo Nordis, la comparaison décrite en P1 donne 32 cellules identiques
+avant et après P3, avec la même empreinte qu’en P2
+(`3fa1297cd2169541fccd8878744a452aad8019a5a101d31c49f49242f82706c9`).
+Les cinq SQL de référence de Revenu net ont été régénérés avec `ATLAS_UPDATE_GOLDEN=1`.

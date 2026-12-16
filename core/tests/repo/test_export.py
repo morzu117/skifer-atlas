@@ -6,6 +6,8 @@ import io
 import json
 import shutil
 import subprocess
+from datetime import date
+from decimal import Decimal
 from pathlib import Path
 
 import duckdb
@@ -28,7 +30,7 @@ def read(path):
 @pytest.fixture
 def workspace(tmp_path, monkeypatch, atlas_env):  # noqa: F811
     folder = tmp_path / "espace"
-    shutil.copytree(FIXTURE, folder)
+    shutil.copytree(FIXTURE, folder, ignore=shutil.ignore_patterns("contrat-moteur", "contrat-moteur.expected"))
     git(folder, "init", "-q")
     commit_all(folder, "Définition initiale")
     monkeypatch.chdir(folder)
@@ -392,3 +394,67 @@ def test_declared_day_joins_calendar_and_keeps_source_date(workspace, tmp_path):
         conn.execute((out / "views/revenu_net.sql").read_text(encoding="utf-8"))
         assert conn.sql("SELECT mois, entite, revenu_net FROM main.atlas_revenu_net ORDER BY 1, 2").fetchall() == (
             conn.sql("SELECT jour, entite, SUM(montant) FROM ventes GROUP BY 1, 2 ORDER BY 1, 2").fetchall())
+
+
+def test_contrat_moteur_reference_bytes(tmp_path, monkeypatch, atlas_env):  # noqa: F811
+    folder = tmp_path / "espace"
+    shutil.copytree(FIXTURE / "contrat-moteur", folder)
+    git(folder, "init", "-q")
+    commit = commit_all(folder, "Espace miroir du contrat moteur")
+    monkeypatch.chdir(folder)
+    out = tmp_path / "export"
+    assert export(out, "--schema", "main") == 0
+
+    reference = FIXTURE / "contrat-moteur.expected"
+    reference_commit = verify(reference)["provenance"]["atlas_commit"]
+    assert read(out / "export.yaml")["provenance"]["atlas_commit"] == commit
+    actual = files(out)
+    manifest = Path("export.yaml")
+    commit_line = f"  atlas_commit: {commit}\n".encode()
+    assert actual[manifest].count(commit_line) == 1
+    actual[manifest] = actual[manifest].replace(commit_line, f"  atlas_commit: {reference_commit}\n".encode())
+    assert actual == files(reference)
+
+
+def test_contrat_moteur_duckdb_values():
+    reference = FIXTURE / "contrat-moteur.expected"
+    with duckdb.connect() as conn:
+        # Données synthétiques de tests/test_atlas_contract.py (fixture atlas_runtime de Skifer).
+        conn.execute("""
+            CREATE TABLE fact_facturation (
+                facture_id VARCHAR, entite VARCHAR, statut VARCHAR, date_facture DATE,
+                montant_ttc DECIMAL(12,2), montant_taxes DECIMAL(12,2), avoirs DECIMAL(12,2)
+            );
+            INSERT INTO fact_facturation VALUES
+                ('1', 'A', 'validée', '2025-12-26', 120, 20, 10),
+                ('2', 'A', 'validée', '2026-01-20', 60, 10, 0),
+                ('3', 'A', 'validée', '2026-01-26', 100, 20, 5),
+                ('4', 'B', 'validée', '2026-01-15', 240, 40, 20),
+                ('5', 'A', 'annulée', '2026-01-10', 1000, 0, 0),
+                ('6', 'A', NULL, '2026-01-10', 200, 0, 0);
+            CREATE TABLE periodes_fiscales (
+                entite VARCHAR, mois_fiscal DATE, date_debut DATE, date_fin DATE
+            );
+            INSERT INTO periodes_fiscales VALUES
+                ('A', '2026-01-01', '2025-12-26', '2026-01-26'),
+                ('A', '2026-02-01', '2026-01-26', '2026-02-26'),
+                ('B', '2026-01-01', '2025-12-26', '2026-01-26'),
+                ('B', '2026-02-01', '2026-01-26', '2026-02-26');
+            CREATE TABLE referentiel_entites (
+                entite VARCHAR PRIMARY KEY, segment VARCHAR
+            );
+            INSERT INTO referentiel_entites VALUES ('A', 'Nord'), ('B', 'Sud');
+            CREATE TABLE snapshots_effectifs (
+                entite VARCHAR, mois_snapshot DATE, effectif INTEGER,
+                PRIMARY KEY (entite, mois_snapshot)
+            );
+            INSERT INTO snapshots_effectifs VALUES
+                ('A', '2026-01-01', 8), ('B', '2026-01-01', 18),
+                ('A', '2026-02-01', 10), ('B', '2026-02-01', 20);
+        """)
+        conn.execute((reference / "views/revenu_net.sql").read_text(encoding="utf-8"))
+        assert conn.sql("SELECT * FROM main.atlas_revenu_net ORDER BY mois_fiscal, entite").fetchall() == [
+            (date(2026, 1, 1), "A", Decimal("140.00")),
+            (date(2026, 1, 1), "B", Decimal("180.00")),
+            (date(2026, 2, 1), "A", Decimal("75.00")),
+        ]

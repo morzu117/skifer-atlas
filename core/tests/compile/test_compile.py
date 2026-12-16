@@ -275,18 +275,18 @@ def fiscal_run(tmp_path, calendar, dates, grains):
     return run(document, tmp_path, calendars={calendar.key: calendar})
 
 
-def test_each_join_uses_its_grain_and_emits_start_not_value(tmp_path, fiscal_calendar):
+def test_each_join_uses_its_grain_and_emits_period_value(tmp_path, fiscal_calendar):
     assert fiscal_run(tmp_path, fiscal_calendar, ["2025-10-15", "2025-11-02"],
                       ["month", "quarter"]) == [
-        {"month": "2025-10-03", "quarter": "2025-10-15", "lignes": "2"}]
+        {"month": "2025-10-01", "quarter": "2025-10-01", "lignes": "2"}]
 
 
-@pytest.mark.parametrize(("grain", "day", "start"), [
-    ("month", "2025-10-03", "2025-10-03"), ("quarter", "2025-11-03", "2025-10-15"),
+@pytest.mark.parametrize(("grain", "day", "expected"), [
+    ("month", "2025-10-03", "2025-10-01"), ("quarter", "2025-11-03", "2025-10-01"),
     ("day", "2025-10-27", "2025-10-27"),
 ])
-def test_fiscal_grain_coverage(tmp_path, fiscal_calendar, grain, day, start):
-    assert fiscal_run(tmp_path, fiscal_calendar, [day], [grain]) == [{grain: start, "lignes": "1"}]
+def test_fiscal_grain_coverage(tmp_path, fiscal_calendar, grain, day, expected):
+    assert fiscal_run(tmp_path, fiscal_calendar, [day], [grain]) == [{grain: expected, "lignes": "1"}]
 
 
 @pytest.mark.parametrize(("grain", "day"), [
@@ -298,9 +298,23 @@ def test_coverage_fails_even_if_another_grain_covers_the_date(tmp_path, fiscal_c
         fiscal_run(tmp_path, fiscal_calendar, [day], [grain])
 
 
+def test_declared_day_emits_its_value(tmp_path):
+    calendar = parse_calendar("""key: fiscal
+version: '1'
+grains: [day]
+timezone: Europe/Paris
+periods:
+  - {name: J1, grain: day, start: '2025-10-03', end: '2025-10-03', value: '2025-10-04'}
+""")
+    assert fiscal_run(tmp_path, calendar, ["2025-10-03"], ["day"]) == [
+        {"day": "2025-10-04", "lignes": "1"}]
+
+
 def test_historical_quarters_admit_days_and_check_coverage(tmp_path):
     calendar = parse_calendar("key: fiscal\nversion: '1'\nperiods:\n"
                               "- {name: Q1, start: 2025-10-01, end: 2025-12-31}")
+    assert fiscal_run(tmp_path, calendar, ["2025-11-23"], ["quarter"]) == [
+        {"quarter": "2025-10-01", "lignes": "1"}]
     assert fiscal_run(tmp_path, calendar, ["2025-11-23"], ["day"]) == [
         {"day": "2025-11-23", "lignes": "1"}]
     with pytest.raises(duckdb.Error, match="hors du calendrier fiscal 1 en n02"):
