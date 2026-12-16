@@ -61,3 +61,48 @@ Plans 0007, 0044, 0047 ; moteur : 51.3 – 51.9 et 51.6 A.
 ## Estimation
 L. Incertitudes : l'union par entité de SQL compilés séparément (colonnes alignées), la
 correspondance entre les fixtures du moteur et un espace Atlas réel.
+
+## Mise en œuvre — P1
+
+Le KPI canonique porte les blocs facultatifs `metrics` et `completeness`. Le modèle
+et le schéma publié par `atlas schema` décrivent le vocabulaire du contrat v1.
+`atlas check` valide les noms de mesures et de colonnes contre la sortie. Une mesure
+sans déclaration donne une info. Les deux modes de déclinaison héritent des blocs.
+Le diff de versions classe leur ajout, leur retrait et leur modification comme critiques.
+
+Dans Revenu net, n05 groupe la somme par mois fiscal et entité. Les scopes gardent
+ces deux dimensions, ce qui donne `union_rows` et une ligne attendue par couple.
+Le seuil de 1 et le délai de trois jours illustrent la complétude. L’espace et son
+historique utilisent la clé `fiscal_nordis`. L’ancienne clé reste lisible et donne
+l’avertissement `calendar_key_not_sql_identifier`.
+
+### Vérification DuckDB
+
+Les sept commandes `atlas run` du plan 0047 ont été rejouées sur la base
+`c42d764` et après P1 avec les mêmes CSV, y compris les trois tables complémentaires
+du point 2 de ce plan. Chaque exécution reçoit `--with kpis/revenu-net.yaml`.
+Toutes les colonnes et toutes les lignes du CSV ont été comparées après tri,
+sans arrondi.
+
+| Document | Lignes identiques |
+|---|---:|
+| Revenu net | 5 |
+| Marge brute | 5 |
+| Panier moyen | 3 |
+| Taux de service | 2 |
+| Revenu net FR / ES / DE | 8 / 8 / 16 |
+
+La commande suivante, depuis `core/`, reproduit la comparaison par entité.
+
+```sh
+uv run atlas compare ../examples/espace-nordis revenu-net --variants nordis-de,nordis-fr,nordis-es \
+  --scope fy2026-mois-entite --duckdb-data tests/fixtures/compare/revenu-net --format json
+```
+
+Les 32 cellules coïncident, dimensions, valeurs, écarts et respect de la tolérance
+compris. FR a 8 cellules sur 8 dans la tolérance, ES 6 sur 8 et DE 15 sur 16.
+L’empreinte SHA-256 du relevé JSON des sept CSV et des cellules triées par entité,
+mois et dimension `entite` vaut avant et après
+`dce63b6216577eb810fecf851bb64ed09b499f16483e8dba2a1e542a2d512e43`.
+Les cinq SQL de référence régénérés changent uniquement le nom du calendrier dans
+le message du contrôle de couverture des dates.

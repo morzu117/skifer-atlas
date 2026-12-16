@@ -342,3 +342,37 @@ restituée dans les erreurs. Le test réel `pytest -m rest` est ignoré sans
 tests n'utilisent que des serveurs en boucle locale et des clés créées à l'exécution.
 
 Les connexions HTTPS utilisent le magasin de certificats du système, y compris les autorités d'un proxy d'entreprise installées sur le poste.
+
+## Métriques et complétude d’un KPI
+
+Le canonique peut déclarer deux blocs que ses déclinaisons héritent intégralement.
+
+```yaml
+metrics:
+  - name: revenu_net
+    unit: currency
+    additivity: additive
+    multi_entity: union_rows
+completeness: {rows_per_entity_period: 1, threshold: 1.0, delay: P3D}
+```
+
+`name` désigne la cible d’une mesure de l’agrégat de sortie. `atlas check` signale
+une mesure sans déclaration en info et refuse un nom inconnu ou répété.
+Les unités admises sont `currency`, `count`, `ratio` et `quantity`. L’additivité vaut
+`additive`, `semi_additive` ou `non_additive`. Seule une métrique `semi_additive`
+déclare `non_additive_dimensions`, une liste obligatoire de colonnes de sortie,
+non vide et sans doublon. Le mode `union_rows` conserve le grain entité.
+`combine_results` permet de combiner les résultats des entités.
+
+La devise vient de `semantics.currency` après application des surcharges de l’entité.
+Une conversion facultative se déclare dans la métrique, par exemple
+`currency_conversion: {to: EUR, rate_relation: finance.taux, rate_date: period_end}`.
+`to` contient trois lettres majuscules et `rate_date` vaut `period_end` ou `transaction_date`.
+
+Dans `completeness`, `rows_per_entity_period` donne le nombre entier de lignes
+attendues par couple entité/période (au moins une). `threshold` fixe la fraction
+exigée, strictement positive et au plus égale à 1. `delay` exprime le délai en
+jours ou heures entiers, par exemple `P3D`, `PT6H` ou `P1DT12H`.
+Le diff de versions classe une modification de ces blocs comme critique.
+`atlas check` avertit avec `calendar_key_not_sql_identifier` si une ancienne clé
+de calendrier doit être renommée pour l’export.

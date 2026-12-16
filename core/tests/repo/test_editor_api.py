@@ -66,7 +66,7 @@ def test_open_gives_next_version_and_closed_vocabulary(client):
     assert "sql" not in {o["name"] for o in vocabulary["operators"]}
     assert not {"first", "last"} & set(vocabulary["aggregates"])
     assert vocabulary["platforms"][:2] == ["databricks", "snowflake"]
-    assert {"key": "fiscal-nordis", "version": "2026.1"} in info["calendars"]
+    assert {"key": "fiscal_nordis", "version": "2026.1"} in info["calendars"]
     assert {"id": "finance", "label": "Finance"} in info["domains"]
 
 
@@ -646,3 +646,18 @@ def test_editor_reports_typed_sql_fields(client):
         result = check(client, changed)
         assert not result["submittable"]
         assert any(i["path"] == path and i["code"] == "invalid_value" for i in result["issues"]), path
+
+
+def test_editor_round_trips_metric_semantics_and_completeness(client):
+    document = opened(client)["document"]
+    [metric] = document["metrics"]
+    assert metric == {"name": "revenu_net", "unit": "currency", "additivity": "additive",
+                      "multi_entity": "union_rows"}
+    assert document["completeness"] == {"rows_per_entity_period": 1, "threshold": 1.0, "delay": "P3D"}
+    metric.update(additivity="semi_additive", non_additive_dimensions=["mois_fiscal"],
+                  currency_conversion={"to": "EUR", "rate_relation": "taux", "rate_date": "period_end"})
+    result = check(client, document)
+    assert result["submittable"]
+    parsed = client.post(f"{EDITOR}/parse", json={"text": result["yaml"]}).json()["document"]
+    for field in ("metrics", "completeness"):
+        assert parsed[field] == document[field]

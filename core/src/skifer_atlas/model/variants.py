@@ -9,7 +9,8 @@ from __future__ import annotations
 import re
 from typing import Annotated, Any, Literal
 
-from pydantic import Discriminator, Field, Tag, model_validator
+from pydantic import Discriminator, Field, Tag, field_validator, model_validator
+from pydantic_core import PydanticCustomError
 
 from .nodes import (
     NODE_ID_PATTERN,
@@ -57,6 +58,15 @@ class Override(_Model):
     justification: NonEmptyStr
     replace: Node | None = None
     value: OverrideValue | None = None
+
+    @field_validator("node", mode="before")
+    @classmethod
+    def _canonical_blocks(cls, target: Any) -> Any:
+        if isinstance(target, str) and re.match(r"^(metrics|completeness)(?:$|[.\[])", target):
+            raise PydanticCustomError("canonical_only",
+                                      "« {target} » se déclare uniquement sur le KPI canonique.",
+                                      {"target": target})
+        return target
 
     @model_validator(mode="after")
     def _replace_or_value(self) -> Override:

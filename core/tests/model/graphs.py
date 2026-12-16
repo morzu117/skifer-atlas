@@ -14,7 +14,10 @@ def build(raw: dict):
 
 
 def revenu_net() -> dict:
-    return read_fixture("revenu-net.yaml")
+    raw = read_fixture("revenu-net.yaml")
+    raw["metrics"] = [{"name": "revenu_net", "unit": "currency", "additivity": "additive",
+                       "multi_entity": "union_rows"}]
+    return raw
 
 
 def nodes(raw: dict) -> dict:

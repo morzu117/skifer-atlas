@@ -136,7 +136,7 @@ WITH n01 AS (
       )
       WHEN chk_n04_calendar.problems > 0
       THEN RAISE_ERROR(
-        'atlas: dates hors du calendrier fiscal-nordis 2026.1 en n04 : ' || CAST(chk_n04_calendar.problems AS STRING)
+        'atlas: dates hors du calendrier fiscal_nordis 2026.1 en n04 : ' || CAST(chk_n04_calendar.problems AS STRING)
       )
     END AS failure
   FROM chk_n07_right

@@ -233,6 +233,7 @@ def test_union_maps_columns_from_each_input():
 
 def test_metric_op_after_an_aggregate():
     raw = revenu_net()
+    del raw["metrics"]  # La sortie devient une opération entre métriques.
     nodes(raw)["n05"]["measures"].append(["montant_ttc", "ttc", "sum"])
     raw["graph"]["nodes"].append({
         "id": "n06", "type": "metric_op", "inputs": ["n05"], "order": "aggregate_first",

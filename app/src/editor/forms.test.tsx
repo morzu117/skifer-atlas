@@ -42,7 +42,7 @@ function form(node: Partial<NodeRaw> & Pick<NodeRaw, "id" | "type">, extra: Part
       columns={(id) => (id ? COLUMNS[id] ?? [] : [])}
       vocabulary={VOCABULARY}
       kpis={[{ value: "revenu-net", label: "Revenu net (revenu-net)" }]}
-      calendar="fiscal-nordis 2026.1"
+      calendar="fiscal_nordis 2026.1"
       readOnly={false}
       {...extra}
     />,
@@ -133,7 +133,7 @@ describe("formulaires par type", () => {
 
   it("temporel : changer d'opération retire les champs de l'ancienne", () => {
     const set = form({ id: "n09", type: "temporal", inputs: ["n02"], operation: "period", column: "date_jour", target: "mois", grain: "month" });
-    expect(screen.getByText("fiscal-nordis 2026.1")).toBeInTheDocument();
+    expect(screen.getByText("fiscal_nordis 2026.1")).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText(/Opération/), { target: { value: "convert_timezone" } });
     expect(set).toHaveBeenCalledWith(["grain"], undefined);
     expect(set).toHaveBeenLastCalledWith(["operation"], "convert_timezone");

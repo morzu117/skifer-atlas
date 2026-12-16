@@ -114,6 +114,12 @@ def _semantic_changes(base: Any, other: Any) -> list[Change]:
         a = a.model_dump(exclude_none=True) if hasattr(a, "model_dump") else a
         if b != a:
             changes.append(Change(name, b, a, CRITICAL if name != "currency" else OTHER))
+    fields = {"metrics", "completeness"}
+    base_blocks = base.model_dump(mode="json", include=fields, exclude_none=True)
+    other_blocks = other.model_dump(mode="json", include=fields, exclude_none=True)
+    for field in sorted(fields):
+        if base_blocks.get(field) != other_blocks.get(field):
+            changes.append(Change(field, base_blocks.get(field), other_blocks.get(field), CRITICAL))
     return changes
 
 

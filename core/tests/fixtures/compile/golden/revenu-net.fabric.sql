@@ -133,7 +133,7 @@ WITH n01 AS (
       WHEN chk_n07_right.problems > 0
       THEN CAST('atlas: cardinalité N:1 non respectée en n07, clés en double à droite : ' + CAST(chk_n07_right.problems AS VARCHAR(MAX)) AS INT)
       WHEN chk_n04_calendar.problems > 0
-      THEN CAST('atlas: dates hors du calendrier fiscal-nordis 2026.1 en n04 : ' + CAST(chk_n04_calendar.problems AS VARCHAR(MAX)) AS INT)
+      THEN CAST('atlas: dates hors du calendrier fiscal_nordis 2026.1 en n04 : ' + CAST(chk_n04_calendar.problems AS VARCHAR(MAX)) AS INT)
     END AS failure
   FROM chk_n07_right
   CROSS JOIN chk_n04_calendar

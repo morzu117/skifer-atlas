@@ -96,7 +96,7 @@ def test_semantic_override_uses_value(de):
     )
     de["overrides"].append(
         {"node": "semantics.calendar", "justification": "Calendrier DE.",
-         "value": {"key": "fiscal-nordis-de", "version": "2026.1"}}
+         "value": {"key": "fiscal_nordis_de", "version": "2026.1"}}
     )
     assert validate_data(de).valid
 

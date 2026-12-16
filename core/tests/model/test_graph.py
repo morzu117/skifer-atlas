@@ -67,6 +67,7 @@ def test_branch_not_merged():
 
 def test_branches_merged_by_a_join_are_fine():
     raw = revenu_net()
+    del raw["metrics"]  # La nouvelle sortie est une jointure.
     graph_nodes = raw["graph"]["nodes"]
     graph_nodes.append(total("n06", "n02", ["entite"], ["montant_ttc", "ttc", "sum"]))
     graph_nodes.append({
@@ -92,6 +93,7 @@ def test_reaggregation_of_a_referenced_kpi_is_a_warning():
         kpi_ref("n01", "revenu-net", 4),
         total("n02", "n01", ["entite"], ["revenu_net", "revenu_annuel", "sum"]),
     ], "n02")
+    annual["metrics"] = [{**revenu_net()["metrics"][0], "name": "revenu_annuel"}]
     issues = issues_of(annual, revenu_net())
     assert issues == [i for i in issues if i.code == "reaggregation"]
     assert found(issues, "reaggregation") == [("n02", "warning")]
@@ -99,6 +101,7 @@ def test_reaggregation_of_a_referenced_kpi_is_a_warning():
 
 def test_reaggregation_within_the_same_grain_is_fine():
     raw = revenu_net()
+    raw["metrics"][0]["name"] = "revenu_entite"
     raw["graph"]["nodes"].append(
         total("n06", "n05", ["entite"], ["revenu_net", "revenu_entite", "sum"])
     )

@@ -9,9 +9,12 @@ data_product:
 label: Revenu net
 synonyms: [CA net, net revenue]
 semantics:
-  calendar: {key: fiscal-nordis, version: '2026.1'}
+  calendar: {key: fiscal_nordis, version: '2026.1'}
   timezone: Europe/Paris
   currency: EUR
+metrics:
+  - {name: revenu_net, unit: currency, additivity: additive, multi_entity: union_rows}
+completeness: {rows_per_entity_period: 1, threshold: 1.0, delay: P3D}
 variation_points: [n03, n04]
 graph:
   nodes:

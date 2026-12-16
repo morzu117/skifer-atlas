@@ -68,8 +68,10 @@ test("[S-0012-03] versions : diff de v3 à v4, classé et coloré (critère 3)",
   await expect(page).toHaveURL(/tab=versions&base=3&other=4$/);
 
   const items = page.locator(".diff-item");
-  await expect(items).toHaveCount(3);
-  await expect(items.nth(0)).toContainText("n04");
+  await expect(items).toHaveCount(5);
+  await expect(items.nth(0)).toContainText("completeness");
+  await expect(items.nth(1)).toContainText("metrics");
+  await expect(items.nth(2)).toContainText("n04");
   // Changer la colonne d'entrée d'un nœud temporel est critique, pas « À examiner » : les
   // périodes obtenues peuvent changer (PR #126, plan 0003 : colonne ajoutée aux champs critiques).
   const bad = await page.evaluate(() => {
@@ -80,12 +82,12 @@ test("[S-0012-03] versions : diff de v3 à v4, classé et coloré (critère 3)",
     probe.remove();
     return color;
   });
-  for (const index of [0, 1, 2]) {
+  for (const index of [0, 1, 2, 3, 4]) {
     await expect(items.nth(index)).toContainText("Divergence critique");
     await expect(items.nth(index)).toHaveCSS("border-left-color", bad);
   }
-  await expect(items.nth(0)).toContainText("date_facture → date_comptable");
-  await expect(page.getByText("3 écarts : 3 critiques, 0 à surveiller, 0 sans effet.")).toBeVisible();
+  await expect(items.nth(2)).toContainText("date_facture → date_comptable");
+  await expect(page.getByText("5 écarts : 5 critiques, 0 à surveiller, 0 sans effet.")).toBeVisible();
 
   const after = "Graphe de la version 4";
   await expect(card(page, "n06", after)).toContainText("ajouté");
@@ -95,7 +97,7 @@ test("[S-0012-03] versions : diff de v3 à v4, classé et coloré (critère 3)",
   expect(await seriousViolations(page)).toEqual([]);
 
   await page.reload(); // l'adresse garde le diff
-  await expect(page.locator(".diff-item")).toHaveCount(3);
+  await expect(page.locator(".diff-item")).toHaveCount(5);
 });
 
 test("[S-0004-01] [S-0012-04] implémentations : extraire le SQL et le comparer au canonique (critère 4)", async ({ page }) => {

@@ -425,8 +425,8 @@ Plan 0012, critère 2 · Test : `app/e2e/fiche.spec.ts` › `[S-0012-02]`
 Plan 0012, critère 3 · Test : `app/e2e/fiche.spec.ts` › `[S-0012-03]`
 - **Étant donné** l'onglet Versions de Revenu net : quatre versions, « v4 · courante », Marc D. auteur de v3, De 3 et À 4 présélectionnés
 - **Quand** je clique « Afficher les écarts »
-- **Alors** l'adresse porte `tab=versions&base=3&other=4` ; trois écarts, tous « Divergence critique » à bordure rouge (`--atlas-bad`), n04 en premier avec `date_facture → date_comptable` (changer la colonne d'entrée d'un nœud temporel est critique depuis la PR #126, plan 0003 ; c'était « À examiner » avant) ; le résumé dit « 3 écarts : 3 critiques, 0 à surveiller, 0 sans effet. »
-- **Et** le graphe de la version 4 marque n06 « ajouté » (bordure verte, `--atlas-ok`) et n04 « modifié », comme celui de la version 3 ; après rechargement, les trois écarts restent
+- **Alors** l'adresse porte `tab=versions&base=3&other=4` ; cinq écarts, tous « Divergence critique » à bordure rouge (`--atlas-bad`), les blocs `completeness` et `metrics` puis n04 avec `date_facture → date_comptable` (changer la colonne d'entrée d'un nœud temporel est critique depuis la PR #126, plan 0003 ; c'était « À examiner » avant) ; le résumé dit « 5 écarts : 5 critiques, 0 à surveiller, 0 sans effet. »
+- **Et** le graphe de la version 4 marque n06 « ajouté » (bordure verte, `--atlas-ok`) et n04 « modifié », comme celui de la version 3 ; après rechargement, les cinq écarts restent
 
 ### S-0012-04 — Implémentations : extraire un SQL et voir son diff au canonique
 Plan 0012, critère 4 · Test : `app/e2e/fiche.spec.ts` › `[S-0012-04]`
@@ -774,7 +774,7 @@ Plan 0032, critère 2 · Test : `app/e2e/editor.spec.ts` › `[S-0032-02]`
 ### S-0013-01 — Reconstruire Revenu net à la souris donne la fixture
 Plan 0013, critère 1 · Test : `app/e2e/editor.spec.ts` › `[S-0013-01]`
 - **Étant donné** le catalogue de Groupe Nordis
-- **Quand** je clique « Nouveau concept ou KPI », saisis Revenu net (propriétaire claire.m, domaine Finance ; l'identifiant `revenu-net`, déjà pris, est refusé, puis un identifiant libre), renseigne description, synonymes « CA net » et « net revenue », calendrier `fiscal-nordis@2026.1`, fuseau Europe/Paris, devise EUR, puis ajoute depuis la palette n01 Source (sept colonnes), n02 Filtre, n03 Calcul de colonne (point de variation), n04 Opération temporelle (`period`, mois, point de variation) et n05 Agrégation (`sum` de `montant_ht` en `revenu_net`, par `mois_fiscal` et `entite`)
+- **Quand** je clique « Nouveau concept ou KPI », saisis Revenu net (propriétaire claire.m, domaine Finance ; l'identifiant `revenu-net`, déjà pris, est refusé, puis un identifiant libre), renseigne description, synonymes « CA net » et « net revenue », calendrier `fiscal_nordis@2026.1`, fuseau Europe/Paris, devise EUR, puis ajoute depuis la palette n01 Source (sept colonnes), n02 Filtre, n03 Calcul de colonne (point de variation), n04 Opération temporelle (`period`, mois, point de variation) et n05 Agrégation (`sum` de `montant_ht` en `revenu_net`, par `mois_fiscal` et `entite`)
 - **Alors** la barre d'état affiche « schéma 1 · 5 nœuds · 4 arêtes »
 - **Et** le YAML relu par `/editor/check` est identique, octet pour octet, à `core/tests/fixtures/documents/revenu-net.yaml`, identifiant et version mis à part
 
@@ -998,14 +998,14 @@ Plan 0013, critère 25 · Test : `app/e2e/creation.spec.ts` › `[S-0013-25]`
 - **Étant donné** un espace isolé que le compte julien.h (référent de l'espace) a rejoint : il est le seul compte habilité sur le domaine Marketing
 - **Quand** je crée le KPI « Visites par mois » (`visites-par-mois`, domaine Marketing, propriétaire par défaut `julien.h`), saisis une description, les synonymes « trafic mensuel » et « monthly visits », la devise EUR, le calendrier `civil` et le fuseau Europe/Paris, puis construis une source (`jour_visite` de type date), une opération temporelle `period` au grain mois et une agrégation `count` par `mois` et `canal`
 - **Alors** le brouillon relu par l'API porte `calendar: {key: civil}`, le fuseau et la devise, et le statut est « Compilable Databricks, Snowflake » sans erreur
-- **Quand** je désélectionne le nœud et choisis le calendrier `fiscal-nordis@2026.1`
-- **Alors** le brouillon porte `{key: fiscal-nordis, version: "2026.1"}` et le statut reste « Compilable Databricks, Snowflake »
+- **Quand** je désélectionne le nœud et choisis le calendrier `fiscal_nordis@2026.1`
+- **Alors** le brouillon porte `{key: fiscal_nordis, version: "2026.1"}` et le statut reste « Compilable Databricks, Snowflake »
 - **Quand** je saisis le fuseau `Mars/Phobos`, puis la devise `euro`
 - **Alors** « Schéma invalide » s'affiche et une erreur apparaît ; une fois le fuseau Europe/Paris et la devise EUR rétablis, « Schéma valide » et « Compilable Databricks, Snowflake » reviennent
-- **Et** le YAML relu par `/editor/check` contient `synonyms: [trafic mensuel, monthly visits]`, `calendar: {key: fiscal-nordis, version: '2026.1'}`, `timezone: Europe/Paris` et `currency: EUR`, et le contrôle axe ne relève rien de sérieux
+- **Et** le YAML relu par `/editor/check` contient `synonyms: [trafic mensuel, monthly visits]`, `calendar: {key: fiscal_nordis, version: '2026.1'}`, `timezone: Europe/Paris` et `currency: EUR`, et le contrôle axe ne relève rien de sérieux
 - **Quand** je soumets avec la justification « Visites par mois, sur le calendrier fiscal. », ouvre la proposition dans la file et clique « Fusionner »
 - **Alors** « Fusionnée sans revue : aucun autre compte habilité » s'affiche avant la fusion, « Proposition n° N fusionnée » après, et `kpis/visites-par-mois.yaml` du dépôt contient `domain: marketing`
-- **Et** le catalogue liste le KPI au domaine Marketing, et sa fiche montre « Synonymes : trafic mensuel, monthly visits », le calendrier « fiscal-nordis 2026.1 », le fuseau d'évaluation Europe/Paris et la devise EUR
+- **Et** le catalogue liste le KPI au domaine Marketing, et sa fiche montre « Synonymes : trafic mensuel, monthly visits », le calendrier « fiscal_nordis 2026.1 », le fuseau d'évaluation Europe/Paris et la devise EUR
 
 ### S-0013-26 — Les nœuds Source, Filtre, Dédoublonnage, Calcul de colonne et Agrégation produisent un YAML et un SQL compilables
 Plan 0013, critère 26 · Test : `app/e2e/creation.spec.ts` › `[S-0013-26]`
@@ -2711,7 +2711,7 @@ Plan 0026, critère 3 · Test : `app/e2e/parcours.webkit.spec.ts` › `[S-0026-0
 - **Étant donné** la fiche Revenu net
 - **Quand** je place le focus sur « Définition », appuie deux fois sur Tab, puis Entrée, choisis De 3 et À 4 et clique « Afficher les écarts »
 - **Alors** le graphe compte sept cartes et aucun champ ; le focus passe à Déclinaisons puis Versions
-- **Et** trois écarts s'affichent, et n06 est « ajouté » dans le graphe de la version 4
+- **Et** cinq écarts s'affichent, et n06 est « ajouté » dans le graphe de la version 4
 - Limite : les onglets sont des boutons à `tabIndex={0}` explicite (`app/src/screens/Fiche.tsx`, ADR 0030, révisé) : Tab et Entrée suffisent, sans ⌥Tab, aussi bien sous Chromium (où tout bouton est tabulable) que sous WebKit macOS (où Tab seul sauterait des liens). Le test ne tourne que sous WebKit, le seul moteur où la différence existait ; la note de ⌥Tab dans la « Mise en œuvre » du plan 0026 date d'avant le passage aux boutons. Vue web sous WebKit, pas la fenêtre Tauri.
 
 ### S-0026-04 — Sélectionner, déplacer, supprimer puis annuler au clavier
@@ -2776,7 +2776,7 @@ Reste à faire, vérification 3 · Test : `app/e2e/parcours.webkit.spec.ts` › 
 Reste à faire, vérification 4 · Test : `app/e2e/parcours.webkit.spec.ts` › `[S-RAF-04]`
 - **Étant donné** la fiche Revenu net sous WebKit
 - **Quand** je parcours ses onglets avec Tab et affiche le diff de v3 à v4
-- **Alors** le graphe en lecture compte sept cartes, et le diff trois écarts (détail en S-0026-03)
+- **Alors** le graphe en lecture compte sept cartes, et le diff cinq écarts (détail en S-0026-03)
 - Limite : vue web sous WebKit, pas la fenêtre Tauri.
 
 ### S-RAF-05 — Éditeur, et un graphe d'une centaine de nœuds sous WebKit

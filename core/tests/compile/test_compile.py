@@ -234,7 +234,7 @@ def test_missing_calendar_is_a_compile_error():
 
 def test_month_on_aligned_historical_quarters_is_refused():
     document, _ = nordis_revenue()
-    calendar = parse_calendar("key: fiscal-nordis\nversion: '2026.1'\nperiods:\n"
+    calendar = parse_calendar("key: fiscal_nordis\nversion: '2026.1'\nperiods:\n"
                               "  - {name: Q1, start: '2025-10-01', end: '2025-12-31'}\n")
     with pytest.raises(CompileError) as error:
         compiled(document, calendars={calendar.key: calendar})
@@ -519,8 +519,8 @@ def atlas(*args):
 def test_cli_check_reports_the_missing_grain_in_the_space(tmp_path):
     (tmp_path / "atlas.yaml").touch()
     (tmp_path / "calendars").mkdir()
-    (tmp_path / "calendars/fiscal-nordis.yaml").write_text(
-        "key: fiscal-nordis\nversion: '2026.1'\nperiods:\n"
+    (tmp_path / "calendars/fiscal_nordis.yaml").write_text(
+        "key: fiscal_nordis\nversion: '2026.1'\nperiods:\n"
         "  - {name: Q1, start: 2025-10-01, end: 2025-12-31}\n")
     (tmp_path / "kpis").mkdir()
     path = tmp_path / "kpis/revenu-net.yaml"

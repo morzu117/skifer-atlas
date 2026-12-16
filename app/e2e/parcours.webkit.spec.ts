@@ -74,7 +74,7 @@ test("[S-0026-03] [S-RAF-04] fiche : graphe en lecture, onglets au clavier et di
   await page.getByRole("combobox", { name: "De", exact: true }).selectOption("3");
   await page.getByRole("combobox", { name: "À", exact: true }).selectOption("4");
   await page.getByRole("button", { name: "Afficher les écarts" }).click();
-  await expect(page.locator(".diff-item")).toHaveCount(3);
+  await expect(page.locator(".diff-item")).toHaveCount(5);
   await expect(page.getByRole("figure", { name: "Graphe de la version 4" }).locator(".graph-card").filter({ hasText: "n06" })).toContainText("ajouté");
   expect(await seriousViolations(page)).toEqual([]);
 });

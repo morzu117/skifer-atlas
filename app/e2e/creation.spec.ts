@@ -280,8 +280,8 @@ test("[S-0013-25] sémantique d'un KPI : calendrier civil puis fiscal, fuseau, d
 
   // Puis le calendrier fiscal de l'espace : même graphe, toujours compilable.
   await deselect(page);
-  await choose(page, /^Calendrier/, "fiscal-nordis@2026.1");
-  await expect.poll(async () => (await draftOf(request, editor, id)).semantics).toMatchObject({ calendar: { key: "fiscal-nordis", version: "2026.1" } });
+  await choose(page, /^Calendrier/, "fiscal_nordis@2026.1");
+  await expect.poll(async () => (await draftOf(request, editor, id)).semantics).toMatchObject({ calendar: { key: "fiscal_nordis", version: "2026.1" } });
   await expect(compilable(page)).toBeVisible();
 
   // Un fuseau ou une devise invalides bloquent le schéma, et se corrigent.
@@ -297,7 +297,7 @@ test("[S-0013-25] sémantique d'un KPI : calendrier civil puis fiscal, fuseau, d
 
   const yaml = await yamlOf(request, editor, id);
   expect(yaml).toContain("synonyms: [trafic mensuel, monthly visits]");
-  expect(yaml).toContain("calendar: {key: fiscal-nordis, version: '2026.1'}");
+  expect(yaml).toContain("calendar: {key: fiscal_nordis, version: '2026.1'}");
   expect(yaml).toContain("timezone: Europe/Paris");
   expect(yaml).toContain("currency: EUR");
   expect(await seriousViolations(page)).toEqual([]);
@@ -314,7 +314,7 @@ test("[S-0013-25] sémantique d'un KPI : calendrier civil puis fiscal, fuseau, d
   await expect(page.getByRole("heading", { level: 1, name: "Visites par mois" })).toBeVisible();
   await expect(page.getByText("Synonymes : trafic mensuel, monthly visits")).toBeVisible();
   const fact = (term: string) => page.locator("dl.facts > div").filter({ has: page.getByRole("term").filter({ hasText: term }) });
-  await expect(fact("Calendrier")).toContainText("fiscal-nordis 2026.1");
+  await expect(fact("Calendrier")).toContainText("fiscal_nordis 2026.1");
   await expect(fact("Fuseau d'évaluation")).toContainText("Europe/Paris");
   await expect(fact("Devise")).toContainText("EUR");
   expect(await seriousViolations(page)).toEqual([]);
