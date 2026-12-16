@@ -1,7 +1,10 @@
 # Plan 0049 — `atlas export` : un KPI exporté au contrat `atlas-export/v1`, recalculé par Skifer
 
-> **Décisions produit attendues avant tout code** (section « Décisions ») : le sens d'un KPI se
-> décide dans Atlas, et l'export exige des informations que le modèle d'Atlas ne porte pas encore.
+> **Décisions E1 – E7 retenues par le propriétaire le 16 décembre 2026** (recommandations).
+> Découpage : P1 modèle (blocs `metrics:` et `completeness:`, migration de la clé de calendrier),
+> P2 commande `atlas export`, P3 espace de test miroir de la fixture du moteur ; une branche, une PR.
+> E6 : en attendant une version publiée du moteur, la branche épingle le commit `f6afd88` de
+> `skifer` (branche `feat/plan51-51.6`, 51.6 A : `skifer atlas check-export`).
 
 ## Objectif
 `atlas export` écrit, pour un KPI, la vue nommée, le modèle sémantique, le pont, le calendrier et
