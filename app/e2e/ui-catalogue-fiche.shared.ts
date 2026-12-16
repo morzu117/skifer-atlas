@@ -89,9 +89,10 @@ scenarios.push(["[S-UI-102-01] fiche : onglets et comparaison de versions", asyn
   await page.getByRole("combobox", { name: "De", exact: true }).selectOption("3");
   await page.getByRole("combobox", { name: "À", exact: true }).selectOption("4");
   await page.getByRole("button", { name: "Afficher les écarts" }).click();
-  await expect(page.getByText(/3 écarts :/)).toBeVisible();
+  const summary = page.getByText("5 écarts : 5 critiques, 0 à surveiller, 0 sans effet.", { exact: true });
+  await expect(summary).toBeVisible();
   await page.reload();
-  await expect(page.getByText(/3 écarts :/)).toBeVisible();
+  await expect(summary).toBeVisible();
   await tabs.getByRole("button", { name: /Dépendances/ }).click();
   await expect(page.getByRole("region", { name: "Référencé par" }).getByRole("link", { name: "Panier moyen" })).toBeVisible();
   await tabs.getByRole("button", { name: /Implémentations/ }).click();

@@ -599,6 +599,27 @@ def test_auto_sync_workspace_removed_during_request(client, joined, monkeypatch)
     assert not repo_dir("groupe-nordis").parent.exists()
 
 
+@pytest.mark.parametrize("route", ["/admin", "/editor/documents/revenu-net"])
+def test_workspace_removed_while_reading_tag(client, joined, monkeypatch, route):
+    from skifer_atlas.repo import versions
+
+    if route == "/admin":
+        # L'analyse des usages doit lire une version antérieure de Revenu net.
+        path = repo_dir("groupe-nordis") / "kpis/panier-moyen.yaml"
+        path.write_text(path.read_text().replace("version: 4", "version: 3"))
+    show = versions.show
+
+    def remove_before_show(repo, revision, path):
+        response = client.delete(WS)
+        assert response.status_code == 200
+        return show(repo, revision, path)
+
+    monkeypatch.setattr(versions, "show", remove_before_show)
+    response = client.get(WS + route)
+    assert response.status_code == 404
+    assert response.json()["detail"]["code"] == "not_found"
+
+
 def test_auto_sync_fetches_published_version_for_sheet(client, joined, remote):
     bare, work = remote
     before = client.get(WS).json()["synced_at"]

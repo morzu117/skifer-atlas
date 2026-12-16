@@ -18,9 +18,9 @@ from ...proposals.common import checkout, open_context, parse_body
 from ...repo.git import RepoError, head
 from ...repo.layout import read_meta
 from ...workspaces import repo_dir
-from .common import document_id_or_404, workspace_or_404
+from .common import WorkspaceRoute, document_id_or_404, workspace_or_404
 
-router = APIRouter(prefix="/api/workspaces/{ws}/editor")
+router = APIRouter(route_class=WorkspaceRoute, prefix="/api/workspaces/{ws}/editor")
 
 # La validation tourne à chaque frappe (temporisée à 300 ms) : l'analyse de l'espace et
 # ses calendriers ne se relisent que quand le commit courant change.

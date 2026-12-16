@@ -10,9 +10,9 @@ from ...governance.model import parse_governance, role_of, space_referents
 from ...proposals import create_governance_proposal
 from ...repo.layout import GOVERNANCE_FILE
 from ...workspaces import repo_dir
-from .common import workspace_or_404
+from .common import WorkspaceRoute, workspace_or_404
 
-router = APIRouter(prefix="/api/workspaces/{ws}")
+router = APIRouter(route_class=WorkspaceRoute, prefix="/api/workspaces/{ws}")
 
 
 class GovernanceRequest(BaseModel):
