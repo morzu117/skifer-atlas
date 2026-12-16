@@ -55,6 +55,12 @@ script de mesure 51.11 (plan 0048).
   un export hors connexion. L'export écrit `{name: <cible>, version: unpinned}` — une absence
   dite, jamais une version inventée ; `sql_parser` porte la version de SQLGlot réellement
   utilisée par Atlas. La version effective du moteur est relevée à la certification (51.15).
+- Périmètre multi-valeurs (constat de l'agent de dev : `nordis-de` couvre `DE` et `AT`, et la
+  comparaison Atlas l'applique déjà). Le périmètre d'une entité de l'espace est
+  `<entity_column>:equals:<V>` ou `<entity_column>:in:<V1>,<V2>` ; **chaque valeur devient une
+  entité attendue du manifeste**. Le grain reste une ligne par (période, valeur d'entité), comme
+  dans la comparaison ; aucun chiffre ne change. Toute autre forme de périmètre est refusée en
+  nommant l'entité.
 
 ## Critères d'acceptation
 1. Deux exports successifs d'une même définition sont identiques à l'octet.
