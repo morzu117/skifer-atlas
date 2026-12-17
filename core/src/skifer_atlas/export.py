@@ -226,7 +226,12 @@ def _model(document, key, relation, dimensions, types, measures):
 
 
 def _bridge(document, key, relation, dimensions, period, members, types):
+    product = document.data_product
+    data_product = {"id": product.id, "version": f"{product.version}.0.0", "owner": product.owner}
+    if product.description and product.description.strip():
+        data_product["description"] = product.description
     return {
+        "data_product": data_product,
         "tables": [{"name": relation, "alias": key}],
         "select_final": [[name, name, ["col"]] for name in types],
         "contract": {"grain": list(dimensions), "output": {
