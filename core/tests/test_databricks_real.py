@@ -223,3 +223,18 @@ def test_filtres(warehouse, namespace):
     nodes.append({"id": "n06", "type": "aggregate", "inputs": ["n05"],
                   "group_by": ["id_client"], "measures": [["*", "lignes", "count"]]})
     execute(warehouse, namespace, kpi(nodes, "n06"), FIXTURES / "filtres")
+
+
+def test_published_atlas_certificate(warehouse):
+    from skifer_atlas.certificate import certificate_check
+
+    root = os.getenv("ATLAS_CERTIFICATE_SPACE")
+    kpi = os.getenv("ATLAS_CERTIFICATE_KPI")
+    table = os.getenv("ATLAS_CERTIFICATE_TABLE")
+    if not all((root, kpi, table)):
+        pytest.skip("Sonde en lecture seule : espace, KPI et table certifiée requis.")
+    result = certificate_check(Path(root), kpi, table, "databricks", warehouse.run_aggregate,
+                               os.getenv("ATLAS_CERTIFICATE_SCHEMA", "main"), os.getenv("ATLAS_CERTIFICATE_ENTITIES"),
+                               os.getenv("ATLAS_CERTIFICATE_REGISTRY", "_skifer_certification"))
+    assert [result[k]["status"] for k in ("certificate", "definition", "reading")] == [
+        "certifié", "couverte", "complète"]

@@ -6,8 +6,9 @@ donne la progression par plateforme, puis les résultats.
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, HTTPException, Query
 
+from ...certificate import DEFAULT_REGISTRY, check_point
 from ...compare import (
     CompareRequest,
     cancel_comparison,
@@ -49,8 +50,14 @@ def get_matrix(ws: str, domain: str | None = None) -> list[dict]:
 
 
 @router.get("/{number}")
-def get_one(ws: str, number: int) -> dict:
-    return get_comparison(ws, number)
+def get_one(ws: str, number: int, table: str | None = None, point: str | None = None,
+            schema: str = "main", entities: str | None = None, registry_schema: str = DEFAULT_REGISTRY) -> dict:
+    if bool(table) != bool(point):
+        raise HTTPException(422, "Le contrôle requiert table et point ensemble.")
+    result = get_comparison(ws, number)
+    if table and point:
+        result["certificate_check"] = check_point(ws, result["kpi_id"], table, point, schema, entities, registry_schema)
+    return result
 
 
 @router.post("/{number}/cancel")

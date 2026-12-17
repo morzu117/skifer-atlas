@@ -527,6 +527,10 @@ def _compare(args: argparse.Namespace) -> int:
                 found["rest"] = runner.report()
             else:
                 found["data_source"] = "données locales"
+            if args.table:
+                found["certificate_check"] = _certificate_result(args, repo_dir(workspace.id) if workspace else folder)
+            elif args.point or args.duckdb:
+                raise ValueError("--table est requis pour contrôler le certificat.")
         except RepoError as error:
             print(f"{error.code} : {error.message}", file=sys.stderr)
             if error.code == "vault_unavailable" and workspace is not None and prepared is not None:
@@ -538,13 +542,17 @@ def _compare(args: argparse.Namespace) -> int:
             for issue in error.details or []:
                 print(f"  {issue}", file=sys.stderr)
             return 1
-        except ValueError as error:  # validation du scope demandé
+        except (ValueError, CompileError, NotCompilable, OSError, duckdb.Error) as error:
             print(f"Requête invalide : {error}", file=sys.stderr)
             return 1
     if args.format == "json":
         print(json.dumps(found, indent=2, ensure_ascii=False, default=str))
     else:
         sys.stdout.write(_compare_text(found))
+        if "certificate_check" in found:
+            from .certificate import format_check
+
+            print(format_check(found["certificate_check"]))
     if found["status"] not in ("done", "partial"):
         return 1
     within = all(r["validation_pct"] == 100 for r in found["results"])
@@ -608,6 +616,50 @@ def _rest_usage(args: argparse.Namespace) -> int:
     return 0
 
 
+def _certificate_result(args, root):
+    from .certificate import certificate_check, check_point
+    from .connectors.certification import duckdb_reader
+    from .workspaces import list_workspaces
+
+    if bool(args.duckdb) == bool(args.point):
+        raise ValueError("Indiquez exactement une option parmi --point et --duckdb.")
+    options = (args.schema, args.entities, args.registry_schema)
+    if args.duckdb:
+        with duckdb_reader(args.duckdb) as query:
+            return certificate_check(root, args.kpi, args.table, "duckdb", query, *options)
+    workspace = next((w for w in list_workspaces() if repo_dir(w.id).resolve() == root.resolve()), None)
+    if workspace is None:
+        raise ValueError("--point requiert le clone d’un espace déclaré dans Atlas.")
+    return check_point(workspace.id, args.kpi, args.table, args.point, *options)
+
+
+def _certificate(args):
+    from .certificate import exit_code, format_check
+
+    try:
+        result = _certificate_result(args, Path.cwd())
+    except (ValueError, CompileError, NotCompilable, RepoError, OSError, duckdb.Error) as error:
+        print(f"Contrôle refusé : {error}", file=sys.stderr)
+        return 1
+    print(json.dumps(result, ensure_ascii=False) if args.json else format_check(result))
+    return exit_code(result)
+
+
+def _export_options(parser):
+    parser.add_argument("--schema", default="main", metavar="schéma")
+    parser.add_argument("--entities", metavar="id1,id2", help="entités attendues de l’espace")
+
+
+def _certificate_options(parser, required):
+    from .certificate import DEFAULT_REGISTRY
+
+    parser.add_argument("--table", required=required, help="nom qualifié de la table publiée")
+    parser.add_argument("--point", help="point Databricks déclaré dans l’espace")
+    parser.add_argument("--duckdb", metavar="fichier", help="base publiée ouverte en lecture seule")
+    parser.add_argument("--registry-schema", default=DEFAULT_REGISTRY)
+    _export_options(parser)
+
+
 def _export(args: argparse.Namespace) -> int:
     from .export import export_kpi
 
@@ -661,9 +713,15 @@ def build_parser() -> argparse.ArgumentParser:
     export.add_argument("kpi", metavar="identifiant")
     export.add_argument("--target", required=True, choices=PLATFORMS, metavar="{duckdb,databricks,snowflake,fabric}")
     export.add_argument("--out", required=True, metavar="dossier")
-    export.add_argument("--schema", default="main", metavar="schéma")
-    export.add_argument("--entities", metavar="id1,id2", help="entités attendues de l’espace")
+    _export_options(export)
     export.set_defaults(handler=_export)
+
+    certificate = commands.add_parser("certificate", help="contrôler une publication certifiée")
+    control = certificate.add_subparsers(required=True).add_parser("check")
+    control.add_argument("kpi")
+    _certificate_options(control, True)
+    control.add_argument("--json", action="store_true")
+    control.set_defaults(handler=_certificate)
 
     init = commands.add_parser("init", help="initialiser un dossier comme espace Atlas")
     init.add_argument("folder", nargs="?", default=".", metavar="dossier")
@@ -770,6 +828,7 @@ def build_parser() -> argparse.ArgumentParser:
                              help="base DuckDB des résultats ; par défaut celle de l'espace")
     compare_cmd.add_argument("--format", choices=("text", "json"), default="text")
     compare_cmd.add_argument("--refresh", action="store_true", help="rafraîchir le cache REST")
+    _certificate_options(compare_cmd, False)
     compare_cmd.set_defaults(handler=_compare)
 
     rest_key = commands.add_parser("rest-key", help="ranger une clé REST lue sur l'entrée standard")

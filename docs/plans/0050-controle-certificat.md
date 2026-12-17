@@ -56,3 +56,16 @@ Plan 0049 ; moteur épinglé sur un commit de `main` qui porte 51.15 et 51.16.
 ## Estimation
 M. Incertitudes : correspondance exacte entre l'interface de lecture du registre du moteur et
 les connecteurs d'Atlas ; le registre DuckDB du connecteur de référence.
+
+## Mise en œuvre
+
+Le contrôle utilise le moteur épinglé à `eabd9a4131205dfd702570c0307e4166a40d3dec` par `be6c9de`. Le backend de lecture fournit la promotion, le contrat par hash et les résultats de contrôles à `DeltaCertificationStore`. DuckDB lit le JSON des tables `runs`, `contracts` et `checks`. Databricks lit les colonnes de `materialization_runs`, `contract_definitions` et `check_results` avec le point et les identifiants du lecteur. La promotion retenue reste la même pendant le contrôle.
+
+Les deux décisions de reprise s’appliquent à toutes les surfaces.
+
+1. La référence vient de `export_kpi` au commit relu. Les options `--schema` (défaut `main`) et `--entities` (toutes par défaut) sont celles d’`atlas export`. Le nom de la table servie sert à chercher le certificat. Le texte et le JSON rappellent les options du réexport. Pour une publication exportée avec `main`, demander `reports` laisse la définition couverte et rend le certificat expiré.
+2. En CLI, fournir exactement un point Databricks déclaré avec `--point` ou un fichier DuckDB avec `--duckdb`. Le fichier s’ouvre avec `read_only=True`. L’API accepte exclusivement le point déclaré.
+
+La provenance est validée par `get_certified_provenance`. La comparaison des artefacts porte sur le chemin, le rôle et le SHA-256. La population vient de la définition certifiée et `control_totals_for_run` du moteur vérifie et somme sa matrice. Atlas compte la sortie du SELECT réexporté. Une mesure illisible ou un refus de droits rend la lecture indisponible. Les totaux sont renvoyés uniquement après lecture réussie. La CLI et l’API de comparaison exposent le contrôle à la demande. Le guide de style §10.5 ne spécifie ni la désignation d’une table certifiée ni la présentation de ces trois verdicts dans l’écran.
+
+Dans les tests Atlas, `publication_definition` relie le pont à l’export réel. `DeltaCertificationStore.register_contract`, `append_run_event` et `append_check_results` écrivent le registre de test. La recette complémentaire, exécutée avec le pilote DuckDB installé dans l’environnement du moteur, publie le miroir avec `publish_certified` et retrouve A = 2 et B = 1 des deux côtés. Le test de la route utilise le protocole HTTP du faux warehouse Databricks. La sonde hors CI `tests/test_databricks_real.py::test_published_atlas_certificate` requiert une publication existante, les variables de connexion de la recette Databricks et `ATLAS_CERTIFICATE_SPACE`, `ATLAS_CERTIFICATE_KPI`, `ATLAS_CERTIFICATE_TABLE`. Les paramètres facultatifs sont `ATLAS_CERTIFICATE_SCHEMA`, `ATLAS_CERTIFICATE_ENTITIES` et `ATLAS_CERTIFICATE_REGISTRY`.

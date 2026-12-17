@@ -25,6 +25,7 @@ from ..connectors.rest_errors import REST_ERRORS
 from ..repo import RepoError
 from .routes import (
     catalog,
+    certificates,
     comparisons,
     connections,
     editor,
@@ -40,6 +41,7 @@ ERROR_STATUS = {
     **{code: status for code, (status, _) in REST_ERRORS.items()},
     "not_found": 404,
     "platform_not_found": 404,
+    "platform_relation_missing": 404,
     "forbidden": 403,
     "workspace_exists": 409,
     "workspace_busy": 409,
@@ -250,5 +252,6 @@ def create_app(token: str | None = None, dev_no_token: bool | None = None) -> Fa
     app.include_router(connections.drafts, dependencies=protected)
     app.include_router(github.router, dependencies=protected)
     app.include_router(github.flows, dependencies=protected)
+    app.include_router(certificates.router, dependencies=protected)
     app.include_router(comparisons.router, dependencies=protected)
     return app
