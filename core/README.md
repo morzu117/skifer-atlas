@@ -97,6 +97,32 @@ sémantique, le pont et `export.yaml`. Atlas contrôle ces fichiers avec le mote
 avant de rendre le dossier disponible. Le code de sortie vaut 0 pour un export
 écrit, 1 pour un refus et 2 pour une erreur d’usage.
 
+### Contrôler une table publiée
+
+Depuis l’espace Git propre qui a servi à la publication, choisir le fichier DuckDB ou un point Databricks déclaré dans le clone Atlas.
+
+```sh
+atlas certificate check revenu-net --table reports.revenu_net --duckdb /chemin/publication.duckdb --schema main
+atlas certificate check revenu-net --table gold.reports.revenu_net --point entrepot-groupe --entities nordis-fr,nordis-de --json
+```
+
+Le contrôle reprend `--schema` (par défaut `main`) et `--entities` (par défaut toutes les entités) de `atlas export`. Ces valeurs figurent dans les deux sorties. Reprendre les options de la publication, même si la table servie se trouve dans un autre schéma. `--registry-schema` désigne le registre Skifer, par défaut `_skifer_certification`.
+
+Atlas cherche le dernier run promu de la table. Le commit et le SHA-256 du KPI déterminent la couverture. Pour une définition couverte, un écart sur les artefacts du réexport rend le certificat expiré. Atlas exécute ensuite le SELECT du KPI avec les droits du lecteur et compare le nombre de lignes par valeur d’entité aux totaux du run. Si les mesures certifiées sont lisibles, chaque entité affiche ses comptes certifié et observé. Un refus de lecture rend le contrôle indisponible (droits) et la réponse omet les comptes.
+
+| Code de `certificate check` | Résultat |
+|---|---|
+| 0 | Certifié, définition couverte, lecture complète |
+| 3 | Certificat expiré, définition différente ou lecture partielle |
+| 4 | Lecture indisponible, y compris en l’absence de promotion ou de matrice lisible |
+| 1 | Erreur de contrôle ou choix de connexion invalide |
+
+La route protégée `POST /api/workspaces/{ws}/certificates/{kpi}/check` prend un corps JSON tel que `{"table":"gold.reports.revenu_net","point":"entrepot-groupe","schema":"main"}`. Les champs facultatifs sont `schema`, `entities` et `registry_schema`. Le serveur accepte uniquement un point déclaré. L’ouverture d’un fichier DuckDB en lecture seule est réservée à la CLI.
+
+Pour joindre le contrôle courant à une comparaison, passer `table` et `point` à `GET /api/workspaces/{ws}/comparisons/{id}`, avec les mêmes options de réexport. La clé `certificate_check` contient les trois verdicts, chacun avec sa raison. En CLI, `atlas compare` accepte `--table` et la même sélection de connexion que `certificate check`. Le contrôle est recalculé à la demande au commit indiqué dans sa réponse.
+
+Le code de sortie d’`atlas compare` reste celui de la comparaison numérique : il ne reflète pas les trois verdicts. Une automatisation qui doit échouer sur un certificat expiré, une définition différente ou une lecture partielle ou indisponible appelle `atlas certificate check`.
+
 ## API locale
 
 Le serveur n'écoute que sur `127.0.0.1` et refuse de démarrer sans token de session : dans l'application, Tauri choisit le port et génère le token (`ATLAS_PORT`, `ATLAS_TOKEN`). Les données (registre des espaces, clones, index `atlas.duckdb`) sont dans le dossier de données de l'utilisateur, ou dans `ATLAS_DATA_DIR` s'il est défini. La CLI et le serveur peuvent ouvrir la même base : DuckDB verrouille le fichier, l'un attend que l'autre l'ait refermé, au plus 10 s, puis répond `index_busy` (503) ; plan 0028, ADR 0032.

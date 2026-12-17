@@ -19,6 +19,9 @@ EXPECTED = {
     "skifer.core.capability_matrix",  # Verdict R12 du pont.
     "skifer.semantic.json_schema",  # Schéma publié du modèle livré par Atlas.
     "skifer.semantic.validator",  # Cohérence des dimensions et des métriques du modèle.
+    "skifer.observability",
+    "skifer.observability.certification",
+    "skifer.semantic.atlas_manifest",
     "skifer.semantic.atlas_export",  # Vérification R1–R15 du dossier produit.
 }
 

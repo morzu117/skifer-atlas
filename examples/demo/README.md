@@ -131,3 +131,13 @@ uv run --project ../../core skifer semantic validate --schema "$dossier/models/r
 Dans `export.yaml`, les entités attendues sont `FR`, `DE` et `AT`. La vue décrit le
 calcul canonique, au grain mois fiscal et entité. L’Espagne utilise une déclinaison
 Snowflake dans la comparaison de la démo.
+
+### Relire la publication certifiée
+
+Sur le miroir DuckDB de la recette moteur, conserver le fichier de publication et se placer dans l’espace Git qui a fourni l’export. Le pont est exporté avec `--schema main`, puis publié dans `reports.revenu_net`.
+
+```sh
+atlas certificate check revenu-net --table reports.revenu_net --schema main --duckdb "$PUBLICATION_DUCKDB"
+```
+
+Avec les données de l’exemple 29 et les mêmes artefacts, la sortie attendue est « certifié », « couverte », « complète ». Les colonnes certifiée et observée donnent toutes deux 2 pour A et 1 pour B. Relancer avec `--schema reports` montre un certificat expiré et conserve le nom du schéma dans le résultat. Sur Databricks, depuis le clone déclaré, reprendre les entités de l’export Nordis et fournir le point d’accès du lecteur ainsi que le nom de la table publiée.

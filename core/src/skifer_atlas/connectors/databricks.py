@@ -105,6 +105,14 @@ class DatabricksConnector:
         if status["state"] != "SUCCEEDED":
             error = status.get("error") or {}
             text = error.get("message", "") if isinstance(error, dict) else ""
+            state = error.get("sql_state") if isinstance(error, dict) else None
+            code = error.get("error_code") if isinstance(error, dict) else None
+            if (state == "42501" or code == "PERMISSION_DENIED"
+                    or str(text).startswith(("[INSUFFICIENT_PERMISSIONS]", "[INSUFFICIENT_PRIVILEGES]",
+                                             "[PERMISSION_DENIED]")) or "SQLSTATE: 42501" in str(text)):
+                raise RepoError("platform_forbidden", "Lecture refusée par Databricks.")
+            if state in ("42P01", "42704") or str(text).startswith(("[TABLE_OR_VIEW_NOT_FOUND]", "[SCHEMA_NOT_FOUND]")):
+                raise RepoError("platform_relation_missing", "Table ou schéma introuvable sur Databricks.")
             raise RepoError("query_failed", f"Requête en échec ({status['state']}) : "
                             f"{mask_secrets(str(text), self._token)[:500]}")
         manifest = reply.get("manifest") or {}
