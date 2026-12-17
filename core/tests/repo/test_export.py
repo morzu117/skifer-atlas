@@ -14,6 +14,9 @@ import duckdb
 import pytest
 import sqlglot
 import yaml
+from skifer.core.ir import parse_to_ir
+from skifer.core.schema_loader import load_schema
+from skifer.observability.certification import canonicalize_contract
 from workspace_helpers import atlas_env, commit_all, git  # noqa: F401
 
 from skifer_atlas import __version__
@@ -164,6 +167,7 @@ def test_complete_export_and_duckdb_values(workspace, tmp_path, capsys):
     report = json.loads(subprocess.check_output([
         "skifer", "capabilities", str(bridge), "--target", "duckdb", "--action", "compile", "--json"]))
     assert report["ok"]
+    assert read(bridge)["data_product"] == {"id": "revenu-net", "version": "1.0.0", "owner": "exemple"}
     assert read(bridge)["contract"]["grain"] == ["mois", "entite"]
     assert manifest["targets"][0]["capabilities"] == {
         key: status["kind"] for key, status in report["capabilities"].items()}
@@ -186,6 +190,20 @@ def test_complete_export_and_duckdb_values(workspace, tmp_path, capsys):
     assert export(second) == 0
     verify(second)
     assert files(second) == files(out)
+
+
+def test_bridge_data_product_certification(workspace, tmp_path):
+    doc = read(KPI)
+    doc["data_product"].update(version=12, owner="finance", description="Revenu après déductions.")
+    KPI.write_text(yaml.safe_dump(doc), encoding="utf-8")
+    commit_all(workspace, "Revenu net en version 12")
+    out = tmp_path / "export"
+    assert export(out) == 0
+    bridge = out / "bridge.yaml"
+    assert read(bridge)["data_product"] == {
+        "id": "revenu-net", "version": "12.0.0", "owner": "finance", "description": "Revenu après déductions."}
+    contract = canonicalize_contract(parse_to_ir(load_schema(bridge)))
+    assert (contract.data_product_id, contract.contract_version, contract.owner) == ("revenu-net", "12.0.0", "finance")
 
 
 def test_subset_and_workspace_order(workspace, tmp_path):

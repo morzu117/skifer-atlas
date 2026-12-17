@@ -133,6 +133,7 @@ physique, comme `sociedad` pour l’Espagne.
 
 Le pont projette les colonnes de la vue par `op:col` et déclare la complétude au grain
 entité et période. Le manifeste reprend le verdict de la matrice pour cette projection.
+Pour la publication certifiée, le pont reprend l’identifiant, le propriétaire et la description éventuelle du KPI dans `data_product`, avec la version entière du KPI au format `X.0.0`.
 L’unique champ de provenance marqué `unpinned` est `provenance.components.sql_engine.version`.
 La certification 51.15 relèvera sa valeur. L’exporteur et SQLGlot donnent leur version
 au moment de la compilation.
