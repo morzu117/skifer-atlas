@@ -501,7 +501,7 @@ Node = Annotated[
 
 
 class CalendarRef(_Model):
-    key: Slug
+    key: Annotated[str, Field(pattern=f"({SLUG_PATTERN})|({COLUMN_PATTERN})")]
     version: NonEmptyStr | None = None
 
 

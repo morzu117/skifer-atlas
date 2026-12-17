@@ -4,12 +4,12 @@
   "base": {
     "id": "revenu-net",
     "version": 4,
-    "fingerprint": "sha256:atlas1:3109b3f957137b44e0b1fcf39c7018f592ff0e86f92036e1bd01f96d7729d042"
+    "fingerprint": "sha256:atlas1:f409ffb15fa44a1e9867439ff7795f79b97e46292ff0860651246aeaeca39c95"
   },
   "other": {
     "id": "revenu-net--nordis-es",
     "version": 1,
-    "fingerprint": "sha256:atlas1:bff81b7b74e417f9e663ecb30e816794533588570634a5d906bfd05840ca4c91"
+    "fingerprint": "sha256:atlas1:2331f6e334ebb490b6751c95f2ecf891b443a22eaf66adeaccfab3a1c79b1ecc"
   },
   "pairs": [
     {

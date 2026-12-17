@@ -142,7 +142,8 @@ def _apply_overrides(variant: OverrideVariant, canonical: KpiDocument) -> Resolv
 
 
 def _from_scratch(variant: Any, canonical: KpiDocument) -> ResolvedGraph:
-    result = ResolvedGraph(canonical.model_copy(update={"graph": variant.graph}))
+    # La colonne physique du canonique appartient à son graphe (E2 révisée).
+    result = ResolvedGraph(canonical.model_copy(update={"graph": variant.graph, "entity_column": None}))
     bound = {n.concept for n in variant.graph.nodes if n.type == "source" and n.concept}
     for index, concept in enumerate(variant.concepts):
         if concept not in bound:

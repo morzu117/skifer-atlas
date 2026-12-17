@@ -1,4 +1,4 @@
-key: fiscal-nordis
+key: fiscal_nordis
 version: "2026.1"
 grains: [month, quarter]
 timezone: Europe/Paris

@@ -1,6 +1,7 @@
 import { expect, type APIRequestContext, type Locator, type Page } from "@playwright/test";
 import { API, seriousViolations } from "./demo";
 import { isolatedDemo, python, test } from "./isolation";
+import { useEntityIds } from "./entites.gestes";
 import { cellByColumn } from "./table";
 
 // Plan 0044, point 1 (ADR 0092) : le périmètre d'une entité appliqué en comparaison. Serveur
@@ -20,6 +21,7 @@ type Run = { status: string; error: string | null; results: Result[] };
 /** Retouche du clone : nordis-de reçoit la forme objet, avec ce périmètre. */
 function perimeterOfDe(perimeter: string[]) {
   return (work: string) => {
+    useEntityIds(work);
     python(`import sys,json,yaml
 from pathlib import Path
 p=Path(sys.argv[1])/'atlas.yaml'
@@ -103,7 +105,7 @@ test("[S-0044-03] périmètre entite:equals:DE sur nordis-de : l'aperçu l'affic
 });
 
 test("[S-0044-03] contraste, sans périmètre : la comparaison de nordis-de montre aussi des cellules d'une autre entité", async ({ page, request }) => {
-  const ws = await isolatedDemo(request, API);
+  const ws = await isolatedDemo(request, API, useEntityIds);
   await page.goto(`${ws.root}/comparaison`);
   await expect(page.getByRole("checkbox", { name: /nordis-de/ })).toBeChecked();
   await expect(variantBlock(page, "nordis-de")).toBeVisible();

@@ -34,7 +34,7 @@ const DOCUMENT = {
   kind: "kpi",
   data_product: { id: "revenu-net", version: 5, owner: "claire.m", domain: "finance" },
   label: "Revenu net",
-  semantics: { calendar: { key: "fiscal-nordis", version: "2026.1" }, timezone: "Europe/Paris" },
+  semantics: { calendar: { key: "fiscal_nordis", version: "2026.1" }, timezone: "Europe/Paris" },
   graph: {
     nodes: [
       { id: "n01", type: "source", platform: "databricks", table: "gold.finance.f", owner: "claire.m", columns: [{ name: "statut", type: "string" }] },
@@ -55,7 +55,7 @@ function opened(overrides: Partial<EditorDocument> = {}): EditorDocument {
     highest: 7,
     positions: { n01: { x: 24, y: 24 }, n02: { x: 288, y: 24 } },
     draft: null,
-    calendars: [{ key: "fiscal-nordis", version: "2026.1" }],
+    calendars: [{ key: "fiscal_nordis", version: "2026.1" }],
     domains: [{ id: "finance", label: "Finance" }],
     vocabulary: { operators: [{ name: "equals", arity: "single", label: "égal à" }], aggregates: ["sum"], platforms: ["databricks"], column_types: ["string"] },
     ...overrides,

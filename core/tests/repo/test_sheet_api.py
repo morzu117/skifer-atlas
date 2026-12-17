@@ -45,7 +45,7 @@ def test_sheet_header_and_counters(client):
     assert (de["mode"], de["override_count"], de["undeclared_count"]) == ("override", 3, 2)
     assert de["justification"].startswith("En Allemagne")
     assert [(s["key"], s["value"], s["variation"]) for s in sheet["semantics"]] == [
-        ("calendar", "fiscal-nordis 2026.1", False), ("timezone", "Europe/Paris", False),
+        ("calendar", "fiscal_nordis 2026.1", False), ("timezone", "Europe/Paris", False),
         ("currency", "EUR", False)]
     deps = sheet["dependencies"]
     assert [(r["label"], r["domain_label"]) for r in deps["references"]] == [
@@ -118,6 +118,8 @@ def test_version_diff(client):
     assert (report["relation"], report["identical"]) == ("version", False)
     assert [(d["kind"], d["node_ref"], d["classification"], d["severity"])
             for d in report["differences"]] == [
+        ("modified", None, "critical", "critical"),  # completeness
+        ("modified", None, "critical", "critical"),  # metrics
         ("modified", {"base": "n04", "other": "n04"}, "critical", "critical"),
         ("added", {"base": None, "other": "n06"}, "critical", "critical"),
         ("added", {"base": None, "other": "n07"}, "critical", "critical"),

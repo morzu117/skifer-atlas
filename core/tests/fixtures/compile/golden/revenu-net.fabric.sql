@@ -60,20 +60,81 @@ WITH n01 AS (
   SELECT
     period_name AS period_name,
     start_date AS start_date,
-    end_date AS end_date
+    end_date AS end_date,
+    period_value AS period_value
   FROM (VALUES
-    ('FY2026_M01', CAST('2025-10-01' AS DATE), CAST('2025-10-31' AS DATE)),
-    ('FY2026_M02', CAST('2025-11-01' AS DATE), CAST('2025-11-30' AS DATE)),
-    ('FY2026_M03', CAST('2025-12-01' AS DATE), CAST('2025-12-31' AS DATE)),
-    ('FY2026_M04', CAST('2026-01-01' AS DATE), CAST('2026-01-31' AS DATE)),
-    ('FY2026_M05', CAST('2026-02-01' AS DATE), CAST('2026-02-28' AS DATE)),
-    ('FY2026_M06', CAST('2026-03-01' AS DATE), CAST('2026-03-31' AS DATE)),
-    ('FY2026_M07', CAST('2026-04-01' AS DATE), CAST('2026-04-30' AS DATE)),
-    ('FY2026_M08', CAST('2026-05-01' AS DATE), CAST('2026-05-31' AS DATE)),
-    ('FY2026_M09', CAST('2026-06-01' AS DATE), CAST('2026-06-30' AS DATE)),
-    ('FY2026_M10', CAST('2026-07-01' AS DATE), CAST('2026-07-31' AS DATE)),
-    ('FY2026_M11', CAST('2026-08-01' AS DATE), CAST('2026-08-31' AS DATE)),
-    ('FY2026_M12', CAST('2026-09-01' AS DATE), CAST('2026-09-30' AS DATE))) AS c(period_name, start_date, end_date)
+    (
+      'FY2026_M01',
+      CAST('2025-10-01' AS DATE),
+      CAST('2025-10-31' AS DATE),
+      CAST('2025-10-01' AS DATE)
+    ),
+    (
+      'FY2026_M02',
+      CAST('2025-11-01' AS DATE),
+      CAST('2025-11-30' AS DATE),
+      CAST('2025-11-01' AS DATE)
+    ),
+    (
+      'FY2026_M03',
+      CAST('2025-12-01' AS DATE),
+      CAST('2025-12-31' AS DATE),
+      CAST('2025-12-01' AS DATE)
+    ),
+    (
+      'FY2026_M04',
+      CAST('2026-01-01' AS DATE),
+      CAST('2026-01-31' AS DATE),
+      CAST('2026-01-01' AS DATE)
+    ),
+    (
+      'FY2026_M05',
+      CAST('2026-02-01' AS DATE),
+      CAST('2026-02-28' AS DATE),
+      CAST('2026-02-01' AS DATE)
+    ),
+    (
+      'FY2026_M06',
+      CAST('2026-03-01' AS DATE),
+      CAST('2026-03-31' AS DATE),
+      CAST('2026-03-01' AS DATE)
+    ),
+    (
+      'FY2026_M07',
+      CAST('2026-04-01' AS DATE),
+      CAST('2026-04-30' AS DATE),
+      CAST('2026-04-01' AS DATE)
+    ),
+    (
+      'FY2026_M08',
+      CAST('2026-05-01' AS DATE),
+      CAST('2026-05-31' AS DATE),
+      CAST('2026-05-01' AS DATE)
+    ),
+    (
+      'FY2026_M09',
+      CAST('2026-06-01' AS DATE),
+      CAST('2026-06-30' AS DATE),
+      CAST('2026-06-01' AS DATE)
+    ),
+    (
+      'FY2026_M10',
+      CAST('2026-07-01' AS DATE),
+      CAST('2026-07-31' AS DATE),
+      CAST('2026-07-01' AS DATE)
+    ),
+    (
+      'FY2026_M11',
+      CAST('2026-08-01' AS DATE),
+      CAST('2026-08-31' AS DATE),
+      CAST('2026-08-01' AS DATE)
+    ),
+    (
+      'FY2026_M12',
+      CAST('2026-09-01' AS DATE),
+      CAST('2026-09-30' AS DATE),
+      CAST('2026-09-01' AS DATE)
+    )) AS c(period_name, start_date, end_date, period_value)
 ), n04 AS (
   SELECT
     i.facture_id AS facture_id,
@@ -87,7 +148,7 @@ WITH n01 AS (
     i.montant_ht AS montant_ht,
     i.date_jour AS date_jour,
     i.date_comptable AS date_comptable,
-    c.start_date AS mois_fiscal
+    c.period_value AS mois_fiscal
   FROM n07 AS i
   LEFT JOIN cal_fiscal_nordis_month AS c
     ON i.date_comptable BETWEEN c.start_date AND c.end_date
@@ -133,7 +194,7 @@ WITH n01 AS (
       WHEN chk_n07_right.problems > 0
       THEN CAST('atlas: cardinalité N:1 non respectée en n07, clés en double à droite : ' + CAST(chk_n07_right.problems AS VARCHAR(MAX)) AS INT)
       WHEN chk_n04_calendar.problems > 0
-      THEN CAST('atlas: dates hors du calendrier fiscal-nordis 2026.1 en n04 : ' + CAST(chk_n04_calendar.problems AS VARCHAR(MAX)) AS INT)
+      THEN CAST('atlas: dates hors du calendrier fiscal_nordis 2026.1 en n04 : ' + CAST(chk_n04_calendar.problems AS VARCHAR(MAX)) AS INT)
     END AS failure
   FROM chk_n07_right
   CROSS JOIN chk_n04_calendar

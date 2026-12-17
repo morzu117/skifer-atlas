@@ -8,7 +8,7 @@
 
 import os
 
-from PyInstaller.utils.hooks import collect_all, collect_submodules, copy_metadata
+from PyInstaller.utils.hooks import collect_all, collect_data_files, collect_submodules, copy_metadata
 
 name = os.environ.get("ATLAS_SIDECAR_NAME", "skifer-atlas-server")
 
@@ -25,6 +25,9 @@ for package in ("duckdb", "sqlglot", "snowflake.connector", "certifi"):
 for distribution in ("keyring", "snowflake-connector-python", "skifer", "skifer-atlas", "python-tds"):
     datas += copy_metadata(distribution)
 
+# Règles R1–R15 : check_export lit ce schéma via importlib.resources.
+datas += collect_data_files("skifer.semantic", includes=["skifer-atlas-export.schema.json"])
+
 hiddenimports += [
     "sqlglot.dialects.fabric",
     "sqlglot.dialects.tsql",
@@ -38,6 +41,10 @@ hiddenimports += [
     "pytds.tls",
     *collect_submodules("pytds"),
     *collect_submodules("keyring.backends"),  # backend choisi selon le système
+    "skifer.core.capability_matrix",  # Verdict des capacités du pont exporté (0049).
+    "skifer.semantic.json_schema",  # Schéma publié du modèle livré par Atlas.
+    "skifer.semantic.validator",  # Cohérence des dimensions et des métriques du modèle.
+    "skifer.semantic.atlas_export",  # Vérification du manifeste avant publication locale.
     "skifer.core.op_catalog",
     "skifer.analyzer.frontends",
     "uvicorn.loops.asyncio",

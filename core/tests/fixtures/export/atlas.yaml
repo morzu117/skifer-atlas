@@ -1,0 +1,6 @@
+schema_version: 1
+id: exemple-export
+name: Espace de test
+entities:
+  - {id: entite-a, label: A, perimeter: ["entite:equals:A"]}
+  - {id: entite-b, label: B, perimeter: ["entite:equals:B"]}

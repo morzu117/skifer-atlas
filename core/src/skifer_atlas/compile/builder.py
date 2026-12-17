@@ -61,6 +61,16 @@ class SourceTable:
     perimeter_conflict: bool = False
 
 
+@dataclass(frozen=True)
+class CalendarJoin:
+    calendar: str
+    grain: str
+    relation: str
+    input_relation: str
+    column: str
+    timezone: str | None
+
+
 @dataclass
 class Compiled:
     dialect: str
@@ -69,6 +79,7 @@ class Compiled:
     bypassed: list[str] = field(default_factory=list)
     sources: list[SourceTable] = field(default_factory=list)
     window: tuple[date, date] | None = None
+    calendar_joins: list[CalendarJoin] = field(default_factory=list)
 
 
 @dataclass
@@ -95,6 +106,7 @@ class _Builder:
         self.bypassed: list[str] = []
         self.sources: dict[str, SourceTable] = {}
         self.references: dict[tuple[str, int], _Output] = {}
+        self.calendar_joins: list[CalendarJoin] = []
         self.calendar_ctes: dict[tuple[str, str, str | None], str] = {}
         self.window = None
 
@@ -111,13 +123,14 @@ class _Builder:
                 name += f"_{len(self.calendar_ctes)}"
             rows = [exp.tuple_(exp.Literal.string(p.name),
                                exp.cast(exp.Literal.string(p.start.isoformat()), "date"),
-                               exp.cast(exp.Literal.string(p.end.isoformat()), "date"))
+                               exp.cast(exp.Literal.string(p.end.isoformat()), "date"),
+                               exp.cast(exp.Literal.string((p.value or p.start).isoformat()), "date"))
                     for p in calendar.periods_for(grain)]
+            columns = ("period_name", "start_date", "end_date", "period_value")
             values = exp.Values(expressions=rows, alias=exp.TableAlias(
                 this=exp.to_identifier("c"),
-                columns=[exp.to_identifier(c) for c in ("period_name", "start_date",
-                                                         "end_date")]))
-            self.add(name, exp.select("period_name", "start_date", "end_date").from_(values))
+                columns=[exp.to_identifier(c) for c in columns]))
+            self.add(name, exp.select(*columns).from_(values))
             self.calendar_ctes[key] = name
         return self.calendar_ctes[key]
 
@@ -126,12 +139,13 @@ class _Unit:
     """Compilation d'un document : le KPI demandé, ou un KPI qu'il référence."""
 
     def __init__(self, builder: _Builder, document: Any, prefix: str = "",
-                 scope: Scope | None = None):
+                 scope: Scope | None = None, entity_values: tuple[str, ...] = ()):
         self.builder = builder
         self.dialect = builder.dialect
         self.document = document
         self.prefix = prefix
         self.scope = scope or Scope()
+        self.entity_values = entity_values
         self.view = GraphView(document.graph)
         self.schemas: dict[str, Schema | None] = propagate(document, builder.library)[0]
         self.zones: dict[str, dict[str, str]] = {}
@@ -426,6 +440,11 @@ class _Unit:
     def _aggregate(self, node: Any) -> exp.Select:
         query = exp.select(*node.group_by, *self._measures(node.measures, self.types(node.inputs[0]))).from_(
             self.name(node.inputs[0]))
+        if self.entity_values and node.id == self.view.output:
+            column = self.document.entity_column
+            kind = self.types(node.inputs[0])[column]
+            query = query.where(exp.column(column).isin(
+                *(self.literal(value, kind, node.id) for value in self.entity_values)))
         if node.group_by:
             query = query.group_by(*node.group_by)
         if node.having:
@@ -495,12 +514,15 @@ class _Unit:
             day = exp.cast(day, "date")
         calendar = self._calendar(node.id)
         source = exp.to_table(self.name(node.inputs[0])).as_("i")
-        if calendar is not None and node.grain != "day":
+        if calendar is not None and (node.grain != "day" or "day" in calendar.grains):
             issue = calendar.grain_issue(node.grain, node.id)
             if issue:
                 raise CompileError([issue])
             name = self.builder.calendar_cte(calendar, node.grain)
-            value: exp.Expression = exp.column("start_date", table="c")
+            self.builder.calendar_joins.append(CalendarJoin(
+                calendar.key, node.grain, name, self.name(node.inputs[0]), node.column,
+                self.zones[node.inputs[0]].get(node.column)))
+            value: exp.Expression = exp.column("period_value", table="c")
             query = exp.select().from_(source).join(
                 exp.to_table(name).as_("c"),
                 on=exp.Between(this=day.copy(), low=exp.column("start_date", table="c"),
@@ -633,7 +655,8 @@ def _header(document: Any, dialect: str, builder: _Builder) -> str:
 def compile_document(document: Any, dialect: str, scope: Scope | None = None,
                      library: Library | None = None,
                      calendars: dict[str, Calendar] | None = None,
-                     renames: dict[str, dict[str, str]] | None = None) -> Compiled:
+                     renames: dict[str, dict[str, str]] | None = None, *,
+                     entity_values: tuple[str, ...] = ()) -> Compiled:
     """SQL du document (concept ou KPI ; une variante se compile une fois résolue).
 
     `renames` lit certaines colonnes d'une source sous un autre nom dans sa table : c'est
@@ -657,7 +680,7 @@ def compile_document(document: Any, dialect: str, scope: Scope | None = None,
     scope = scope or Scope()
     document = apply_granularity(document, scope, library)
     builder = _Builder(dialect, library, calendars or {}, renames)
-    output = _Unit(builder, document, scope=scope).build()
+    output = _Unit(builder, document, scope=scope, entity_values=entity_values).build()
     query: exp.Query = exp.select(*output.schema).from_(output.cte)
     for check in builder.checks:
         builder.add(check.name, check.query)
@@ -674,7 +697,8 @@ def compile_document(document: Any, dialect: str, scope: Scope | None = None,
             count.replace(exp.Anonymous(this="COUNT_BIG", expressions=[count.this.copy()]))
     sql = query.sql(dialect=dialect, pretty=True)
     return Compiled(dialect, _header(document, dialect, builder) + sql + "\n",
-                    builder.checked, builder.bypassed, list(builder.sources.values()), builder.window)
+                    builder.checked, builder.bypassed, list(builder.sources.values()), builder.window,
+                    builder.calendar_joins)
 
 
 def compilability(document: Any, library: Library | None = None,

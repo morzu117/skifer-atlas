@@ -160,7 +160,7 @@ test("[S-0013-01] [S-0013-04] [S-0013-09] [S-0013-10] Revenu net reconstruit à 
     await props(page).getByRole("button", { name: "Ajouter un synonyme" }).click();
     await field(page, `Synonyme ${index + 1}`, synonym);
   }
-  await choose(page, /^Calendrier/, "fiscal-nordis@2026.1");
+  await choose(page, /^Calendrier/, "fiscal_nordis@2026.1");
   await field(page, /^Fuseau horaire/, "Europe/Paris");
   await field(page, "Devise", "EUR");
 

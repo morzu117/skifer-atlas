@@ -1,6 +1,7 @@
 import { expect, type Locator } from "@playwright/test";
 import { API, seriousViolations } from "./demo";
 import { isolatedDemo, python, relay, test } from "./isolation";
+import { useEntityIds } from "./entites.gestes";
 import { cellByColumn } from "./table";
 
 // Plan 0044, point 2, de bout en bout (ADR 0092) : le nom lisible d'une entité affiché dans
@@ -20,6 +21,7 @@ const JULIEN = "http://127.0.0.1:8795";
 /** Retouche du clone : nordis-de reçoit la forme objet `{id, label}`, les autres restent des identifiants. */
 function named(label = NAME, entity = "nordis-de") {
   return (work: string) => {
+    useEntityIds(work);
     python(`import sys,yaml
 from pathlib import Path
 p=Path(sys.argv[1])/'atlas.yaml'

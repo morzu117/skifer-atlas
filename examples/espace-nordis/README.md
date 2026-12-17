@@ -4,7 +4,7 @@ Le dépôt d'un espace Atlas, tel qu'on le clone : sept documents canoniques et 
 
 ```
 atlas.yaml, governance.yaml        identité de l'espace ; domaines, membres et rôles
-calendars/fiscal-nordis.yaml       calendrier fiscal (format du moteur Skifer)
+calendars/fiscal_nordis.yaml       calendrier fiscal (format du moteur Skifer)
 concepts/                          Commande, Date de référence, Client actif
 kpis/                              Revenu net, Marge brute, Panier moyen, Taux de service
 variants/revenu-net/               nordis-fr et nordis-de (surcharges), nordis-es (from_scratch)
@@ -47,7 +47,7 @@ Ce qu'on doit voir :
 - **Dépendances de Revenu net** : Commande et Date de référence en références, Marge brute et Panier moyen en « référencé par », `impact: 2`.
 - **Versions** : `…/documents/revenu-net/versions` liste les tags v1 à v4, `…/versions/3` rend le fichier tel qu'il était à ce tag.
 - **Fiche** (plan 0012) : `…/sheet` donne la v4 validée le 2026-10-12, deux validateurs requis, trois déclinaisons et quatre versions. `…/layout` place n01 à n07 en couches, avec n03 et n04 en points de variation.
-- **Diff de v3 à v4** : trois écarts. n04 (le mois fiscal passe sur la date comptable) est à examiner ; l'ajout de n06 et n07 est critique.
+- **Diff de v3 à v4** — Cinq écarts critiques portent sur la déclaration de complétude, le sens de la métrique, la date comptable utilisée par n04 et l’ajout de n06 et n07.
 - **Implémentation** : `POST …/implementations/nordis-fr/databricks/extract` extrait le SQL de l'entité française et le compare au canonique.
 - **Brouillon** : `…/draft` rend la v4 avec `version: 5`, base de « Proposer une modification ».
 - **Éditeur** (plan 0013) : `…/editor/documents/revenu-net` ouvre la copie en v5 (`highest: 7`, le prochain nœud sera n08) ; `…/editor/check` la déclare « Schéma valide · Sans cycle · Compilable Databricks, Snowflake ». Retirer `nulls` de n02 donne une erreur sur n02 et bloque la soumission. Sur `revenu-net--nordis-fr`, remplacer n02, hors des points déclarés n03 et n04, donne un avertissement et une proposition de nature `undeclared` (validation canonique).
@@ -96,9 +96,16 @@ Ce qu'on doit voir dans Propositions, en `claire.m` (référente Finance) :
 
 ## Compiler et exécuter (plan 0007)
 
-Le calendrier `fiscal-nordis` déclare douze mois et quatre trimestres en `Europe/Paris`.
+Le calendrier `fiscal_nordis` déclare douze mois et quatre trimestres en `Europe/Paris`.
 L’exercice va du 1er octobre 2025 au 30 septembre 2026. Revenu net, Marge brute et Panier
 moyen utilisent ces mois. Taux de service utilise le calendrier `civil`.
+
+Dans Revenu net, n05 somme le montant hors taxes et avoirs en EUR pour chaque
+couple `mois_fiscal`, `entite`. La métrique `revenu_net` est donc additive.
+Ses deux scopes conservent l’entité dans le résultat, d’où `multi_entity: union_rows`.
+Ce regroupement produit une ligne par entité et par mois observé, d’où
+`rows_per_entity_period: 1`. Le seuil de 100 % (`threshold: 1.0`) et le délai
+de trois jours (`delay: P3D`) sont illustratifs pour la démo.
 
 Depuis `core/` :
 
@@ -110,7 +117,7 @@ uv run atlas run ../examples/espace-nordis/kpis/revenu-net.yaml --data tests/fix
 
 Ce qu'on doit voir :
 
-- **SQL** : une CTE par nœud (`n01` à `n07`), la CTE mensuelle `cal_fiscal_nordis_month` tirée de `calendars/fiscal-nordis.yaml`, puis deux contrôles :
+- **SQL** : une CTE par nœud (`n01` à `n07`), la CTE mensuelle `cal_fiscal_nordis_month` tirée de `calendars/fiscal_nordis.yaml`, puis deux contrôles :
   - `chk_n07_right` vérifie que la date comptable est unique par jour ;
   - `chk_n04_calendar` vérifie que chaque date renseignée tombe dans un mois fiscal déclaré.
 - **Exécution** : le revenu net par mois et par entité. La facture du 31 octobre compte en novembre, mois de sa date comptable.
@@ -240,3 +247,7 @@ En `julien.h`, seul référent de l'espace : Administration n'apparaît que pour
 - **Plateformes** : Databricks et Snowflake cochées, avec leur mode d'authentification.
 - **Après « + Domaine » Data et « Enregistrer et fusionner »** : la proposition « Gouvernance de l'espace » est fusionnée sans revue. Seuls `governance.yaml` et `.github/CODEOWNERS` changent, et Data s'affiche « Aucun référent ».
 - **Après avoir donné à Claire M. le rôle de référent d'espace** (rôle Référent, aucun domaine) : le bandeau disparaît. Le rappel « Require review from Code Owners » s'affiche, et l'enregistrement suivant ouvre une proposition à relire.
+
+L’export pour Skifer utilise le KPI canonique Databricks et les périmètres
+`nordis-fr,nordis-de`. Les commandes de génération et de vérification figurent
+dans le [guide de la démo](../demo/README.md#exporter-revenu-net-pour-skifer).

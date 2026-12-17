@@ -168,7 +168,7 @@ def issues_from_validation_error(exc: ValidationError, raw: Any) -> list[Issue]:
             # Erreurs levées par nos validateurs : ctx["field"] désigne le champ fautif.
             segments.extend(str(ctx["field"]).split("/"))
             code, message = kind, error["msg"]
-        elif kind in ("invalid_value", "forbidden_function", "missing_field"):
+        elif kind in ("invalid_value", "forbidden_function", "missing_field", "canonical_only"):
             code, message = kind, error["msg"]
         else:
             field = next((s for s in reversed(segments) if isinstance(s, str)), "document")

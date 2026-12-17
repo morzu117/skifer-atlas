@@ -73,3 +73,13 @@ Option A.
   change (jointure au lieu de `DATE_TRUNC`), les fichiers de référence sont régénérés.
 - Un calendrier fiscal historique à un seul grain refuse désormais tout grain plus fin autre que
   `day`, même aligné : c'est le but. Les documents concernés sont listés dans la PR.
+
+## Précision (16 décembre 2026)
+
+Pour un grain déclaré, le nœud `period` écrit la `value` de la période dans la
+dimension de temps (D1). Le moteur rapproche les périodes par cette valeur pour
+le contrôle de complétude 51.9 C2. Les bornes inclusives `start` et `end`
+servent à déterminer la période de la date source et à vérifier sa couverture.
+Pour le grain d’un calendrier historique, la dimension conserve la date de début.
+Le jour demandé à un calendrier sans grain journalier déclaré conserve la date source.
+Dans la démo Nordis, chaque `value` est égale au début de la période.

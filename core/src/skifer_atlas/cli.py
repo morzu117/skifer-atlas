@@ -38,6 +38,7 @@ from .model.fingerprint import fingerprint
 from .model.graph import Library
 from .model.io import dump_data, dump_document
 from .model.jsonschema import schema_text
+from .model.nodes import PLATFORMS
 from .model.normalize import normalized_form
 from .model.resolve import ResolvedGraph, resolve
 from .repo.git import RepoError
@@ -607,6 +608,22 @@ def _rest_usage(args: argparse.Namespace) -> int:
     return 0
 
 
+def _export(args: argparse.Namespace) -> int:
+    from .export import export_kpi
+
+    try:
+        export_kpi(Path.cwd(), args.kpi, args.target, Path(args.out), args.schema, args.entities)
+    except (DocumentError, CompileError) as error:
+        print("Export refusé.", file=sys.stderr)
+        _print_issues(error.issues, file=sys.stderr)
+        return 1
+    except (NotCompilable, RepoError, ValueError, OSError) as error:
+        print(f"Export refusé : {error}", file=sys.stderr)
+        return 1
+    print(f"Export écrit dans {args.out}.")
+    return 0
+
+
 def _init(args: argparse.Namespace) -> int:
     from pydantic import ValidationError
 
@@ -639,6 +656,14 @@ def _init(args: argparse.Namespace) -> int:
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="atlas", description="Skifer Atlas")
     commands = parser.add_subparsers(dest="command", required=True)
+
+    export = commands.add_parser("export", help="exporter le KPI canonique au contrat atlas-export/v1")
+    export.add_argument("kpi", metavar="identifiant")
+    export.add_argument("--target", required=True, choices=PLATFORMS, metavar="{duckdb,databricks,snowflake,fabric}")
+    export.add_argument("--out", required=True, metavar="dossier")
+    export.add_argument("--schema", default="main", metavar="schéma")
+    export.add_argument("--entities", metavar="id1,id2", help="entités attendues de l’espace")
+    export.set_defaults(handler=_export)
 
     init = commands.add_parser("init", help="initialiser un dossier comme espace Atlas")
     init.add_argument("folder", nargs="?", default=".", metavar="dossier")

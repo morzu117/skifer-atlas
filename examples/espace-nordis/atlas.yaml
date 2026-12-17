@@ -2,5 +2,8 @@ schema_version: 1
 id: groupe-nordis
 name: Groupe Nordis
 sector: Distribution
-entities: [nordis-fr, nordis-de, nordis-es]
+entities:
+  - {id: nordis-fr, perimeter: ["entite:equals:FR"]}
+  - {id: nordis-de, perimeter: ["entite:in:DE,AT"]}
+  - {id: nordis-es, perimeter: ["entite:equals:ES"]}
 main_branch: main

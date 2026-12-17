@@ -9,7 +9,7 @@ data_product:
 label: Marge brute
 synonyms: [gross margin]
 semantics:
-  calendar: {key: fiscal-nordis, version: '2026.1'}
+  calendar: {key: fiscal_nordis, version: '2026.1'}
   timezone: Europe/Paris
   currency: EUR
 graph:

@@ -32,7 +32,7 @@ const SHEET: DocumentSheet = {
   version_count: 4,
   has_graph: true,
   semantics: [
-    { key: "calendar", value: "fiscal-nordis 2026.1", variation: false },
+    { key: "calendar", value: "fiscal_nordis 2026.1", variation: false },
     { key: "timezone", value: "Europe/Paris", variation: true },
   ],
   entity: null,

@@ -8,9 +8,17 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from datetime import date
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any, Literal, TypeVar
 
-from pydantic import Field, TypeAdapter, ValidationError, model_validator
+from pydantic import (
+    AfterValidator,
+    ConfigDict,
+    Field,
+    TypeAdapter,
+    ValidationError,
+    model_validator,
+)
+from pydantic.json_schema import SkipJsonSchema
 
 from .errors import Issue, issues_from_validation_error, pointer
 from .nodes import (
@@ -26,6 +34,7 @@ from .nodes import (
     TimezoneOrTodo,
     _Model,
     invalid,
+    missing,
     or_todo,
 )
 from .variants import CURRENCY_PATTERN, VariantDocument, VariationPoint
@@ -45,6 +54,61 @@ class Semantics(_Model):
     calendar: CalendarOrTodo
     timezone: TimezoneOrTodo
     currency: Annotated[str, Field(pattern=CURRENCY_PATTERN)] | None = None
+
+
+T = TypeVar("T")
+
+
+def _provided(value: T | None) -> T:
+    if value is None:
+        raise ValueError("Omettre le champ facultatif ou renseigner sa valeur.")
+    return value
+
+
+# Le contrat distingue un champ absent d'une valeur JSON null.
+Omittable = Annotated[T | SkipJsonSchema[None], AfterValidator(_provided),
+                      Field(default_factory=lambda: None)]
+
+
+class CurrencyConversion(_Model):
+    to: Annotated[str, Field(pattern=CURRENCY_PATTERN)]
+    rate_relation: str
+    rate_date: Literal["period_end", "transaction_date"]
+
+
+class KpiMetric(_Model):
+    model_config = ConfigDict(json_schema_extra={
+        "if": {"properties": {"additivity": {"const": "semi_additive"}}},
+        "then": {"required": ["non_additive_dimensions"]},
+        "else": {"not": {"required": ["non_additive_dimensions"]}},
+    })
+
+    name: ColumnName
+    unit: Literal["currency", "count", "ratio", "quantity"]
+    additivity: Literal["additive", "semi_additive", "non_additive"]
+    non_additive_dimensions: Omittable[Annotated[
+        list[ColumnName], Field(min_length=1, json_schema_extra={"uniqueItems": True})
+    ]]
+    multi_entity: Literal["combine_results", "union_rows"]
+    currency_conversion: Omittable[CurrencyConversion]
+
+    @model_validator(mode="after")
+    def _dimensions(self) -> KpiMetric:
+        dimensions = self.non_additive_dimensions
+        if self.additivity == "semi_additive" and dimensions is None:
+            raise missing("non_additive_dimensions")
+        if dimensions is not None:
+            if self.additivity != "semi_additive":
+                raise invalid("non_additive_dimensions", "Dimensions réservées à semi_additive.")
+            if len(set(dimensions)) != len(dimensions):
+                raise invalid("non_additive_dimensions", "Chaque dimension doit être unique.")
+        return self
+
+
+class Completeness(_Model):
+    rows_per_entity_period: PositiveInt
+    threshold: Annotated[float, Field(gt=0, le=1)]
+    delay: Annotated[str, Field(pattern=r"^P(\d+D(T\d+H)?|T\d+H)$")]
 
 
 class EntityAttribute(_Model):
@@ -143,6 +207,9 @@ class KpiDocument(_Model):
     label: NonEmptyStr
     synonyms: list[NonEmptyStr] | None = None
     semantics: Semantics
+    entity_column: Omittable[ColumnName]
+    metrics: Omittable[list[KpiMetric]]
+    completeness: Omittable[Completeness]
     variation_points: list[VariationPoint] | None = None
     graph: Graph
     scopes: list[KpiScope] | None = None

@@ -60,10 +60,11 @@ ES = DOCS / "revenu-net--nordis-es.yaml"
 def test_check_corpus_with_the_canonical():
     result = run("check", "--with", CANONICAL, *DOCUMENTS)
     assert result.returncode == 0, result.stdout + result.stderr
-    assert "nordis-de.yaml : 0 erreur(s), 1 avertissement(s), 0 info(s)" in result.stdout
+    assert "nordis-de.yaml : 0 erreur(s), 1 avertissement(s), 1 info(s)" in result.stdout
     assert "surcharge     n02 (hors points)" in result.stdout
     assert "surcharge     n03 (point déclaré)" in result.stdout
     assert "[undeclared_override]" in result.stdout
+    assert "[missing_metric]" in result.stdout
 
 
 def test_check_variant_without_its_canonical():

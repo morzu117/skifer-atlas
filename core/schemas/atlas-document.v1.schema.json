@@ -138,7 +138,7 @@
       "additionalProperties": false,
       "properties": {
         "key": {
-          "pattern": "^[a-z0-9][a-z0-9-]{1,63}$",
+          "pattern": "(^[a-z0-9][a-z0-9-]{1,63}$)|(^[A-Za-z_][A-Za-z0-9_]*$)",
           "title": "Key",
           "type": "string"
         },
@@ -160,6 +160,34 @@
         "key"
       ],
       "title": "CalendarRef",
+      "type": "object"
+    },
+    "Completeness": {
+      "additionalProperties": false,
+      "properties": {
+        "rows_per_entity_period": {
+          "minimum": 1,
+          "title": "Rows Per Entity Period",
+          "type": "integer"
+        },
+        "threshold": {
+          "exclusiveMinimum": 0,
+          "maximum": 1,
+          "title": "Threshold",
+          "type": "number"
+        },
+        "delay": {
+          "pattern": "^P(\\d+D(T\\d+H)?|T\\d+H)$",
+          "title": "Delay",
+          "type": "string"
+        }
+      },
+      "required": [
+        "rows_per_entity_period",
+        "threshold",
+        "delay"
+      ],
+      "title": "Completeness",
       "type": "object"
     },
     "Compute": {
@@ -442,6 +470,35 @@
         "to"
       ],
       "title": "ConvertTimezone",
+      "type": "object"
+    },
+    "CurrencyConversion": {
+      "additionalProperties": false,
+      "properties": {
+        "to": {
+          "pattern": "^[A-Z]{3}$",
+          "title": "To",
+          "type": "string"
+        },
+        "rate_relation": {
+          "title": "Rate Relation",
+          "type": "string"
+        },
+        "rate_date": {
+          "enum": [
+            "period_end",
+            "transaction_date"
+          ],
+          "title": "Rate Date",
+          "type": "string"
+        }
+      },
+      "required": [
+        "to",
+        "rate_relation",
+        "rate_date"
+      ],
+      "title": "CurrencyConversion",
       "type": "object"
     },
     "DataProduct": {
@@ -1178,6 +1235,21 @@
         "semantics": {
           "$ref": "#/$defs/Semantics"
         },
+        "entity_column": {
+          "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+          "title": "Entity Column",
+          "type": "string"
+        },
+        "metrics": {
+          "items": {
+            "$ref": "#/$defs/KpiMetric"
+          },
+          "title": "Metrics",
+          "type": "array"
+        },
+        "completeness": {
+          "$ref": "#/$defs/Completeness"
+        },
         "variation_points": {
           "anyOf": [
             {
@@ -1244,6 +1316,84 @@
         "graph"
       ],
       "title": "KpiDocument",
+      "type": "object"
+    },
+    "KpiMetric": {
+      "additionalProperties": false,
+      "else": {
+        "not": {
+          "required": [
+            "non_additive_dimensions"
+          ]
+        }
+      },
+      "if": {
+        "properties": {
+          "additivity": {
+            "const": "semi_additive"
+          }
+        }
+      },
+      "properties": {
+        "name": {
+          "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+          "title": "Name",
+          "type": "string"
+        },
+        "unit": {
+          "enum": [
+            "currency",
+            "count",
+            "ratio",
+            "quantity"
+          ],
+          "title": "Unit",
+          "type": "string"
+        },
+        "additivity": {
+          "enum": [
+            "additive",
+            "semi_additive",
+            "non_additive"
+          ],
+          "title": "Additivity",
+          "type": "string"
+        },
+        "non_additive_dimensions": {
+          "items": {
+            "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Non Additive Dimensions",
+          "type": "array",
+          "uniqueItems": true
+        },
+        "multi_entity": {
+          "enum": [
+            "combine_results",
+            "union_rows"
+          ],
+          "title": "Multi Entity",
+          "type": "string"
+        },
+        "currency_conversion": {
+          "$ref": "#/$defs/CurrencyConversion",
+          "title": "Currency Conversion"
+        }
+      },
+      "required": [
+        "name",
+        "unit",
+        "additivity",
+        "multi_entity"
+      ],
+      "then": {
+        "required": [
+          "non_additive_dimensions"
+        ]
+      },
+      "title": "KpiMetric",
       "type": "object"
     },
     "KpiRef": {

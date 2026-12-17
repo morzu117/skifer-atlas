@@ -1,6 +1,7 @@
 """Retrait d'entités et conservation du YAML (plan 0045)."""
 
 import copy
+import re
 
 import pytest
 from test_admin import ADMIN, as_, atlas_env, client, joined, remote
@@ -233,11 +234,11 @@ def test_admin_multiline_entity_preserves_bytes(client, joined, as_, operation, 
     original = path.read_bytes().replace(b"\r\n", b"\n")
     block = (b"  - id: nordis-it\n    label: Nordis Italie\n"
              b"    perimeter:\n      - entite:equals:IT\n")
-    old_list = b"entities: [nordis-fr, nordis-de, nordis-es]\n"
+    old_list = rb"(?m)^entities:.*(?:\n  - .*)*\n"
     prefix = b"entities:\n  - nordis-fr\n  - nordis-de\n"
     suffix = b"  - nordis-es\n  - nordis-uk\n"
     new_list = prefix + (suffix + block if object_last else block + suffix)
-    before = original.replace(old_list, new_list)
+    before = re.sub(old_list, new_list, original)
     assert before != original
     path.write_bytes(before.replace(b"\n", newline))
     commit_all(work, "Entité en bloc")
