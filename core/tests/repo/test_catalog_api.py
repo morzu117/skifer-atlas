@@ -602,6 +602,7 @@ def test_auto_sync_workspace_removed_during_request(client, joined, monkeypatch)
 @pytest.mark.parametrize("route", ["/admin", "/editor/documents/revenu-net"])
 def test_workspace_removed_while_reading_tag(client, joined, monkeypatch, route):
     from skifer_atlas.repo import versions
+    from skifer_atlas.workspaces import load_registry, save_registry
 
     if route == "/admin":
         # L'analyse des usages doit lire une version antérieure de Revenu net.
@@ -610,8 +611,12 @@ def test_workspace_removed_while_reading_tag(client, joined, monkeypatch, route)
     show = versions.show
 
     def remove_before_show(repo, revision, path):
-        response = client.delete(WS)
-        assert response.status_code == 200
+        # Retrait direct (registre puis clone), comme un autre processus : un DELETE imbriqué
+        # attendrait le verrou de l'espace tenu par la requête en cours (503 sous Linux).
+        registry = load_registry()
+        registry.workspaces = []
+        save_registry(registry)
+        remove_tree(repo_dir("groupe-nordis").parent)
         return show(repo, revision, path)
 
     monkeypatch.setattr(versions, "show", remove_before_show)
