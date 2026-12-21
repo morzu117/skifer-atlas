@@ -241,3 +241,42 @@ def test_selected_rank_becomes_keep_rank(nordis, tmp_path):
     assert read(out / model["pipeline"])["keep_rank"] == {
         "partition_by": ["entite"], "order_by": [["date_facture", "desc"]],
         "tiebreak": [["facture_id", "asc"]], "k": 2}
+
+
+@pytest.mark.parametrize(("expr", "expected"), [
+    ("COALESCE(montant, 0)", ["montant", "net", ["nvl:0"]]),
+    ("COALESCE(montant, secours)", None),
+    ("COALESCE(montant, secours, 0)", None),
+])
+def test_coalesce_translates_only_a_single_literal_fallback(expr, expected):
+    # nvl: ne porte qu'un littéral : un repli sur une colonne changerait le sens du KPI.
+    from types import SimpleNamespace
+
+    from skifer_atlas.export_pipeline import column_spec
+
+    node = SimpleNamespace(id="n09", column="net", expr=expr)
+    if expected is None:
+        with pytest.raises(ValueError, match="COALESCE"):
+            column_spec(node, ["montant"])
+    else:
+        assert column_spec(node, ["montant"]) == expected
+
+
+def test_rank_filter_other_than_equality_never_becomes_keep_rank(nordis, tmp_path, capsys):
+    # keep_rank garde exactement le rang k : `pos <= 2` n'a pas de traduction fidèle.
+    # Le modèle Atlas le refuse dès le chargement, avant le gabarit et l'émetteur.
+    path = nordis / "kpis/revenu-net.yaml"
+    doc = read(path)
+    output = doc["graph"]["nodes"][-1]
+    rank = {"id": "n08", "type": "compute", "inputs": output["inputs"], "column": "pos",
+            "expr": "ROW_NUMBER() OVER (PARTITION BY entite ORDER BY date_facture DESC, facture_id ASC)"}
+    selected = {"id": "n09", "type": "filter", "inputs": ["n08"], "condition": "pos:less_than_equal:2",
+                "nulls": "drop"}
+    output["inputs"] = ["n09"]
+    doc["graph"]["nodes"].extend([rank, selected])
+    path.write_text(yaml.safe_dump(doc))
+    commit_all(nordis, "Deux dernières factures")
+    out = tmp_path / "rank"
+    assert main(["export", "revenu-net", "--target", "databricks", "--out", str(out)]) == 1
+    assert "forbidden_function" in capsys.readouterr().err
+    assert not out.exists()

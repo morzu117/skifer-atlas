@@ -94,7 +94,11 @@ def column_spec(node, columns):
     elif isinstance(tree, exp.Cast):
         op = "cast:" + tree.to.sql(dialect="spark").lower()
     elif isinstance(tree, exp.Coalesce):
-        op = "nvl:" + literal_op(tree.expressions[0]).removeprefix("lit:")
+        fallback = literal_op(tree.expressions[0]) if len(tree.expressions) == 1 else ""
+        if not fallback.startswith("lit:"):
+            # nvl: ne porte qu'un littéral : un repli sur une colonne changerait le sens.
+            raise ValueError(f"{node.id} : COALESCE hors traduction fermée (un seul repli littéral).")
+        op = "nvl:" + fallback.removeprefix("lit:")
     elif isinstance(tree, exp.Substring):
         op = f"substring:{tree.args['start'].this},{tree.args['length'].this}"
     else:
