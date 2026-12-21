@@ -4,6 +4,8 @@ Cœur Python du module Skifer Atlas et API locale servie en sidecar de l'applica
 
 Depuis la racine, `python scripts/mesure_rang_k.py <dossier>` mesure la dépendance à une ligne de rang k par entité et produit un tableau agrégé.
 
+Le [guide du tableau des causes](../docs/guides/mesure-gabarit.md) décrit la mesure complémentaire du gabarit sur des pages privées.
+
 ## CLI `atlas`
 
 ```sh

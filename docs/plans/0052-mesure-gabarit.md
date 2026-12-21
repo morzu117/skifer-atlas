@@ -39,3 +39,37 @@ Tests unitaires sur graphes synthétiques et tests CLI dans un dossier temporair
 ## Estimation
 
 M. La difficulté porte sur la provenance des mesures et la distinction entre un rang produit et une ligne réellement sélectionnée.
+
+## Mise en œuvre
+
+Le [guide de mesure locale](../guides/mesure-gabarit.md) décrit les deux formats et la restitution privée. La grammaire fermée fonctionne aussi sans SQLGlot. L'ordre Atlas `rows_first` et la graphie `row_first` du brief alimentent la même cause. Les résultats d'un KPI référencé servent à identifier ses mesures par produit et version. Le référent est compté comme un document indépendant.
+
+La comparaison des constantes au catalogue du moteur à `d62e93c` retrouve 33 opérateurs de filtre, 21 opérations de colonne et 20 fonctions ou graphies d'agrégation, alias compris. La mesure conserve les restrictions Atlas sur `first`, `last` et l'arrondi dans un calcul.
+
+### Espace de démonstration
+
+Le sous-dossier `kpis/` donne à lui seul quatre documents lus et quatre dans le gabarit. Le tableau ci-dessous couvre aussi le concept et les trois variantes.
+
+Commande depuis la racine : `core/.venv/bin/python scripts/mesure_gabarit.py examples/espace-nordis/`.
+
+Version 1.0 · Vocabulaire 2026-12-21 (op_catalog d62e93c, causes v1) · SQLGlot présent
+
+Cible : commune aux sources de chaque document
+
+Lus 8 · Ignorés 5 · Illisibles 0
+
+| Documents | Graphe résolu | Variante sans canonique |
+|---|---:|---:|
+| Dans le gabarit | 8 | 0 |
+| Hors gabarit | 0 | 0 |
+| Nœuds hors sortie | 0 | 0 |
+| Nœud hors vocabulaire | 0 | 0 |
+| Expression hors catalogue | 0 | 0 |
+| Métrique lignes d’abord | 0 | 0 |
+| Fenêtre hors rang k | 0 | 0 |
+| Rang sans départage | 0 | 0 |
+| Jointure sans clés d’égalité | 0 | 0 |
+| Opérateur de filtre hors catalogue | 0 | 0 |
+| Plateforme différente | 0 | 0 |
+| SQL libre | 0 | 0 |
+| Combinaisons observées | Aucune | Aucune |
