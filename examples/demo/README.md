@@ -128,13 +128,13 @@ uv run --project ../../core skifer atlas check-export "$dossier"
 uv run --project ../../core skifer semantic validate --schema "$dossier/models/revenu_net.yaml"
 ```
 
-Dans `export.yaml`, les entités attendues sont `FR`, `DE` et `AT`. La vue décrit le
-calcul canonique, au grain mois fiscal et entité. L’Espagne utilise une déclinaison
+Dans `export.yaml`, les entités attendues sont `FR`, `DE` et `AT`. Le pipeline `bridge.yaml` groupe le
+revenu net par mois fiscal et par entité. L’option `--construction view` produit la vue de comparaison. L’Espagne utilise une déclinaison
 Snowflake dans la comparaison de la démo.
 
 ### Relire la publication certifiée
 
-Sur le miroir DuckDB de la recette moteur, conserver le fichier de publication et se placer dans l’espace Git qui a fourni l’export. Le pont est exporté avec `--schema main`, puis publié dans `reports.revenu_net`.
+Sur le miroir DuckDB de la recette moteur, conserver le fichier de publication et se placer dans l’espace Git qui a fourni l’export. Le pont de cette recette historique est exporté avec `--construction view --schema main`, puis publié dans `reports.revenu_net`.
 
 ```sh
 atlas certificate check revenu-net --table reports.revenu_net --schema main --duckdb "$PUBLICATION_DUCKDB"

@@ -85,18 +85,23 @@ Les deux commandes et `atlas run` utilisent le même dossier `calendars/` ou cel
 Depuis le dossier contenant `atlas.yaml`, exécuter la commande sur un arbre Git propre.
 
 ```sh
-atlas export <kpi-id> --target <duckdb|databricks|snowflake|fabric> --out <dossier> [--schema main] [--entities id1,id2]
+atlas export <kpi-id> --target <duckdb|databricks|snowflake|fabric> --out <dossier> [--schema main] [--entities id1,id2] [--variant entité] [--construction view|pipeline]
 ```
 
-`--out` désigne un dossier vide ou à créer. La vue `<schema>.atlas_<kpi>`
-filtre les valeurs d’entité avant de grouper les lignes. Le manifeste énumère par
+`--out` désigne un dossier vide ou à créer. Le modèle lit la relation `<schema>.atlas_<kpi>`. Le manifeste énumère par
 défaut toutes les entités de l’espace, dans leur ordre de déclaration.
 `--entities` sélectionne leurs identifiants dans `atlas.yaml`. Chaque périmètre
 doit porter une condition `equals` ou `in` sur la colonne `entity_column` du KPI.
 
-Le dossier contient la définition canonique, son calendrier, la vue SQL, le modèle
-sémantique, le pont et `export.yaml`. Atlas contrôle ces fichiers avec le moteur
-avant de rendre le dossier disponible. Le code de sortie vaut 0 pour un export
+Un KPI du gabarit produit un pipeline strict dans `bridge.yaml`. Publier d’abord les
+éventuelles préparations citées dans `tables`, dans le schéma choisi, sous le nom de
+leur fichier sans extension. Une source `depends_on` exige le produit et la version
+indiqués. Un KPI hors gabarit suit le chemin vue avec la cause affichée.
+`--construction pipeline` exige le gabarit et `--construction view` demande la vue historique.
+
+Le dossier livre aussi les définitions, le modèle sémantique, les calendriers nommés
+et le manifeste `export.yaml`. Le calendrier civil est intégré au moteur. Atlas contrôle
+les fichiers avant de rendre le dossier disponible. Le code de sortie vaut 0 pour un export
 écrit, 1 pour un refus et 2 pour une erreur d’usage.
 
 ### Contrôler une table publiée

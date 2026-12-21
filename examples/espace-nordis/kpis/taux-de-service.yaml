@@ -11,6 +11,12 @@ synonyms: [OTIF, service level]
 semantics:
   calendar: {key: civil}
   timezone: Europe/Paris
+entity_column: entite
+metrics:
+  - {name: lignes_ok, unit: count, additivity: additive, multi_entity: union_rows}
+  - {name: lignes, unit: count, additivity: additive, multi_entity: union_rows}
+  - {name: taux_de_service, unit: ratio, additivity: non_additive, multi_entity: union_rows}
+completeness: {rows_per_entity_period: 1, threshold: 1.0, delay: P3D}
 graph:
   nodes:
     - id: n01

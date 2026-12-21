@@ -51,8 +51,44 @@ Recettes CLI des quatre dossiers, publication et requête DuckDB, comparaison de
 
 ## Dépendances
 
-Plans Atlas 0049, 0051 et 0052, moteur 51.12 et 51.13 A. La recette civile dépend de 51.13 A′, dont le ré-épinglage appartient à l'orchestrateur.
+Plans Atlas 0049, 0051 et 0052, moteur 51.12 et 51.13 A. La recette civile dépend de 51.13 A′.
 
 ## Estimation
 
 L. Les agrégations de branche et l'ordre des opérations doivent être conservés lors du passage du graphe Atlas aux étapes du pipeline.
+
+## Mise en œuvre
+
+Le sélecteur appelle la mesure de 0052 sur le graphe résolu. Le wheel embarque le même fichier que le script autonome. Un refus de chargement, de compilation stricte ou de vérification du contrat interrompt la remise du dossier. La commande de contrôle des anciens certificats continue à demander explicitement une vue, comme dans 0050.
+
+L’[ADR 0099](../decisions/0099-preparations-du-pipeline-exporte.md) fixe le rôle des préparations. Les KPI référencés fournissent leurs colonnes physiques au moyen de `tables[].depends_on`. Le modèle calcule les expressions dérivées sur les composantes. Pour Marge brute et Panier moyen, l’agrégation des coûts ou des commandes précède la jointure avec `<schéma>.atlas_revenu_net`. Comme dans la recette du moteur, le projet consommateur publie d’abord la préparation. Son fichier porte le nom de sa relation dans le schéma choisi, par exemple `prep_atlas_marge_brute__n04.yaml`. Pour plusieurs préparations, les relations d’entrée dans `tables` donnent l’ordre de publication. Le manifeste inventorie chaque fichier avec son rôle et son empreinte. Atlas valide leur compilation pour la cible.
+
+Le périmètre d’une déclinaison devient un filtre de table sur chaque rattachement physique. La sélection des entités d’un canonique s’applique à l’entrée de l’agrégation finale, ou après la sélection de rang lorsque déplacer le filtre changerait le classement. Le champ `scope.application` garde la valeur `view_before_aggregation` imposée par le schéma v1. Le rang sélectionné utilise la dernière paire du tri déclaré comme départage. Le dédoublonnage conserve aussi le placement Atlas des valeurs nulles et le départage sur les colonnes restantes. L’union utilise une jointure externe complète sur deux marqueurs constants distincts puis une projection des colonnes alignées. Le mode distinct regroupe ensuite toutes les colonnes alignées. La recette DuckDB obtient 14 en mode all et 7 en mode distinct à partir de deux observations identiques de montant 7.
+
+### Déclarations illustratives Nordis
+
+Décision du propriétaire du 21 décembre 2026. Marge brute, Panier moyen et Taux de service déclarent chacun `entity_column: entite`, une ligne par entité et par mois, un seuil de 1 et un délai P3D. Le mois est fiscal pour les deux premiers et civil pour le dernier. Chaque métrique déclare explicitement `multi_entity: union_rows`.
+
+| KPI | Composantes, unité et additivité | Formule et unité |
+|---|---|---|
+| Marge brute | revenu_net et cout_ventes, sommes monétaires en EUR, additives | marge_brute, EUR |
+| Panier moyen | revenu_net, somme additive en EUR, et nb_commandes, compte distinct non additif | panier_moyen, EUR |
+| Taux de service | lignes_ok et lignes, comptes de lignes additifs | taux_de_service, ratio |
+
+Dans les définitions Atlas, les trois résultats dérivés portent la déclaration prudente `non_additive`. Le manifeste v1 exige `expr` pour ces métriques et réserve `additivity` aux composantes selon R16. Le modèle livre la formule inchangée et son type `derived`. La recette ne complète aucune définition à l’exécution.
+
+### Recettes sur le moteur épinglé
+
+Atlas épingle Skifer à `c363005337ee6b74a9e68e3e9402576240939921` et le connecteur DuckDB de développement à `c86de9ef`. Les quatre exports passent `skifer atlas check-export` et `skifer semantic validate --schema` sur leur cible déclarée. Taux de service utilise le calendrier civil sans fichier ni version. En vue forcée, la référence `contrat-moteur.expected` conserve ses octets après la normalisation historique du seul SHA de l’espace.
+
+Sur DuckDB, `publish_certified` promeut le pipeline Revenu net à l’état `PROMOTED`. Le moteur reconnaît la projection de la date comptable vérifiée DATE comme `cast:date_identity`. La requête du modèle avec le registre de certification et la lecture de la vue forcée donnent les mêmes cellules.
+
+| Mois fiscal | Entité | Modèle après publication certifiée | Vue forcée |
+|---|---|---:|---:|
+| 2026-01-01 | ES | 70 | 70 |
+| 2026-01-01 | FR | 140 | 140 |
+| 2026-02-01 | FR | 35 | 35 |
+
+La facture du 31 janvier est rattachée au 1er février par sa date comptable. Le filtre de statut et le périmètre excluent respectivement une facture annulée et une entité étrangère.
+
+La spec PyInstaller inclut explicitement `mesure_gabarit` dans les `hiddenimports`. L’autotest du sidecar importe ce module au démarrage de son diagnostic, ce qui vérifie sa disponibilité dans le binaire distribué. Le test de fumée du binaire macOS arm64 construit depuis cette spec passe, y compris l’appel à `/api/_selftest`.

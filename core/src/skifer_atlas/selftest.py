@@ -38,6 +38,7 @@ DYNAMIC_MODULES = (
     "truststore",
     "duckdb",
     "skifer_atlas.compare.rest_runner",
+    "mesure_gabarit",  # Sélection du chemin d’export (0053).
     "skifer_atlas.connectors.bigquery",
     "skifer_atlas.connectors.fabric",
     "OpenSSL.SSL",
@@ -45,6 +46,7 @@ DYNAMIC_MODULES = (
     "snowflake.connector",  # importé à la première connexion (plan 0018)
     "snowflake.connector.constants",
     "cryptography.hazmat.primitives.serialization",
+    "skifer.core.schema_loader",  # Chargement strict du YAML avec ses calendriers (0053).
     "skifer.core.ir",
     "skifer.core.sql_compiler",  # Capacités du pipeline réellement livré (0053).
     "skifer.semantic.json_schema",  # Schéma publié du modèle livré par Atlas.

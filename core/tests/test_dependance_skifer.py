@@ -16,6 +16,7 @@ from skifer_atlas.selftest import DYNAMIC_MODULES
 SRC = Path(__file__).resolve().parents[1] / "src" / "skifer_atlas"
 EXPECTED = {
     "skifer.core.op_catalog", "skifer.analyzer.frontends",
+    "skifer.core.schema_loader",  # Chargement strict du YAML avec ses calendriers (0053).
     "skifer.core.ir",
     "skifer.core.sql_compiler",  # Capacités du pipeline réellement livré (0053).
     "skifer.semantic.json_schema",  # Schéma publié du modèle livré par Atlas.

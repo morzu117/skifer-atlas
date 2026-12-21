@@ -251,3 +251,5 @@ En `julien.h`, seul référent de l'espace : Administration n'apparaît que pour
 L’export pour Skifer utilise le KPI canonique Databricks et les périmètres
 `nordis-fr,nordis-de`. Les commandes de génération et de vérification figurent
 dans le [guide de la démo](../demo/README.md#exporter-revenu-net-pour-skifer).
+
+Les déclarations de complétude, d’additivité et de calcul multi-entités sont illustratives. Chaque KPI attend une ligne par entité et par mois, au seuil de 100 % avec un délai de trois jours. Chaque métrique, composantes comprises, conserve les entités séparées (`union_rows`). Le nombre de commandes distinctes et les résultats des formules dérivées sont déclarés non additifs.

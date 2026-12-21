@@ -30,7 +30,7 @@ def verdict(status, reason):
 def _reference(root, kpi, target, schema, entities):
     with tempfile.TemporaryDirectory() as scratch:
         out = Path(scratch) / "export"
-        export_kpi(root, kpi, target, out, schema, entities)
+        export_kpi(root, kpi, target, out, schema, entities, construction="view")
         manifest = yaml.safe_load((out / "export.yaml").read_bytes())
         view = (out / manifest["models"][0]["view"]).read_text(encoding="utf-8")
     # Exécuter uniquement le SELECT produit par Atlas, sous les droits du lecteur.

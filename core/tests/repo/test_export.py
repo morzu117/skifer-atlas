@@ -41,7 +41,7 @@ def workspace(tmp_path, monkeypatch, atlas_env):  # noqa: F811
 
 
 def export(out, *args, target="duckdb"):
-    return main(["export", "revenu-net", "--target", target, "--out", str(out), *args])
+    return main(["export", "revenu-net", "--construction", "view", "--target", target, "--out", str(out), *args])
 
 
 def verify(out):
@@ -91,7 +91,7 @@ def test_referenced_definition_bytes_and_distinct_paths(workspace, tmp_path, his
     root = write_kpi("ventes-v1", ("ventes", 1))
     commit_all(workspace, "ventes-v1 référence ventes v1")
     out = tmp_path / "export"
-    args = ["export", "ventes-v1", "--target", "duckdb", "--out"]
+    args = ["export", "ventes-v1", "--construction", "view", "--target", "duckdb", "--out"]
     assert main([*args, str(out)]) == 0
     manifest = verify(out)
     expected = []

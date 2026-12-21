@@ -15,6 +15,7 @@ import difflib
 from dataclasses import dataclass
 from typing import Any
 
+import mesure_gabarit as gabarit
 import sqlglot
 
 from .errors import Issue
@@ -166,7 +167,15 @@ class _Propagation:
         return out
 
     def _compute(self, node: Any, schema: Schema) -> Schema:
-        inferred = self.expression(node.expr, schema, node.id, "expr")
+        if gabarit.RANK.fullmatch(node.expr.strip()) and gabarit.rank_cause(
+            node.model_dump(mode="json"),
+            [self.view.by_id[key].model_dump(mode="json") for key in self.view.consumers[node.id]],
+        ) is None:
+            for name in referenced_columns(parse_sql(node.expr)):
+                self.need(schema, name, node.id, "expr")
+            inferred = "integer"
+        else:
+            inferred = self.expression(node.expr, schema, node.id, "expr")
         out = dict(schema)
         out[node.column] = Column(node.column, node.column_type or inferred)
         return out
