@@ -152,13 +152,15 @@ def test_cli_standalone_privacy(tmp_path):
         run = subprocess.run(cmd, check=True, env=env, capture_output=True, text=True)
         assert not run.stderr
         assert "secret" not in run.stdout
-        assert str(tmp_path) not in run.stdout
+        # Un chemin Windows est échappé en JSON : chercher aussi cette forme.
+        assert not any(form in run.stdout for form in (str(tmp_path), json.dumps(str(tmp_path))[1:-1]))
         if fmt == "json":
             result = json.loads(run.stdout)
             assert result["SQLGlot"] == "absent"
             assert result["Mesure"]["Graphe résolu"]["Causes"][m.PLATFORM] == 1
         local = subprocess.check_output([*cmd, "--details"], env=env, text=True)
-        assert str(tmp_path / "secret-file.yaml") in local
+        secret = str(tmp_path / "secret-file.yaml")
+        assert (json.dumps(secret)[1:-1] if fmt == "json" else secret) in local
 
 
 def test_reference_exposes_only_projected_measures(tmp_path):

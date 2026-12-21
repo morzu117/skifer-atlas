@@ -512,10 +512,10 @@ def test_variant_views_match_compare(tmp_path, monkeypatch, capsys, atlas_env): 
     for src, table in [("nordis-de/gold.finance.fact_facturation", "fact_facturation"),
                        ("nordis-es/gold.finance.dim_date", "dim_date"),
                        ("nordis-es/FINANZAS.PUBLIC.FACTURAS", "facturas")]:
-        rows = (original / f"{src}.csv").read_text().splitlines()
+        rows = (original / f"{src}.csv").read_text(encoding="utf-8").splitlines()
         if table != "dim_date":
             rows.append(rows[1].replace(",ES,", ",ZZ,").replace(",DE,", ",ZZ,"))
-        (data / f"main.{table}.csv").write_text("\n".join(rows) + "\n")
+        (data / f"main.{table}.csv").write_text("\n".join(rows) + "\n", encoding="utf-8")
 
     assert main(["compare", ".", "revenu-net", "--variants", "nordis-de,nordis-es",
                  "--by", "mois_fiscal,entite", "--duckdb-data", str(data), "--format", "json"]) == 2
@@ -542,7 +542,7 @@ def test_variant_views_match_compare(tmp_path, monkeypatch, capsys, atlas_env): 
             assert read(out / definitions[model["kpi"]]["path"])["data_product"]["id"] == model["kpi"]
             variant = Path("variants/revenu-net") / f"{entity}.yaml"
             assert (out / variant).read_bytes() == variant.read_bytes()
-            sql = (out / model["view"]).read_text()
+            sql = (out / model["view"]).read_text(encoding="utf-8")
             first = next(cte for cte in sqlglot.parse_one(sql, dialect="duckdb").find_all(sqlglot.exp.CTE)
                          if cte.alias == "n01")
             predicate = first.this.args["where"]

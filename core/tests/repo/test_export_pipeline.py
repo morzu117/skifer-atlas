@@ -17,7 +17,7 @@ from skifer.semantic.resolver import SemanticQuery
 from skifer.semantic.semantic import SemanticEngine
 from skifer_duckdb import DuckDBConnector
 from skifer_duckdb.certified_publication import DuckDBCertifiedPublisher
-from workspace_helpers import commit_all, git
+from workspace_helpers import atlas_env, commit_all, git  # noqa: F401
 
 from skifer_atlas.cli import main
 
@@ -25,7 +25,7 @@ DEMO = Path(__file__).resolve().parents[3] / "examples/espace-nordis"
 
 
 @pytest.fixture
-def nordis(tmp_path, monkeypatch):
+def nordis(tmp_path, monkeypatch, atlas_env):  # noqa: F811
     folder = tmp_path / "nordis"
     shutil.copytree(DEMO, folder)
     git(folder, "init", "-q")
@@ -110,7 +110,7 @@ def test_revenue_matches_view(nordis, tmp_path, publication):
             INSERT INTO dim_date VALUES ('2026-01-15','2026-01-15'), ('2026-01-31','2026-02-01');
             CREATE SCHEMA temoin;
         """)
-        con.execute((view / other["view"]).read_text())
+        con.execute((view / other["view"]).read_text(encoding="utf-8"))
         expected = sorted(con.sql("SELECT * FROM temoin.atlas_revenu_net").fetchall())
         assert expected == [(date(2026, 1, 1), "ES", 70), (date(2026, 1, 1), "FR", 140),
                             (date(2026, 2, 1), "FR", 35)]

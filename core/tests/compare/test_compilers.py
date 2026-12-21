@@ -64,7 +64,7 @@ def test_cli_mutation(compiler_space, monkeypatch, capsys, tmp_path):
 
 def test_duplicate_blocks_kpi(compiler_space, tmp_path, monkeypatch):
     root, data = compiler_space("duckdb")
-    with (data / "main.dim_date.csv").open("a") as out:
+    with (data / "main.dim_date.csv").open("a", encoding="utf-8") as out:
         out.write("2025-10-15,2025-10-15\n")
     execute = compilers._query_local
     queries = []
