@@ -40,6 +40,7 @@ class State:
         self.rows = 3  # lignes rendues par une requête autre que SELECT 1
         self.chunk_size = 2
         self.hold = False  # une requête autre que SELECT 1 reste « RUNNING » tant que c'est vrai
+        self.query_result = None  # réponse spécifique à une recette de KPI
         self.seen_sql: list[str] = []
         self.token_requests: list[dict] = []
 
@@ -209,6 +210,8 @@ def _handler(state: State, base: list[str]):
             if sql == "SELECT 1 AS ok":
                 columns = [{"name": "ok", "type_name": "INT", "position": 0}]
                 data = [["1"]]
+            elif state.query_result is not None:
+                columns, data = state.query_result(sql)
             else:
                 columns = [{"name": "mois", "type_name": "DATE", "position": 0},
                            {"name": "ca", "type_name": "DECIMAL", "position": 1}]

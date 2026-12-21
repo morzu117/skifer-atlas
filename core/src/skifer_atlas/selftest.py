@@ -53,6 +53,7 @@ DYNAMIC_MODULES = (
     "skifer.semantic.validator",  # Cohérence des dimensions et des métriques du modèle.
     "skifer.observability",
     "skifer.observability.certification",
+    "skifer.semantic",  # API publique compile_export (0054).
     "skifer.semantic.atlas_manifest",
     "skifer.semantic.atlas_export",  # Vérification du manifeste avant publication locale.
     "skifer.core.op_catalog",

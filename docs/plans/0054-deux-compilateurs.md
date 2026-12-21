@@ -42,3 +42,29 @@ Recette CLI et API, intégration DuckDB et connecteur Fabric simulé en CI. Sond
 ## Estimation
 
 M. Les principaux cas limites sont les mesures dérivées, les clés de cellule et le respect du périmètre entre les deux exécutions.
+
+## Mise en œuvre
+
+Le parcours d’un seul KPI passe par les points d’entrée de comparaison existants. La commande affiche les cellules et les versions. Le format JSON expose les mêmes champs que l’API. Un écart hors tolérance donne le code 2, un refus le code 1, une exécution réussie le code 0.
+
+```sh
+atlas compare nordis revenu-net --point dbx-fr
+atlas compare nordis revenu-net --variant nordis-de --point dbx-de --schema finance
+atlas compare ./espace revenu-net --duckdb-data ./fixtures --db ./atlas.duckdb --format json
+atlas compare ./espace revenu-net --duckdb ./publication.duckdb --db ./atlas.duckdb
+atlas compare nordis revenu-net --result IDENTIFIANT
+```
+
+Le POST sur `/api/workspaces/{ws}/comparisons` accepte par exemple `{"kpi_id":"revenu-net","point":"dbx-fr"}` et rend le résultat enregistré (201). Sans point, le serveur utilise les données de `ATLAS_COMPARE_DATA` si elles sont configurées. Le GET sur `/api/workspaces/{ws}/comparisons/compilers/{identifiant}` recalcule `needs_rerun` pour les deux versions installées. L’appel avec `variants` conserve le job 202 de 0009. L’[ADR 0100](../decisions/0100-comparaison-du-kpi-exporte.md) décrit le grain, le stockage et la lecture des valeurs. Le guide 10.5 couvre la comparaison entre définitions. Les surfaces livrées pour les compilateurs sont l’API et la CLI.
+
+En CI, le KPI Revenu net de Nordis et les fixtures de compilation donnent 100 en octobre pour FR, 100 et 190 en novembre pour DE et FR, 180 en décembre et 50 en janvier pour DE. La mutation ajoute 10 au seul résultat Skifer. Le doublon de date arrête le parcours après la première requête. Le faux DB-API Fabric reçoit le pré-contrôle puis le KPI du moteur. Le faux serveur HTTP Databricks reçoit aussi le SQL Atlas, via l’accès OAuth du lecteur. Les tests simulent séparément un changement de version de Skifer et de SQLGlot.
+
+La sonde Fabric utilise le même Revenu net et les mêmes lignes sur les deux moteurs. Après chargement des trois variables de 0046 dans son environnement, le propriétaire peut la lancer depuis la racine Atlas.
+
+```sh
+cd core && uv run pytest -q -p no:cacheprovider -m fabric tests/test_fabric_real.py::test_pipeline_revenu_net_moteur
+```
+
+### Écart observé sur Taux de service
+
+Sur trois livraisons illustratives en janvier 2026 (deux FR, une ZZ), les deux SQL donnent FR = 1 ligne à temps sur 2 et un taux de 0,5. Pour ZZ, absent des entités déclarées, Atlas renvoie les deux comptages à 1 et le taux à 1. Le moteur ne rend aucune cellule ZZ. Dans le compilateur Atlas gelé, la restriction `entity_values` est appliquée lorsque l’agrégat est la sortie du graphe. Ce KPI se termine par un `metric_op`. La recette conserve les trois cellules ZZ avec leur valeur Atlas, `missing: skifer` et `within_tolerance: false`.

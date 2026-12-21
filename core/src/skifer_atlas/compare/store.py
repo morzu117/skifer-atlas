@@ -127,6 +127,33 @@ def _records(cursor: duckdb.DuckDBPyConnection) -> list[dict]:
     return [dict(zip(columns, row, strict=True)) for row in cursor.fetchall()]
 
 
+def _compiler_table(connection) -> str:
+    # Qualifier le catalogue : une base nommée results.duckdb reste utilisable.
+    catalog = connection.execute("SELECT current_database()").fetchone()[0]
+    return '"' + catalog.replace('"', '""') + '".results.compiler_comparisons'
+
+
+def save_compiler_result(db: Path, identifier: str, payload: str) -> None:
+    db.parent.mkdir(parents=True, exist_ok=True)
+    with _lock, open_db(db) as connection:
+        table = _compiler_table(connection)
+        connection.begin()
+        connection.execute("CREATE SCHEMA IF NOT EXISTS results")
+        connection.execute(f"CREATE TABLE IF NOT EXISTS {table} (id VARCHAR PRIMARY KEY, payload VARCHAR NOT NULL)")
+        connection.execute(f"INSERT INTO {table} VALUES (?, ?)", [identifier, payload])
+        connection.commit()
+
+
+def compiler_result(db: Path, identifier: str) -> dict | None:
+    if not db.exists():
+        return None
+    with open_db(db) as connection:
+        if not _stored(connection, "compiler_comparisons"):
+            return None
+        row = connection.execute(f"SELECT payload FROM {_compiler_table(connection)} WHERE id = ?", [identifier]).fetchone()
+    return json.loads(row[0]) if row else None
+
+
 def create(db: Path, account: str | None, kpi_id: str, kpi_version: int, scope: dict,
            tolerance: float, data_source: str | None = None) -> int:
     with _lock:

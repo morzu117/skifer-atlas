@@ -126,7 +126,11 @@ class DatabricksConnector:
         rows: list[tuple] = []
         chunk = reply.get("result") or {}
         while True:
-            for raw in chunk.get("data_array") or []:
+            data = chunk.get("data_array") or []
+            if len(rows) + len(data) > max_rows:
+                self._cancel(statement)
+                raise RepoError("result_too_large", f"Le résultat dépasse {max_rows} lignes.")
+            for raw in data:
                 if not isinstance(raw, (list, tuple)) or len(raw) != len(kinds):
                     raise RepoError("query_failed", "Ligne incomplète dans la réponse "
                                     "Databricks.")
@@ -135,6 +139,8 @@ class DatabricksConnector:
             if not following:
                 break
             chunk = self._call("GET", following)
+        if "total_row_count" in manifest and len(rows) != total:
+            raise RepoError("query_failed", "Le nombre de lignes reçues diffère du total annoncé par Databricks.")
         return QueryResult([c["name"] for c in columns], kinds, rows)
 
     def _cancel(self, statement: str | None) -> None:

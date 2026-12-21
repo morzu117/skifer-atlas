@@ -6,6 +6,7 @@ import hashlib
 import re
 import sys
 import tempfile
+from dataclasses import dataclass
 from pathlib import Path
 
 import sqlglot
@@ -20,7 +21,7 @@ from skifer.semantic.validator import SemanticValidator
 from sqlglot import exp
 
 from . import __version__
-from .compile import CompileError, Scope, compile_document, parse_calendar
+from .compile import Compiled, CompileError, Scope, compile_document, parse_calendar
 from .compile.scope import perimeter_filters
 from .export_pipeline import PipelineBuilder, model_key, template_causes
 from .model.check import check_document, has_errors, output_metrics
@@ -114,7 +115,7 @@ def _expressions(node):
 
 
 def _graph_inputs(root: Path, document: KpiDocument, definition: bytes,
-                  target: str, *, reachable_only: bool) -> tuple[Library, dict[str, tuple[int, bytes]]]:
+                  target: str | None, *, reachable_only: bool) -> tuple[Library, dict[str, tuple[int, bytes]], str]:
     """Charge uniquement les références du graphe à exporter, aux versions demandées."""
     library = Library([document])
     definitions = {document.data_product.id: (document.data_product.version, definition)}
@@ -125,6 +126,8 @@ def _graph_inputs(root: Path, document: KpiDocument, definition: bytes,
         for node in current.graph.nodes:
             if useful is not None and node.id not in useful:
                 continue
+            if node.type == "source" and target is None:
+                target = node.platform
             if node.type == "source" and node.platform != target:
                 raise ExportError(f"Plateforme différente : source {node.id} ({node.table}) sur {node.platform}, cible {target}.")
             if node.type == "kpi_ref":
@@ -149,7 +152,9 @@ def _graph_inputs(root: Path, document: KpiDocument, definition: bytes,
                 library.add(dependency)
                 definitions[node.kpi] = (node.version, data)
                 pending.append(dependency)
-    return library, definitions
+    if target not in TARGETS:
+        raise ExportError(f"Cible « {target} » hors du moteur Skifer.")
+    return library, definitions, target
 
 
 def _check_view_ranks(definitions, library):
@@ -296,8 +301,18 @@ def _variant_document(root: Path, canonical: KpiDocument, entity: str, scope: Sc
     return document.model_copy(update={"entity_column": columns.pop(), "data_product": product}), path, raw
 
 
-def _bundle(root: Path, kpi: str, target: str, schema: str, selected: str | None,
-            commit: str, variant: str | None, construction: str | None) -> tuple[dict, dict[str, bytes]]:
+@dataclass
+class ExportContext:
+    document: KpiDocument
+    dimensions: list[str]
+    metrics: list[str]
+    members: list[str]
+    reference: Compiled
+    commit: str
+
+
+def _bundle(root: Path, kpi: str, target: str | None, schema: str, selected: str | None,
+            commit: str, variant: str | None, construction: str | None) -> tuple[dict, dict[str, bytes], ExportContext]:
     definition = _tracked(root, f"kpis/{kpi}.yaml").read_bytes()
     document = load_document(definition.decode("utf-8"))
     if not isinstance(document, KpiDocument) or document.data_product.id != kpi:
@@ -317,7 +332,8 @@ def _bundle(root: Path, kpi: str, target: str, schema: str, selected: str | None
         inputs[path] = ("definition", raw)
         kpi = document.data_product.id
         definition = dump_document(document).encode()
-    library, definitions = _graph_inputs(root, document, definition, target, reachable_only=construction != "view")
+    local_fixture = target is None
+    library, definitions, target = _graph_inputs(root, document, definition, target, reachable_only=construction != "view")
     if construction not in (None, "view", "pipeline"):
         raise ExportError(f"Construction inconnue : {construction}")
     if construction != "view" and has_errors(issues := check_document(document, library)):
@@ -359,7 +375,9 @@ def _bundle(root: Path, kpi: str, target: str, schema: str, selected: str | None
         inputs[calendar_path] = ("calendar", _calendar_file(calendar))
     elif ref.version is not None or (root / calendar_path).exists() or (root / calendar_path).is_symlink():
         raise ExportError("Le calendrier civil intégré exige {key: civil}, sans fichier ni version.")
-    compiled = compile_document(document, target, scope=perimeter, library=library, calendars=calendars,
+    # Le pipeline Fabric utilise seulement les métadonnées de sources et calendrier.
+    reference_target = "duckdb" if local_fixture or (pipeline and target == "fabric") else target
+    compiled = compile_document(document, reference_target, scope=perimeter, library=library, calendars=calendars,
                                 entity_values=() if variant else tuple(members))
     if calendars:
         joins = compiled.calendar_joins
@@ -452,13 +470,21 @@ def _bundle(root: Path, kpi: str, target: str, schema: str, selected: str | None
                   "expected_entities": [{"id": member, **entity_defaults} for member in members]},
         "models": [model_entry],
     }
-    return manifest, {path: data for path, (_, data) in files.items()}
+    context = ExportContext(document, list(dimensions), [m["name"] for m in measures], members, compiled, commit)
+    return manifest, {path: data for path, (_, data) in files.items()}, context
 
 
 def export_kpi(root: Path, kpi: str, target: str, out: Path, schema: str,
                entities: str | None, variant: str | None = None, construction: str | None = None) -> None:
     if target not in TARGETS:
         raise ExportError(f"Cible « {target} » hors du moteur Skifer.")
+    write_export(root, kpi, target, out, schema, entities, variant, construction)
+
+
+def write_export(root: Path, kpi: str, target: str | None, out: Path, schema: str,
+                 entities: str | None, variant: str | None, construction: str | None) -> ExportContext:
+    """Livre le dossier et le contexte exact de son SQL Atlas. En recette locale (target=None),
+    exporter pour la plateforme déclarée et rendre la référence SQL pour DuckDB."""
     if not re.fullmatch(SLUG_PATTERN, kpi) or not re.fullmatch(COLUMN_PATTERN, schema):
         raise ExportError("Identifiant de KPI ou --schema invalide.")
     if variant is not None and not re.fullmatch(SLUG_PATTERN, variant):
@@ -466,7 +492,8 @@ def export_kpi(root: Path, kpi: str, target: str, out: Path, schema: str,
     if out.is_symlink() or (out.exists() and (not out.is_dir() or any(out.iterdir()))):
         raise ExportError("--out doit être un dossier vide ou absent.")
     commit = _clean_commit(root)
-    manifest, files = _bundle(root, kpi, target, schema, entities, commit, variant, construction)
+    manifest, files, context = _bundle(root, kpi, target, schema, entities, commit, variant, construction)
+    target = manifest["targets"][0]["target"]
     if _clean_commit(root) != commit:
         raise ExportError("HEAD a changé pendant l’export.")
     parent = out.absolute().parent
@@ -497,3 +524,4 @@ def export_kpi(root: Path, kpi: str, target: str, out: Path, schema: str,
         if out.is_dir():
             out.rmdir()  # Windows ne remplace pas un dossier existant lors du renommage.
         stage.rename(out)
+    return context

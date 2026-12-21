@@ -860,3 +860,25 @@ def test_vault_lists_only_this_space(env):
     assert list(vault.list_my_connections("nordis", ["dbx-fr", "dbx-de"])) == ["dbx-fr"]
     with pytest.raises(RepoError):
         vault.get("../x", "dbx-fr")
+
+
+def test_pipeline_two_compilers_with_reader(client, fake, compiler_space):
+    compiler_space("databricks", [point(fake)])
+    login(client)
+
+    def reply(sql):
+        if "GROUP BY" in sql and "_atlas_bridge" not in sql and "-- atlas:" not in sql:
+            return [{"name": "duplicates", "type_name": "LONG"}], [["0"]]
+        return [{"name": "MOIS_FISCAL", "type_name": "DATE"}, {"name": "entite", "type_name": "STRING"},
+                {"name": "revenu_net", "type_name": "DECIMAL"}], [["2025-10-01", "FR", "100"]]
+
+    fake.state.query_result = reply
+    response = client.post("/api/workspaces/nordis/comparisons", json={"kpi_id": "revenu-net", "point": "dbx-fr"})
+    assert response.status_code == 201, response.text
+    result = response.json()
+    assert result["entities"] == ["FR"] and result["mode"] == "parity"
+    assert result["cells"] == [{"dims": {"mois_fiscal": "2025-10-01", "entite": "FR"}, "metric": "revenu_net",
+                                "atlas_value": "100", "skifer_value": "100", "gap_pct": 0.0,
+                                "within_tolerance": True, "missing": None}]
+    check, skifer, atlas = fake.state.seen_sql[-3:]
+    assert "COUNT" in check and "_atlas_bridge" in skifer and "-- atlas:" in atlas

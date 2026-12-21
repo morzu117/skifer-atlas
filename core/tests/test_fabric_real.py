@@ -3,30 +3,35 @@
 import datetime
 import os
 import sys
+from dataclasses import replace
 from decimal import Decimal
 from pathlib import Path
 
 import pytest
 import sqlglot
+from skifer.semantic import compile_export
 from sqlglot import exp
 
+from skifer_atlas.compare.compilers import _query_local, execute
 from skifer_atlas.compile import compile_document
 from skifer_atlas.connectors.access_points import AccessPoint
 from skifer_atlas.connectors.base import AuthRejected
 from skifer_atlas.connectors.fabric import FabricConnector
+from skifer_atlas.export import write_export
 from skifer_atlas.repo.git import RepoError
 from skifer_atlas.run import open_database
 
 sys.path.insert(0, str(Path(__file__).parent / 'compile'))
 from compile_support import FIXTURES, load, nordis_revenue, rows, run
 
-pytestmark = pytest.mark.fabric
 HOST = os.getenv('ATLAS_FABRIC_HOST')
 DATABASE = os.getenv('ATLAS_FABRIC_DATABASE')
 TOKEN = os.getenv('ATLAS_FABRIC_TOKEN')
-if not all((HOST, DATABASE, TOKEN)):
-    pytest.skip('ATLAS_FABRIC_HOST, ATLAS_FABRIC_DATABASE et ATLAS_FABRIC_TOKEN sont requis',
-                allow_module_level=True)
+pytestmark = [
+    pytest.mark.fabric,
+    pytest.mark.skipif(not all((HOST, DATABASE, TOKEN)),
+                       reason='ATLAS_FABRIC_HOST, ATLAS_FABRIC_DATABASE et ATLAS_FABRIC_TOKEN sont requis'),
+]
 GUID = '00000000-0000-0000-0000-000000000000'
 
 
@@ -86,7 +91,7 @@ def _literal(value):
     return "'" + str(value).replace("'", "''") + "'"
 
 
-def inline(compiled, folder):
+def inline(compiled, folder, *, check=False):
     """Même lecture DuckDB que databricks_recette, sans créer de table Fabric."""
     sources = {}
     with open_database(compiled.sources, folder) as db:
@@ -105,6 +110,8 @@ def inline(compiled, folder):
             assert selects, source.table
             sources[source.table] = ' UNION ALL '.join(selects)
     tree = sqlglot.parse_one(compiled.sql, read='fabric')
+    assert isinstance(tree, exp.Query)
+    ctes = {cte.alias_or_name for cte in tree.find_all(exp.CTE)}
     seen = set()
     for table in list(tree.find_all(exp.Table)):
         name = '.'.join(part.name for part in table.parts)
@@ -112,7 +119,11 @@ def inline(compiled, folder):
             subquery = sqlglot.parse_one(sources[name], read='fabric').subquery(table.alias_or_name)
             table.replace(subquery)
             seen.add(name)
-    assert seen == set(sources)
+        else:
+            assert name in ctes, f"Relation absente des fixtures : {name}"
+    assert seen
+    if not check:
+        assert seen == set(sources)
     return tree.sql(dialect='fabric')
 
 
@@ -139,3 +150,24 @@ def test_fixtures_nulls():
     compiled = compile_document(document, 'fabric')
     result = connector().run_aggregate(inline(compiled, folder))
     assert rows(result.columns, result.rows) == run(document, folder)
+
+
+def test_pipeline_revenu_net_moteur(compiler_space, tmp_path):
+    root, data = compiler_space("duckdb")
+    out = tmp_path / "pipeline"
+    context = write_export(root, "revenu-net", "duckdb", out, "main", None, None, "pipeline")
+    compiled = compile_export(out, "fabric")
+    model, = compiled.models
+    assert model.join_checks
+    reader = connector()
+
+    def query(sql):
+        statement = inline(replace(context.reference, sql=sql), data, check=sql in model.join_checks)
+        return reader.run_aggregate(statement)
+
+    observed = execute(compiled, context, query, 0)
+    with open_database(context.reference.sources, data) as db:
+        expected = execute(compile_export(out, "duckdb"), context, lambda sql: _query_local(db, sql), 0)
+    assert len(expected["cells"]) == 5
+    assert all(c["within_tolerance"] for c in expected["cells"])
+    assert observed["cells"] == [{k: c[k] for k in ("dims", "metric", "skifer_value")} for c in expected["cells"]]
