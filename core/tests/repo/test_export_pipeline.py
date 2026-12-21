@@ -186,7 +186,7 @@ def test_fallback_reports_cause_and_forced_refusal(nordis, tmp_path, capsys):
 
 
 @pytest.mark.parametrize("mode,expected", [("all", 14), ("distinct", 7)])
-def test_union_preserves_multiplicity(tmp_path, monkeypatch, mode, expected):
+def test_union_preserves_multiplicity(tmp_path, monkeypatch, atlas_env, mode, expected):  # noqa: F811
     folder = tmp_path / "space"
     fixture = Path(__file__).resolve().parents[1] / "fixtures/export"
     shutil.copytree(fixture, folder, ignore=shutil.ignore_patterns("contrat-*"))
