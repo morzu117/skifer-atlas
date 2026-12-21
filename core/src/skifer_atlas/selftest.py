@@ -45,7 +45,8 @@ DYNAMIC_MODULES = (
     "snowflake.connector",  # importé à la première connexion (plan 0018)
     "snowflake.connector.constants",
     "cryptography.hazmat.primitives.serialization",
-    "skifer.core.capability_matrix",  # Verdict des capacités du pont exporté (0049).
+    "skifer.core.ir",
+    "skifer.core.sql_compiler",  # Capacités du pipeline réellement livré (0053).
     "skifer.semantic.json_schema",  # Schéma publié du modèle livré par Atlas.
     "skifer.semantic.validator",  # Cohérence des dimensions et des métriques du modèle.
     "skifer.observability",

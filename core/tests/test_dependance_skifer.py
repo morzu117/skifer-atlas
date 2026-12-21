@@ -16,7 +16,8 @@ from skifer_atlas.selftest import DYNAMIC_MODULES
 SRC = Path(__file__).resolve().parents[1] / "src" / "skifer_atlas"
 EXPECTED = {
     "skifer.core.op_catalog", "skifer.analyzer.frontends",
-    "skifer.core.capability_matrix",  # Verdict R12 du pont.
+    "skifer.core.ir",
+    "skifer.core.sql_compiler",  # Capacités du pipeline réellement livré (0053).
     "skifer.semantic.json_schema",  # Schéma publié du modèle livré par Atlas.
     "skifer.semantic.validator",  # Cohérence des dimensions et des métriques du modèle.
     "skifer.observability",

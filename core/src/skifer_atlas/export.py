@@ -10,7 +10,8 @@ from pathlib import Path
 import sqlglot
 import yaml
 from jsonschema import Draft7Validator, ValidationError
-from skifer.core.capability_matrix import capability
+from skifer.core.ir import parse_to_ir
+from skifer.core.sql_compiler import capability_report
 from skifer.semantic.atlas_export import check_export
 from skifer.semantic.json_schema import generate_semantic_json_schema
 from skifer.semantic.validator import SemanticValidator
@@ -375,7 +376,9 @@ def _bundle(root: Path, kpi: str, target: str, schema: str, selected: str | None
         "artifacts": [{"path": path, "role": role, "sha256": hashlib.sha256(data).hexdigest()}
                       for path, (role, data) in sorted(files.items())],
         "build": {"path": "view", "input_dialect": target},
-        "targets": [{"target": target, "capabilities": {"op:col": capability(target, "op:col").kind}}],
+        "targets": [{"target": target, "capabilities": {
+            name: status.kind for name, status in capability_report(parse_to_ir(bridge), target).items()
+        }}],
         "calendars": [entry],
         "scope": {"entity_dimension": document.entity_column, "application": "view_before_aggregation",
                   "expected_entities": [{"id": member, **entity_defaults} for member in members]},
