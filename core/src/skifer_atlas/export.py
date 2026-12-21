@@ -1,4 +1,4 @@
-"""Export local d'un KPI canonique au contrat atlas-export/v1 (plan 0049)."""
+"""Export local d'un KPI ou de sa déclinaison au contrat atlas-export/v1 (plan 0049)."""
 
 from __future__ import annotations
 
@@ -17,13 +17,17 @@ from skifer.semantic.validator import SemanticValidator
 from sqlglot import exp
 
 from . import __version__
-from .compile import compile_document, parse_calendar
+from .compile import CompileError, Scope, compile_document, parse_calendar
+from .compile.scope import perimeter_filters
+from .model.check import check_document, has_errors
 from .model.columns import propagate
 from .model.document import KpiDocument
+from .model.errors import DocumentError
 from .model.functions import parse_sql
 from .model.graph import GraphView, Library
-from .model.io import load_document, read_yaml
+from .model.io import dump_document, load_document, read_yaml
 from .model.nodes import COLUMN_PATTERN, SLUG_PATTERN, TODO, Aggregate, CalendarRef
+from .model.resolve import resolve_graph
 from .repo.git import RepoError, head, run_git, show_bytes
 from .repo.layout import WorkspaceMeta
 from .repo.versions import tag_name
@@ -53,11 +57,12 @@ def _tracked(root: Path, relative: str) -> Path:
     return root / relative
 
 
-def _members(root: Path, column: str, selected: str | None) -> list[str]:
+def _members(root: Path, column: str, selected: str | None) -> tuple[list[str], tuple[str, ...]]:
     raw, issues = read_yaml(_tracked(root, "atlas.yaml").read_text(encoding="utf-8"))
     if issues or not isinstance(raw, dict):
         raise ExportError("atlas.yaml : " + (issues[0].message if issues else "mapping attendu."))
     wanted = None if selected is None else set(selected.split(","))
+    perimeters = []
     owners: dict[str, str] = {}
     # Lire l'opérateur écrit dans l'espace. ConditionText normalise aussi des alias
     # et des séparateurs admis en comparaison qui ne font pas partie du contrat v1.
@@ -74,6 +79,7 @@ def _members(root: Path, column: str, selected: str | None) -> list[str]:
             (f"{column}:equals:", f"{column}:in:")
         ):
             raise ExportError(f"Périmètre de {entity} : une condition equals ou in sur {column} est requise.")
+        perimeters.append(condition)
         _, operator, operand = condition.split(":", 2)
         values = operand.split(",") if operator == "in" else [operand]
         if any(not v.strip() for v in values) or (operator == "in" and ";" in operand):
@@ -88,7 +94,7 @@ def _members(root: Path, column: str, selected: str | None) -> list[str]:
         raise ExportError(f"--entities : entité inconnue {sorted(unknown)!r}.")
     if not owners:
         raise ExportError("entities : aucune entité attendue dans l’espace.")
-    return list(owners)
+    return list(owners), tuple(perimeters)
 
 
 def _expressions(node):
@@ -105,7 +111,7 @@ def _expressions(node):
 
 def _graph_inputs(root: Path, document: KpiDocument, definition: bytes,
                   target: str) -> tuple[Library, dict[str, tuple[int, bytes]]]:
-    """Charge uniquement les références du graphe canonique, sans résoudre de déclinaison."""
+    """Charge uniquement les références du graphe à exporter, aux versions demandées."""
     library = Library([document])
     definitions = {document.data_product.id: (document.data_product.version, definition)}
     pending = [document]
@@ -242,23 +248,74 @@ def _bridge(document, key, relation, dimensions, period, members, types):
     }
 
 
+def _variant_document(root: Path, canonical: KpiDocument, entity: str, scope: Scope) -> tuple[KpiDocument, str, bytes]:
+    kpi = canonical.data_product.id
+    path = f"variants/{kpi}/{entity}.yaml"
+    raw = _tracked(root, path).read_bytes()
+    variant = load_document(raw.decode("utf-8"))
+    if (variant.kind != "variant" or variant.entity != entity
+            or variant.data_product.id != f"{kpi}--{entity}"):
+        raise ExportError(f"{path} : déclinaison {kpi}--{entity} attendue.")
+    resolved = resolve_graph(variant, canonical)
+    if not resolved.valid:
+        raise DocumentError(resolved.issues)
+    document = resolved.document
+    view = GraphView(document.graph)
+    try:
+        filters = perimeter_filters(view, scope)
+    except CompileError as error:
+        raise ExportError(f"Périmètre de {entity} : {error}") from error
+    bound = {condition.split(":", 1)[0] for conditions in filters.values() for condition in conditions}
+    output = view.by_id.get(view.output)
+    columns = bound.intersection(output.group_by) if isinstance(output, Aggregate) else set()
+    if len(columns) != 1:
+        raise ExportError(f"Périmètre de {entity} : une seule colonne d'entité rattachée est requise dans le group_by.")
+    product = canonical.data_product.model_copy(update=variant.data_product.model_dump(exclude_none=True))
+    return document.model_copy(update={"entity_column": columns.pop(), "data_product": product}), path, raw
+
+
 def _bundle(root: Path, kpi: str, target: str, schema: str, selected: str | None,
-            commit: str) -> tuple[dict, dict[str, bytes]]:
+            commit: str, variant: str | None) -> tuple[dict, dict[str, bytes]]:
     definition = _tracked(root, f"kpis/{kpi}.yaml").read_bytes()
     document = load_document(definition.decode("utf-8"))
     if not isinstance(document, KpiDocument) or document.data_product.id != kpi:
         raise ExportError(f"Définition canonique attendue pour « {kpi} ».")
+    perimeter = None
+    inputs = {}
+    canonical = document
+    canonical_bytes = definition
+    if variant:
+        if selected is not None and selected != variant:
+            raise ExportError(f"--entities : sélection hors du périmètre de la déclinaison {variant}.")
+        if not canonical.entity_column:
+            raise ExportError("entity_column manque dans le KPI.")
+        members, conditions = _members(root, canonical.entity_column, variant)
+        perimeter = Scope(perimeter=conditions)
+        document, path, raw = _variant_document(root, canonical, variant, perimeter)
+        inputs[path] = ("definition", raw)
+        kpi = document.data_product.id
+        definition = dump_document(document).encode()
     output, period, measures = _output(document)
     library, definitions = _graph_inputs(root, document, definition, target)
-    members = _members(root, document.entity_column, selected)
+    # Contrôle complet du graphe exporté, références chargées, comme `atlas check`.
+    if has_errors(issues := check_document(document, library)):
+        raise DocumentError([issue for issue in issues if has_errors([issue])])
+    if variant:
+        identifier = canonical.data_product.id
+        version = canonical.data_product.version
+        if identifier in definitions and definitions[identifier][0] != version:
+            raise ExportError(f"La déclinaison référence deux versions du KPI {identifier}.")
+        definitions[identifier] = (version, canonical_bytes)
+    else:
+        members, _ = _members(root, document.entity_column, selected)
     ref = document.semantics.calendar
     if not isinstance(ref, CalendarRef) or not re.fullmatch(COLUMN_PATTERN, ref.key):
         raise ExportError("semantics.calendar.key doit être un identifiant SQL.")
     calendar_path = f"calendars/{ref.key}.yaml"
     calendar_text = _tracked(root, calendar_path).read_text(encoding="utf-8")
     calendar = parse_calendar(calendar_text, calendar_path)
-    compiled = compile_document(document, target, library=library, calendars={ref.key: calendar},
-                                entity_values=tuple(members))
+    compiled = compile_document(document, target, scope=perimeter, library=library, calendars={ref.key: calendar},
+                                entity_values=() if variant else tuple(members))
     entry, dates = _calendar_entry(document, calendar, compiled.calendar_joins, calendar_path)
     key = kpi.replace("-", "_")
     if key[0].isdigit():
@@ -279,6 +336,7 @@ def _bundle(root: Path, kpi: str, target: str, schema: str, selected: str | None
         raise ExportError(f"{model_path} : " + " ; ".join(validation.errors))
     bridge = _bridge(document, key, relation, output.group_by, period, members, types)
     files = {
+        **inputs,
         calendar_path: ("calendar", _calendar_file(calendar)),
         view_path: ("view", f"CREATE VIEW {relation} AS\n{compiled.sql.rstrip()};\n".encode()),
         model_path: ("semantic_model", _yaml(model)),
@@ -327,15 +385,17 @@ def _bundle(root: Path, kpi: str, target: str, schema: str, selected: str | None
 
 
 def export_kpi(root: Path, kpi: str, target: str, out: Path, schema: str,
-               entities: str | None) -> None:
+               entities: str | None, variant: str | None = None) -> None:
     if target not in TARGETS:
         raise ExportError(f"Cible « {target} » hors du moteur Skifer.")
     if not re.fullmatch(SLUG_PATTERN, kpi) or not re.fullmatch(COLUMN_PATTERN, schema):
         raise ExportError("Identifiant de KPI ou --schema invalide.")
+    if variant is not None and not re.fullmatch(SLUG_PATTERN, variant):
+        raise ExportError("Identifiant de déclinaison invalide.")
     if out.is_symlink() or (out.exists() and (not out.is_dir() or any(out.iterdir()))):
         raise ExportError("--out doit être un dossier vide ou absent.")
     commit = _clean_commit(root)
-    manifest, files = _bundle(root, kpi, target, schema, entities, commit)
+    manifest, files = _bundle(root, kpi, target, schema, entities, commit, variant)
     if _clean_commit(root) != commit:
         raise ExportError("HEAD a changé pendant l’export.")
     files["export.yaml"] = _yaml(manifest)

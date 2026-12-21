@@ -664,7 +664,7 @@ def _export(args: argparse.Namespace) -> int:
     from .export import export_kpi
 
     try:
-        export_kpi(Path.cwd(), args.kpi, args.target, Path(args.out), args.schema, args.entities)
+        export_kpi(Path.cwd(), args.kpi, args.target, Path(args.out), args.schema, args.entities, args.variant)
     except (DocumentError, CompileError) as error:
         print("Export refusé.", file=sys.stderr)
         _print_issues(error.issues, file=sys.stderr)
@@ -709,10 +709,11 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="atlas", description="Skifer Atlas")
     commands = parser.add_subparsers(dest="command", required=True)
 
-    export = commands.add_parser("export", help="exporter le KPI canonique au contrat atlas-export/v1")
+    export = commands.add_parser("export", help="exporter le KPI ou sa déclinaison au contrat atlas-export/v1")
     export.add_argument("kpi", metavar="identifiant")
     export.add_argument("--target", required=True, choices=PLATFORMS, metavar="{duckdb,databricks,snowflake,fabric}")
     export.add_argument("--out", required=True, metavar="dossier")
+    export.add_argument("--variant", metavar="entité", help="exporter la déclinaison de cette entité")
     _export_options(export)
     export.set_defaults(handler=_export)
 

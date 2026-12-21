@@ -49,3 +49,20 @@ Plans Atlas 0002, 0007, 0044 et 0049. Vérificateur de l'épinglage moteur exist
 ## Estimation
 
 M. Les rattachements physiques et la provenance du graphe résolu concentrent le travail.
+
+## Mise en œuvre
+
+L'option `--variant nordis-de` sélectionne la définition `revenu-net--nordis-de`. Le compilateur reçoit le même périmètre de source qu'en comparaison. La résolution du graphe précède le chargement de ses références, ce qui permet aussi à une déclinaison from_scratch d'utiliser ses propres sources. Le modèle et le pont décrivent la version de la déclinaison. Le manifeste relie le modèle à la définition résolue pour R2 et inventorie le YAML original de la déclinaison avec son SHA-256.
+
+Le test `test_variant_views_match_compare` installe deux vues dans la même base DuckDB et compare chaque cellule au résultat JSON de la CLI. Les CSV Nordis sont synthétiques. La copie de recette espagnole utilise la date de facture déclarée en Europe/Paris pour respecter le calendrier fiscal. Le graphe espagnol Nordis d'origine, dont la date locale est en Europe/Madrid, reste soumis au refus de fuseau de 0049. Un agrégat quotidien dans la copie de recette permet de détecter un filtre tardif.
+
+| Déclinaison | Dimension et valeurs | Cellules | Somme dans Atlas et dans la vue |
+|---|---|---:|---:|
+| nordis-de, override | entite IN (DE, AT) | 16 | 43 415 990 (33 126 150 DE et 10 289 840 AT) |
+| nordis-es, from_scratch | sociedad = ES | 8 | 16 335 000 |
+
+En déplaçant expérimentalement le prédicat ES de la source à l'entrée de l'agrégat final, la ligne étrangère ZZ entre dans le total quotidien. DuckDB rend alors 18 335 000 pour ES. Le test détecte cette régression par le montant et par la position du prédicat.
+
+Le vérificateur CLI du moteur accepte chaque dossier de recette. Le test Atlas parcourt leurs fichiers, manifeste compris, pour vérifier l'absence de `row_policy`. Le test de référence compare les six fichiers canoniques et épingle leur empreinte après normalisation du seul commit de l'espace. L'arbre Git de `contrat-moteur.expected` vaut `17da992be65b9b12675f37705b6596fad6ee8a25`.
+
+Sur une copie Git de l'exemple Nordis d'origine, les exports Databricks de nordis-fr et nordis-de passent aussi `skifer atlas check-export`. La tentative Snowflake pour nordis-es signale le fuseau incompatible de n03.fecha_local.

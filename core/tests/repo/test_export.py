@@ -45,6 +45,7 @@ def export(out, *args, target="duckdb"):
 
 
 def verify(out):
+    assert all(b"row_policy" not in content.lower() for content in files(out).values())
     manifest = read(out / "export.yaml")
     model = manifest["models"][0]
     for args in (["atlas", "check-export", str(out)],
@@ -432,6 +433,8 @@ def test_contrat_moteur_reference_bytes(tmp_path, monkeypatch, atlas_env):  # no
     assert actual[manifest].count(commit_line) == 1
     actual[manifest] = actual[manifest].replace(commit_line, f"  atlas_commit: {reference_commit}\n".encode())
     assert actual == files(reference)
+    assert hashlib.sha256(b"".join(actual[p] for p in sorted(actual))).hexdigest() == (
+        "dbbca655a8fc6aa152746fc00c3e3170d1cc7bd402e6e801cc76e78b40ef232e")
 
 
 def test_contrat_moteur_duckdb_values():
@@ -476,3 +479,130 @@ def test_contrat_moteur_duckdb_values():
             (date(2026, 1, 1), "B", Decimal("180.00")),
             (date(2026, 2, 1), "A", Decimal("75.00")),
         ]
+
+
+def test_variant_views_match_compare(tmp_path, monkeypatch, capsys, atlas_env):  # noqa: F811
+    folder = tmp_path / "nordis"
+    shutil.copytree(FIXTURE.parents[3] / "examples/espace-nordis", folder)
+    monkeypatch.chdir(folder)
+    canonical = read(KPI)
+    for node in canonical["graph"]["nodes"]:
+        if node["type"] == "source":
+            node.update(platform="duckdb", table="main." + node["table"].split(".")[-1])
+    KPI.write_text(yaml.safe_dump(canonical))
+    path = Path("variants/revenu-net/nordis-es.yaml")
+    spanish = read(path)
+    # Recette au calendrier Europe/Paris sur la date de facture, avec un seul nœud temporal (R4, R11).
+    source, closed, _, period, aggregate = spanish["graph"]["nodes"]
+    source.update(platform="duckdb", table="main.facturas")
+    next(col for col in source["columns"] if col["name"] == "fecha_factura")["timezone"] = "Europe/Paris"
+    # La ligne ZZ du même jour fausserait même la cellule ES avec un filtrage après le premier agrégat.
+    daily = {"id": "n03", "type": "aggregate", "inputs": [closed["id"]], "group_by": ["fecha_factura"],
+             "measures": [["importe_neto", "net_du_jour", "sum"], ["sociedad", "sociedad", "min"]]}
+    period.update(inputs=[daily["id"]], column="fecha_factura")
+    aggregate["measures"][0][0] = "net_du_jour"
+    spanish["graph"]["nodes"] = [source, closed, daily, period, aggregate]
+    path.write_text(yaml.safe_dump(spanish))
+    git(folder, "init", "-q")
+    commit_all(folder, "Deux déclinaisons sur DuckDB")
+
+    data = tmp_path / "donnees"
+    data.mkdir()
+    original = FIXTURE.parent / "compare/revenu-net"
+    for src, table in [("nordis-de/gold.finance.fact_facturation", "fact_facturation"),
+                       ("nordis-es/gold.finance.dim_date", "dim_date"),
+                       ("nordis-es/FINANZAS.PUBLIC.FACTURAS", "facturas")]:
+        rows = (original / f"{src}.csv").read_text().splitlines()
+        if table != "dim_date":
+            rows.append(rows[1].replace(",ES,", ",ZZ,").replace(",DE,", ",ZZ,"))
+        (data / f"main.{table}.csv").write_text("\n".join(rows) + "\n")
+
+    assert main(["compare", ".", "revenu-net", "--variants", "nordis-de,nordis-es",
+                 "--by", "mois_fiscal,entite", "--duckdb-data", str(data), "--format", "json"]) == 2
+    comparison = json.loads(capsys.readouterr().out)
+    assert comparison["status"] == "done"
+    with duckdb.connect() as conn:
+        for path in data.glob("*.csv"):
+            conn.execute(f"CREATE TABLE {path.stem} AS SELECT * FROM read_csv_auto(?)", [str(path)])
+        for result in comparison["results"]:
+            entity = result["entity"]
+            out = tmp_path / entity
+            assert export(out, "--variant", entity) == 0
+            manifest = verify(out)
+            column, members, total = (("entite", ["DE", "AT"], 43415990) if entity == "nordis-de"
+                                      else ("sociedad", ["ES"], 16335000))
+            scope = manifest["scope"]
+            assert scope["entity_dimension"] == column
+            assert scope["application"] == "view_before_aggregation"
+            assert [member["id"] for member in scope["expected_entities"]] == members
+            model = manifest["models"][0]
+            assert model["kpi"] == f"revenu-net--{entity}"
+            definitions = {d["kpi"]: d for d in manifest["provenance"]["definitions"]}
+            assert (out / definitions["revenu-net"]["path"]).read_bytes() == KPI.read_bytes()
+            assert read(out / definitions[model["kpi"]]["path"])["data_product"]["id"] == model["kpi"]
+            variant = Path("variants/revenu-net") / f"{entity}.yaml"
+            assert (out / variant).read_bytes() == variant.read_bytes()
+            sql = (out / model["view"]).read_text()
+            first = next(cte for cte in sqlglot.parse_one(sql, dialect="duckdb").find_all(sqlglot.exp.CTE)
+                         if cte.alias == "n01")
+            predicate = first.this.args["where"]
+            assert {col.name for col in predicate.find_all(sqlglot.exp.Column)} == {column}
+            assert [value.this for value in predicate.find_all(sqlglot.exp.Literal)] == members
+            conn.execute(sql)
+            actual = conn.sql(f"SELECT mois_fiscal, {column}, revenu_net FROM {model['relation']}").fetchall()
+            expected = [(c["dims"]["mois_fiscal"], c["dims"]["entite"], c["variant_value"])
+                        for c in result["cells"] if c["variant_value"] is not None]
+            assert sorted((day.isoformat(), member, amount) for day, member, amount in actual) == sorted(expected)
+            assert sum(amount for _, _, amount in actual) == total
+        assert {r[0] for r in conn.sql("SHOW TABLES").fetchall()} >= {
+            "atlas_revenu_net__nordis_de", "atlas_revenu_net__nordis_es"}
+
+
+@pytest.mark.parametrize(("mutation", "message"), [
+    ("absente", "entite-a.yaml"), ("hors", "hors du périmètre"), ("version", "v2"),
+    ("identite", "entite-a"), ("sans_perimetre", "entite-a"), ("operateur", "entite-a"),
+    ("rattachement", "entite-a"),
+])
+def test_variant_refused_without_delivery(workspace, tmp_path, capsys, mutation, message):
+    variant = {"schema_version": 1, "kind": "variant", "mode": "override", "entity": "entite-a",
+               "variant_of": {"id": "revenu-net", "version": 2 if mutation == "version" else 1},
+               "data_product": {"id": "revenu-net--entite-a", "owner": "finance", "version": 1},
+               "justification": "Calcul local", "overrides": [{"node": "semantics.currency",
+                                                              "value": "EUR", "justification": "Devise locale"}]}
+    if mutation == "identite":
+        variant["entity"] = "entite-b"
+    if mutation != "absente":
+        path = Path("variants/revenu-net/entite-a.yaml")
+        path.parent.mkdir(parents=True)
+        path.write_text(yaml.safe_dump(variant))
+    if mutation in ("sans_perimetre", "operateur"):
+        meta = read(Path("atlas.yaml"))
+        meta["entities"][0]["perimeter"] = [] if mutation == "sans_perimetre" else ["entite:like:A"]
+        Path("atlas.yaml").write_text(yaml.safe_dump(meta))
+    if mutation != "absente":
+        commit_all(workspace, "Mutation à refuser")
+    out = tmp_path / "absent/export"
+    args = ["--entities", "entite-b"] if mutation == "hors" else []
+    assert export(out, "--variant", "entite-a", *args) == 1
+    assert message in capsys.readouterr().err
+    assert not out.parent.exists()
+
+
+def test_export_refuses_a_graph_that_atlas_check_rejects(workspace, tmp_path, capsys, monkeypatch):
+    # L'export contrôle le graphe résolu, références chargées, comme `atlas check`.
+    # Le contrôle est sur le chemin commun au canonique et aux déclinaisons.
+    from skifer_atlas import export as module
+    from skifer_atlas.model.errors import Issue
+
+    seen = []
+
+    def rejected(document, library=None):
+        seen.append((document.data_product.id, library is not None))
+        return [Issue("/graph", "n01", "unknown_metric_measure", "Mesure inconnue.")]
+
+    monkeypatch.setattr(module, "check_document", rejected)
+    out = tmp_path / "absent/export"
+    assert export(out) == 1
+    assert "Mesure inconnue." in capsys.readouterr().err
+    assert seen == [("revenu-net", True)]
+    assert not out.parent.exists()
