@@ -16,7 +16,7 @@ from sqlglot import exp
 from . import connections
 from .compile import CompileError, NotCompilable
 from .connectors.certification import RegistryReader
-from .export import export_kpi
+from .export import write_export
 from .repo.git import RepoError
 from .workspaces import repo_dir
 
@@ -27,14 +27,14 @@ def verdict(status, reason):
     return {"status": status, "reason": reason}
 
 
-def _reference(root, kpi, target, schema, entities):
+def _reference(root, kpi, target, schema, entities, construction=None):
+    """Réexporter comme `atlas export` ; sans construction imposée, le pipeline est le défaut."""
     with tempfile.TemporaryDirectory() as scratch:
         out = Path(scratch) / "export"
-        export_kpi(root, kpi, target, out, schema, entities, construction="view")
+        context = write_export(root, kpi, target, out, schema, entities, None, construction)
         manifest = yaml.safe_load((out / "export.yaml").read_bytes())
-        view = (out / manifest["models"][0]["view"]).read_text(encoding="utf-8")
     # Exécuter uniquement le SELECT produit par Atlas, sous les droits du lecteur.
-    select = sqlglot.parse_one(view, read=target).expression
+    select = sqlglot.parse_one(context.reference.sql, read=target)
     entity = exp.column(manifest["scope"]["entity_dimension"], quoted=True)
     counts = exp.select(entity, exp.func("COUNT", exp.Star())).from_(select.subquery("kpi")).group_by(entity)
     return manifest, counts.sql(dialect=target)
@@ -73,6 +73,9 @@ def certificate_check(root, kpi, table, target, query, schema="main", entities=N
             result["definition"] = verdict("différente", f"Provenance du contrat v{run.contract_version} illisible.")
             result["reading"] = verdict("indisponible", "Définition certifiée illisible.")
             return result
+        if provenance.level == "view" and manifest["build"]["path"] == "pipeline":
+            # Publication exportée avec `--construction view` : comparer des artefacts de même mode.
+            manifest, counts_sql = _reference(root, kpi, target, schema, entities, "view")
         _definition_verdicts(result, kpi, manifest, provenance, run)
         contract = store.get_contract_by_hash(run.contract_id, run.definition_hash)
         population = schema_from_definition(contract).contract_completeness
