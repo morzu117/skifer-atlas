@@ -29,7 +29,7 @@ from skifer_atlas.api.app import create_app
 from skifer_atlas.certificate import certificate_check
 from skifer_atlas.cli import main
 from skifer_atlas.connectors.certification import duckdb_query
-from skifer_atlas.export import export_kpi
+from skifer_atlas.export import write_export
 from skifer_atlas.vault import Credential, Vault
 from skifer_atlas.workspaces import Workspace, add_workspace, repo_dir
 
@@ -68,9 +68,11 @@ class PublisherBackend:
         self.append(schema, "contracts", "contract_definitions", keys, row)
 
 
-def publish(root, tmp, target="duckdb"):
+def publish(root, tmp, target="duckdb", construction=None):
     out = tmp / "export"
-    export_kpi(root, KPI, target, out, "main", None, construction="view")
+    context = write_export(root, KPI, target, out, "main", None, None, construction)
+    expected = construction or "pipeline"
+    assert yaml.safe_load((out / "export.yaml").read_text())["build"]["path"] == expected
     contract = publication_definition(parse_to_ir(load_schema(out / "bridge.yaml")),
                                       SimpleNamespace(engine_version=lambda: duckdb.__version__), dialect=target)
     dbfile = tmp / "published.duckdb"
@@ -80,8 +82,7 @@ def publish(root, tmp, target="duckdb"):
         db.execute("CREATE TABLE ventes(entite VARCHAR, jour DATE, montant INTEGER)")
         db.execute("INSERT INTO ventes VALUES ('A','2026-01-03',2), ('B','2026-01-05',7)")
         db.execute("CREATE SCHEMA reports")
-        view = (out / "views/revenu_net.sql").read_text()
-        select = sqlglot.parse_one(view, read=target).expression.sql(dialect="duckdb")
+        select = sqlglot.parse_one(context.reference.sql, read=target).sql(dialect="duckdb")
         db.execute(f"CREATE TABLE {TABLE} AS {select}")
         counts = db.execute(f"SELECT entite, mois, count(*) FROM {TABLE} GROUP BY ALL").fetchall()
         db.execute(f"CREATE SCHEMA {REGISTRY}")
@@ -102,12 +103,12 @@ def init_repo(root):
     commit_all(root, "Définition test")
 
 
-@pytest.fixture
-def publication(tmp_path, monkeypatch, atlas_env):  # noqa: F811
+@pytest.fixture(params=[None, "view"], ids=["pipeline", "view"])
+def publication(request, tmp_path, monkeypatch, atlas_env):  # noqa: F811
     root = tmp_path / "workspace"
     init_repo(root)
     monkeypatch.chdir(root)
-    return publish(root, tmp_path)
+    return publish(root, tmp_path, construction=request.param)
 
 
 def command(dbfile, *options):
