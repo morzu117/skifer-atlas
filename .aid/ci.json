@@ -1,0 +1,75 @@
+{
+  "schema": "aid-ci-declaration/1",
+  "jobs": [
+    {
+      "nom": "core",
+      "image": "python3.12",
+      "etapes": [
+        "cd core && uv sync --locked",
+        "cd core && uv run ruff check .",
+        "cd core && uv run ruff check --preview --select E301,E302,E303,E304,E305,E306 .",
+        "cd examples/espace-nordis && d=\"$(mktemp -d)\" && uv run --project ../../core atlas export revenu-net --target databricks --entities nordis-fr,nordis-de --out \"$d\" && uv run --project ../../core skifer atlas check-export \"$d\" && uv run --project ../../core skifer semantic validate --schema \"$d/models/revenu_net.yaml\"",
+        "cd core && COVERAGE_CORE=sysmon ATLAS_PERF_FACTOR=3 uv run pytest -q --cov=skifer_atlas --cov-report=term-missing:skip-covered --cov-fail-under=94"
+      ],
+      "delaiMinutes": 30
+    },
+    {
+      "nom": "front",
+      "image": "node22",
+      "etapes": [
+        "cd app && npm ci",
+        "cd app && npx tsc --noEmit",
+        "cd app && npx vitest run --coverage"
+      ],
+      "delaiMinutes": 20
+    },
+    {
+      "nom": "e2e-chromium-1",
+      "image": "node22-uv-playwright",
+      "etapes": [
+        "uv sync --locked --project core",
+        "cd app && npm ci",
+        "cd app && npx playwright install chromium",
+        "git config --global user.name 'Atlas CI' && git config --global user.email ci@example.invalid",
+        "cd app && PLAYWRIGHT_HTML_OPEN=never npx playwright test --project=chromium --workers=1 --shard=1/3 --reporter=list"
+      ],
+      "delaiMinutes": 45
+    },
+    {
+      "nom": "e2e-chromium-2",
+      "image": "node22-uv-playwright",
+      "etapes": [
+        "uv sync --locked --project core",
+        "cd app && npm ci",
+        "cd app && npx playwright install chromium",
+        "git config --global user.name 'Atlas CI' && git config --global user.email ci@example.invalid",
+        "cd app && PLAYWRIGHT_HTML_OPEN=never npx playwright test --project=chromium --workers=1 --shard=2/3 --reporter=list"
+      ],
+      "delaiMinutes": 45
+    },
+    {
+      "nom": "e2e-chromium-3",
+      "image": "node22-uv-playwright",
+      "etapes": [
+        "uv sync --locked --project core",
+        "cd app && npm ci",
+        "cd app && npx playwright install chromium",
+        "git config --global user.name 'Atlas CI' && git config --global user.email ci@example.invalid",
+        "cd app && PLAYWRIGHT_HTML_OPEN=never npx playwright test --project=chromium --workers=1 --shard=3/3 --reporter=list"
+      ],
+      "delaiMinutes": 45
+    },
+    {
+      "nom": "e2e-webkit",
+      "image": "node22-uv-playwright",
+      "etapes": [
+        "uv sync --locked --project core",
+        "cd app && npm ci",
+        "cd app && npx playwright install webkit",
+        "git config --global user.name 'Atlas CI' && git config --global user.email ci@example.invalid",
+        "cd app && PLAYWRIGHT_HTML_OPEN=never npx playwright test --project=webkit --workers=1 --shard=1/1 --reporter=list"
+      ],
+      "delaiMinutes": 45
+    }
+  ]
+}
