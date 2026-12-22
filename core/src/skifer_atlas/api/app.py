@@ -116,6 +116,8 @@ ERROR_STATUS = {
     "wrong_passphrase": 422,
     "result_too_large": 422,
     "invalid_scope": 422,
+    "join_check_failed": 422,
+    "duplicate_dimensions": 422,
     "unknown_scope": 422,
     "scope_required": 422,
     "not_compilable": 422,

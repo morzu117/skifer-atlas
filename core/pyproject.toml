@@ -30,6 +30,7 @@ skifer-atlas-server = "skifer_atlas.server:main"
 
 [dependency-groups]
 dev = [
+    "skifer-duckdb",
     "pytest>=8.0",
     "ruff>=0.6",
     "jsonschema>=4.23",
@@ -47,6 +48,15 @@ build-backend = "hatchling.build"
 
 [tool.hatch.version]
 path = "src/skifer_atlas/__init__.py"
+
+[tool.hatch.build]
+dev-mode-dirs = ["src", "../scripts"]
+
+[tool.hatch.build.targets.sdist.force-include]
+"../scripts/mesure_gabarit.py" = "mesure_gabarit.py"
+
+[tool.hatch.build.targets.wheel.hooks.custom]
+path = "hatch_build.py"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/skifer_atlas"]
@@ -68,8 +78,16 @@ markers = [
 ]
 addopts = "-m 'not slow'"
 
+# Le checkout moteur installé en développement contient déjà skifer.core.
+# Le connecteur utilise la même implémentation que le moteur testé.
+[[tool.uv.dependency-metadata]]
+name = "skifer-duckdb"
+version = "0.1.0.dev0"
+requires-dist = ["skifer>=4.2.0,<5", "duckdb>=1.5.6,<3"]
+
 [tool.uv.sources]
-skifer = { git = "https://github.com/morzu117/skifer.git", rev = "eabd9a4131205dfd702570c0307e4166a40d3dec" }
+skifer-duckdb = { git = "https://github.com/morzu117/skifer-duckdb", rev = "c86de9efc73ab17c3f3c83099c426efb6c846f5d" }
+skifer = { git = "https://github.com/morzu117/skifer.git", rev = "c363005337ee6b74a9e68e3e9402576240939921" }
 
 [tool.mutmut]
 paths_to_mutate = ["src/skifer_atlas/governance/", "src/skifer_atlas/proposals/", "src/skifer_atlas/connectors/rest_access_points.py", "src/skifer_atlas/connectors/rest_budget.py", "src/skifer_atlas/connectors/rest_cache.py", "src/skifer_atlas/connectors/rest_datasets.py", "src/skifer_atlas/connectors/rest_errors.py", "src/skifer_atlas/compare/rest_runner.py"]

@@ -6,7 +6,7 @@ donne la progression par plateforme, puis les résultats.
 
 from __future__ import annotations
 
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, HTTPException, Query, Response
 
 from ...certificate import DEFAULT_REGISTRY, check_point
 from ...compare import (
@@ -14,6 +14,7 @@ from ...compare import (
     cancel_comparison,
     comparison_matrix,
     comparison_setup,
+    compilers,
     get_comparison,
     list_comparisons,
     preview_comparison,
@@ -23,8 +24,12 @@ from ...compare import (
 router = APIRouter(prefix="/api/workspaces/{ws}/comparisons")
 
 
-@router.post("", status_code=202)
-def post_comparison(ws: str, request: CompareRequest) -> dict:
+@router.post("", status_code=202, responses={201: {"description": "Comparaison des compilateurs enregistrée"}})
+def post_comparison(ws: str, request: CompareRequest | compilers.CompilerRequest, response: Response) -> dict:
+    if isinstance(request, compilers.CompilerRequest):
+        result = compilers.for_workspace(ws, request)
+        response.status_code = 201
+        return result
     return start_comparison(ws, request)
 
 
@@ -47,6 +52,11 @@ def post_preview(ws: str, request: CompareRequest) -> dict:
 @router.get("/matrix")
 def get_matrix(ws: str, domain: str | None = None) -> list[dict]:
     return comparison_matrix(ws, domain)
+
+
+@router.get("/compilers/{identifier}")
+def get_compilers(ws: str, identifier: str) -> dict:
+    return compilers.saved_for_workspace(ws, identifier)
 
 
 @router.get("/{number}")

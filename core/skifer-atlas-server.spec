@@ -35,6 +35,7 @@ hiddenimports += [
     *collect_submodules("truststore"),
     "skifer_atlas.server",
     "skifer_atlas.selftest",
+    "mesure_gabarit",  # Sélection du chemin d’export (0053).
     "skifer_atlas.connectors.bigquery",
     "skifer_atlas.connectors.fabric",
     "OpenSSL.SSL",

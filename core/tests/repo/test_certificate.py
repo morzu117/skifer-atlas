@@ -70,7 +70,7 @@ class PublisherBackend:
 
 def publish(root, tmp, target="duckdb"):
     out = tmp / "export"
-    export_kpi(root, KPI, target, out, "main", None)
+    export_kpi(root, KPI, target, out, "main", None, construction="view")
     contract = publication_definition(parse_to_ir(load_schema(out / "bridge.yaml")),
                                       SimpleNamespace(engine_version=lambda: duckdb.__version__), dialect=target)
     dbfile = tmp / "published.duckdb"

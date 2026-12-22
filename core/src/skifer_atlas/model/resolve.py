@@ -42,6 +42,14 @@ class ResolvedGraph:
 
 
 def resolve(variant: Any, canonical: KpiDocument, library: Library | None = None) -> ResolvedGraph:
+    result = resolve_graph(variant, canonical)
+    if result.document is not None:
+        result.issues.extend(check_document(result.document, library))
+    return result
+
+
+def resolve_graph(variant: Any, canonical: KpiDocument) -> ResolvedGraph:
+    """Construit le graphe avant le chargement et le contrôle de ses références."""
     expected = (canonical.data_product.id, canonical.data_product.version)
     if (variant.variant_of.id, variant.variant_of.version) != expected:
         return ResolvedGraph(None, issues=[Issue(
@@ -54,8 +62,6 @@ def resolve(variant: Any, canonical: KpiDocument, library: Library | None = None
     else:
         result = _from_scratch(variant, canonical)
     result.variant = variant
-    if result.document is not None:
-        result.issues.extend(check_document(result.document, library))
     return result
 
 

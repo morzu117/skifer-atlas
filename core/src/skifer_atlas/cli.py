@@ -486,11 +486,68 @@ def _compare_text(found: dict) -> str:
     return "\n".join(lines) + "\n"
 
 
+def _compare_compilers(args: argparse.Namespace) -> int:
+    from .compare import compilers, service
+
+    workspace = get_workspace(args.workspace)
+    root = repo_dir(workspace.id) if workspace else Path(args.workspace)
+    if not workspace and not args.db:
+        print("Pour un dossier, donner --db pour conserver le résultat.", file=sys.stderr)
+        return 1
+    if any((args.scope, args.period, args.perimeter, args.by, args.table, args.entities, args.refresh)):
+        print("La comparaison des compilateurs porte sur le grain et le périmètre du pipeline.", file=sys.stderr)
+        return 1
+    if sum(bool(value) for value in (args.point, args.duckdb_data, args.duckdb)) > 1:
+        print("Choisir un point d’accès ou les fixtures DuckDB.", file=sys.stderr)
+        return 1
+    db = Path(args.db) if args.db else index_path(workspace.id)
+    if args.duckdb and not Path(args.duckdb).is_file():
+        print("Fichier DuckDB introuvable.", file=sys.stderr)
+        return 1
+    source = args.duckdb_data or args.duckdb
+    data = Path(source) if source else service.local_data()
+    try:
+        request = compilers.CompilerRequest(kpi_id=args.kpi, point=args.point, variant=args.variant,
+                                            schema=args.schema, tolerance=args.tolerance)
+        if args.result:
+            result = compilers.saved(db, args.result)
+            if result["kpi_id"] != args.kpi:
+                raise ValueError("Ce résultat appartient à un autre KPI.")
+        else:
+            result = compilers.compare(root, db, request, workspace.id if workspace else None, data)
+    except (RepoError, ValueError, OSError, duckdb.Error) as error:
+        print(f"Comparaison refusée : {error}", file=sys.stderr)
+        return 1
+    if args.format == "json":
+        print(json.dumps(result, indent=2, ensure_ascii=False))
+    else:
+        status = "à relancer" if result["needs_rerun"] else "versions courantes"
+        print(f"{result['kpi_id']} · {result['target']} · {result['id']} · {status}")
+        print(f"Skifer {result['versions']['skifer']} · SQLGlot {result['versions']['sqlglot']}"
+              f" · tolérance {result['tolerance_pct']} %")
+        for cell in result["cells"]:
+            coordinates = ", ".join(f"{key}={value}" for key, value in cell["dims"].items())
+            values = f"Skifer {cell['skifer_value']}"
+            if result["mode"] == "parity":
+                values += f" · Atlas {cell['atlas_value']}"
+                if cell["missing"]:
+                    values += f" · cellule absente ({cell['missing']})"
+                if not cell["within_tolerance"]:
+                    values += " · hors tolérance"
+            print(f"{coordinates} · {cell['metric']} · {values}")
+    return 2 if any(cell.get("within_tolerance") is False for cell in result["cells"]) else 0
+
+
 def _compare(args: argparse.Namespace) -> int:
     from . import connections
     from .compare import LocalRunner, service, store
     from .compare.orchestrate import start
 
+    if args.variants is None:
+        return _compare_compilers(args)
+    if args.result:
+        print("--result désigne une comparaison des compilateurs.", file=sys.stderr)
+        return 1
     local = Path(args.duckdb_data) if args.duckdb_data else service.local_data()
     if local is not None and not args.duckdb_data:
         print("Données locales fournies par ATLAS_COMPARE_DATA.", file=sys.stderr)
@@ -654,7 +711,7 @@ def _certificate_options(parser, required):
     from .certificate import DEFAULT_REGISTRY
 
     parser.add_argument("--table", required=required, help="nom qualifié de la table publiée")
-    parser.add_argument("--point", help="point Databricks déclaré dans l’espace")
+    parser.add_argument("--point", help="point d’accès déclaré dans l’espace")
     parser.add_argument("--duckdb", metavar="fichier", help="base publiée ouverte en lecture seule")
     parser.add_argument("--registry-schema", default=DEFAULT_REGISTRY)
     _export_options(parser)
@@ -664,7 +721,8 @@ def _export(args: argparse.Namespace) -> int:
     from .export import export_kpi
 
     try:
-        export_kpi(Path.cwd(), args.kpi, args.target, Path(args.out), args.schema, args.entities)
+        export_kpi(Path.cwd(), args.kpi, args.target, Path(args.out), args.schema, args.entities, args.variant,
+                   args.construction)
     except (DocumentError, CompileError) as error:
         print("Export refusé.", file=sys.stderr)
         _print_issues(error.issues, file=sys.stderr)
@@ -709,10 +767,12 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="atlas", description="Skifer Atlas")
     commands = parser.add_subparsers(dest="command", required=True)
 
-    export = commands.add_parser("export", help="exporter le KPI canonique au contrat atlas-export/v1")
+    export = commands.add_parser("export", help="exporter le KPI ou sa déclinaison au contrat atlas-export/v1")
     export.add_argument("kpi", metavar="identifiant")
     export.add_argument("--target", required=True, choices=PLATFORMS, metavar="{duckdb,databricks,snowflake,fabric}")
     export.add_argument("--out", required=True, metavar="dossier")
+    export.add_argument("--construction", choices=("view", "pipeline"), help="forcer le chemin de construction")
+    export.add_argument("--variant", metavar="entité", help="exporter la déclinaison de cette entité")
     _export_options(export)
     export.set_defaults(handler=_export)
 
@@ -810,12 +870,14 @@ def build_parser() -> argparse.ArgumentParser:
     run_cmd.set_defaults(handler=_run)
 
     compare_cmd = commands.add_parser(
-        "compare", help="comparaison chiffrée d'un KPI et de ses déclinaisons (0 tout dans la "
+        "compare", help="comparer les compilateurs d’un KPI, ou ses déclinaisons avec --variants (0 tout dans la "
         "tolérance, 2 écarts, 1 échec)")
     compare_cmd.add_argument("workspace", metavar="espace",
                              help="espace du registre local, ou dossier avec --duckdb-data")
     compare_cmd.add_argument("kpi")
-    compare_cmd.add_argument("--variants", required=True, metavar="entités",
+    sides = compare_cmd.add_mutually_exclusive_group()
+    sides.add_argument("--variant", metavar="entité", help="comparer les compilateurs sur cette déclinaison")
+    sides.add_argument("--variants", metavar="entités",
                              help="entités séparées par des virgules, ex. nordis-de,nordis-fr")
     compare_cmd.add_argument("--scope", metavar="id", help="scope déclaré avec le KPI")
     compare_cmd.add_argument("--period", metavar="AAAA-MM-JJ..AAAA-MM-JJ|PÉRIODE")
@@ -827,6 +889,7 @@ def build_parser() -> argparse.ArgumentParser:
     compare_cmd.add_argument("--db", metavar="fichier",
                              help="base DuckDB des résultats ; par défaut celle de l'espace")
     compare_cmd.add_argument("--format", choices=("text", "json"), default="text")
+    compare_cmd.add_argument("--result", metavar="id", help="relire une comparaison des compilateurs")
     compare_cmd.add_argument("--refresh", action="store_true", help="rafraîchir le cache REST")
     _certificate_options(compare_cmd, False)
     compare_cmd.set_defaults(handler=_compare)

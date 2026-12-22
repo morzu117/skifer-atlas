@@ -392,3 +392,27 @@ def test_18456_generique_jeton_refuse(monkeypatch):
     with pytest.raises(AuthRejected) as err:
         fabric.FabricConnector(point(), 'secret').test()
     assert 'secret' not in str(err.value)
+
+
+def test_pipeline_revenu_net_fabric(compiler_space, tmp_path, monkeypatch):
+    from skifer_atlas import connections
+    from skifer_atlas.compare import compilers
+
+    root, _ = compiler_space("fabric")
+    check = Connection([(0,)])
+    kpi = Connection([(datetime.date(2025, 10, 1), "FR", Decimal(100))])
+    kpi.description = [("mois_fiscal", tds_base.SYBMSDATE), ("entite", tds_base.XSYBNVARCHAR),
+                       ("revenu_net", tds_base.SYBDECIMAL)]
+    replies = iter([check, kpi])
+    monkeypatch.setattr(fabric, "_connect", lambda **kw: next(replies))
+    reader = fabric.FabricConnector(point(), "secret")
+    monkeypatch.setattr(connections, "access_point", lambda *_: point())
+    monkeypatch.setattr(connections, "ensure_usable", lambda *_: None)
+    monkeypatch.setattr(connections, "_with_connector", lambda ws, ap, vault, action: action(reader))
+    result = compilers.compare(root, tmp_path / "atlas.db", compilers.CompilerRequest(kpi_id="revenu-net",
+                               point=point().id), "nordis", None)
+    assert "COUNT" in check.sql and "GROUP BY" in check.sql
+    assert "_atlas_bridge" in kpi.sql and "TOP 50001" in kpi.sql
+    assert result["mode"] == "skifer"
+    assert result["cells"] == [{"dims": {"mois_fiscal": "2025-10-01", "entite": "FR"},
+                                "metric": "revenu_net", "skifer_value": "100"}]

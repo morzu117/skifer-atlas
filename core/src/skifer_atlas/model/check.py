@@ -13,12 +13,46 @@ from .graph import GraphView, Library, structure_issues
 from .nodes import COLUMN_PATTERN, Aggregate, CalendarRef, Node
 
 
-def _metric_issues(document: KpiDocument, output: Node, columns: Collection[str] | None) -> list[Issue]:
-    measures = [name for _, name, _ in output.measures] if isinstance(output, Aggregate) else []
+def output_metrics(document, library):
+    """Grain commun, composantes physiques et formules au-dessus des agrégats."""
+    view = GraphView(document.graph)
+    grains = []
+    measures = []
+    expressions = {}
+    seen = set()
+
+    def collect(node):
+        if node.id in seen:
+            return
+        seen.add(node.id)
+        if node.type == "metric_op" and node.order == "aggregate_first":
+            collect(view.by_id[node.inputs[0]])
+            expressions.update((metric.name, metric.expr) for metric in node.metrics)
+        elif node.type == "join":
+            for parent in view.inputs(node.id):
+                collect(view.by_id[parent])
+        else:
+            if node.type == "kpi_ref":
+                upstream = library.kpi(node.kpi, node.version) if library else None
+                if upstream is None:
+                    return
+                node = GraphView(upstream.graph).by_id[upstream.graph.output]
+            if isinstance(node, Aggregate):
+                grains.append(node.group_by)
+                measures.extend(name for _, name, _ in node.measures)
+
+    output = view.by_id[view.output]
+    if output.type in ("aggregate", "metric_op"):
+        collect(output)
+    grain = grains[0] if grains and all(g == grains[0] for g in grains) else []
+    return grain, measures, expressions
+
+
+def _metric_issues(document: KpiDocument, output: Node, columns: Collection[str] | None, library) -> list[Issue]:
+    dimensions, components, expressions = output_metrics(document, library)
+    measures = [*components, *expressions]
     issues: list[Issue] = []
-    if document.entity_column and (
-        not isinstance(output, Aggregate) or document.entity_column not in output.group_by
-    ):
+    if document.entity_column and document.entity_column not in dimensions:
         issues.append(Issue("/entity_column", output.id, "invalid_entity_column",
                             f"« {document.entity_column} » doit figurer dans le group_by de {output.id}."))
     declared: set[str] = set()
@@ -61,7 +95,7 @@ def check_document(document: Any, library: Library | None = None) -> list[Issue]
         schemas, column_issues = propagate(document, library)
         issues.extend(column_issues)
         if isinstance(document, KpiDocument):
-            issues.extend(_metric_issues(document, view.by_id[view.output], schemas.get(view.output)))
+            issues.extend(_metric_issues(document, view.by_id[view.output], schemas.get(view.output), library))
     return issues
 
 

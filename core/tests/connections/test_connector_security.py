@@ -228,3 +228,16 @@ def test_databricks_auth_rejection_and_forbidden(monkeypatch, message):
         with pytest.raises(RepoError) as refused:
             connector._call("POST", "/sql")
         assert refused.value.code == "platform_forbidden"
+
+
+def test_databricks_rejects_an_incomplete_last_page(monkeypatch):
+    point = AccessPoint.model_validate({"id": "dbx", "platform": "databricks", "host": "https://adb.example.com",
+                                        "warehouse_id": "abc", "owner": "claire.m"})
+    reader = DatabricksConnector(point, "secret")
+    monkeypatch.setattr(reader, "_call", lambda *args: {
+        "statement_id": "s1", "status": {"state": "SUCCEEDED"},
+        "manifest": {"total_row_count": 2, "schema": {"columns": [{"name": "total", "type_name": "INT"}]}},
+        "result": {"data_array": [["0"]]},
+    })
+    with pytest.raises(RepoError, match="total annoncé"):
+        reader.run_aggregate("SELECT total FROM aggregates")
