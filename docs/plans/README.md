@@ -54,6 +54,7 @@ Statut : plans validés le 30 octobre 2026, développement lancé par le plan 00
 | 0048 | Mesurer la dépendance à une ligne de rang k (Plan 51.11 du moteur) | `scripts/mesure_rang_k.py` autonome : trois mécanismes, tableau agrégé sans nom de page, hors réseau | — | S |
 | 0049 | `atlas export` (Plan 51.6 du moteur) | un KPI exporté au contrat `atlas-export/v1` (vue, modèle, pont, calendrier, manifeste), déterministe, validé par `skifer atlas check-export` ; décisions E1 – E7 attendues | 0007, 0044, 0047 | L |
 | 0050 | Contrôle de la table servie (Plan 51.17 du moteur) | `atlas certificate check` : certificat, définition couverte, lecture complète/partielle ou indisponible (droits), avec les droits de l'utilisateur | 0049 | M |
+| 0055 | Carte des KPI (proposé) | grille KPI × entité qui réunit Catalogue et Comparaison, écart expliqué sur place, fiche en une page, relecture à la suite ; éditeur inchangé ; ADR 0101 | 0011, 0012, 0014, 0015 | L |
 
 **Chemin critique** : 0001 → 0002 → 0003 → 0005 → 0006 → 0010 → 0011 → 0012 → 0013 → 0014. La branche « chiffrée » 0007 → 0008 → 0009 → 0018 peut avancer en parallèle dès 0002, et l'extraction 0004 dès 0003.
 
